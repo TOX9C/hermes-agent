@@ -141,7 +141,7 @@ export function registerFsIpc({
 
   const DESKTOP_PLUGINS_DIR = 'desktop-plugins'
   const ensureDir = async (dir: string): Promise<string> => {
-    await fsp.mkdir(dir, { recursive: true })
+    await fs.promises.mkdir(dir, { recursive: true })
 
     return dir
   }
