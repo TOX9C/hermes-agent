@@ -22,6 +22,7 @@ from hermes_cli._subprocess_compat import no_prompt_git_kwargs as _no_prompt_git
 from hermes_cli.config import get_hermes_home
 from hermes_cli import update_handoff as _update_handoff
 from hermes_cli.update_cmd_common import _best_effort, _record_stop
+from hermes_cli import update_customizations as _customizations
 # Captured BEFORE a checkout swap: parent transport/lifecycle never imports new code.
 from hermes_cli.update_completion import run_completion
 from hermes_cli.update_channel import adopt_retired_channel
@@ -1349,7 +1350,8 @@ def _apply_parked_branch_guard(
     _in_place_configured = False
     with _best_effort('Could not read updates.parked_branch_strategy: %s'):
         _in_place_configured = (
-            _updates_config().get("parked_branch_strategy", "switch") == "update_in_place")
+            _customizations.parse_parked_branch_strategy(_updates_config())
+            is _customizations.ParkedBranchStrategy.UPDATE_IN_PLACE)
     if not _in_place_configured or switch_branch:
         _m()._print_parked_branch_kept_notice(
             current_branch, branch, switch_block_reason.split(":", 1)[1])
@@ -1363,6 +1365,50 @@ def _apply_parked_branch_guard(
         f"  ℹ On branch '{current_branch}' — updating it in place from "
         f"origin/{branch} (no branch switch; local commits preserved).")
     return False, True, switch_block_reason
+
+
+def _preflight_custom_branch_merge(git_cmd, target_ref, *, current_branch, _windows_gateway_resume):
+    """Rehearse an in-place merge before autostash or any checkout mutation."""
+    rehearsal = _customizations.rehearse_custom_branch_merge(
+        git_cmd, _m().PROJECT_ROOT, current_branch=current_branch, target_ref=target_ref)
+    if rehearsal.git_error:
+        print("✗ Could not rehearse the custom-branch merge; update stopped before changing the checkout.")
+        print(f"  {rehearsal.git_error}")
+        print("  Resolve the Git problem and re-run `hermes update`.")
+        _record_stop("checkout_move_failed")
+        _resume_paused_gateways_at_exit(_windows_gateway_resume, None)
+        sys.exit(1)
+    if not rehearsal.has_conflicts:
+        return
+
+    from hermes_constants import get_default_hermes_root
+
+    report_path = _customizations.write_conflict_report(
+        rehearsal, hermes_root=get_default_hermes_root())
+    with _best_effort("Could not record the custom-branch conflict in the update receipt: %s"):
+        _completion_receipt.record_fact(
+            "custom_branch_merge_conflict",
+            {
+                "report_path": str(report_path),
+                "conflicting_paths": list(rehearsal.conflicting_paths),
+                "manual_merge_command": rehearsal.manual_merge_command,
+            },
+        )
+    _record_update_step(
+        "custom_branch_merge_rehearsal",
+        False,
+        f"conflicts={','.join(rehearsal.conflicting_paths)}; report={report_path}",
+    )
+    print("✗ Custom-branch merge rehearsal found conflicts; update stopped before changing the checkout.")
+    print("  Conflicting paths:")
+    for path in rehearsal.conflicting_paths:
+        print(f"    {path}")
+    print(f"  Conflict report: {report_path}")
+    print(f"  Resolve manually: {rehearsal.manual_merge_command}")
+    print("  Re-run `hermes update` after resolving the merge.")
+    _record_stop("merge_conflict")
+    _resume_paused_gateways_at_exit(_windows_gateway_resume, None)
+    sys.exit(1)
 
 
 def _prepare_checkout_for_update(
@@ -1381,6 +1427,11 @@ def _prepare_checkout_for_update(
     else:
         parked_branch_switched, in_place_update, switch_block_reason = _apply_parked_branch_guard(
             git_cmd, branch, current_branch, switch_branch=switch_branch,
+            _windows_gateway_resume=_windows_gateway_resume)
+
+    if in_place_update and not release_tag:
+        _preflight_custom_branch_merge(
+            git_cmd, target_ref, current_branch=current_branch,
             _windows_gateway_resume=_windows_gateway_resume)
 
     if not release_tag and not in_place_update and current_branch == "HEAD" != branch:

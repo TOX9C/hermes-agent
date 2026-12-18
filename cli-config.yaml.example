@@ -2355,6 +2355,12 @@ updates:
   #             installs where local source edits should not persist
   non_interactive_local_changes: "stash"
 
+  # Handling for a clean parked branch that has commits not in the update target.
+  # switch         - update the target branch and leave this branch untouched (default)
+  # update_in_place - rehearse origin/<target> first, then merge it into this branch;
+  #                   conflicts stop before mutation and are logged under logs/update_conflicts/
+  parked_branch_strategy: "switch"
+
 
 # =============================================================================
 # Web Dashboard

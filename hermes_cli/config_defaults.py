@@ -2311,8 +2311,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "auto_switch_parked_branch": True,
         # Clean parked branch with unmerged commits: switch = move to the update target, commits
         # stay on the branch (never conflicts). update_in_place = for a maintained custom branch:
-        # merge origin/<target> INTO it after leaving a pre-update-<stamp> tag; a conflict stops the
-        # update cleanly. `hermes update --switch-branch` overrides to switch for one run.
+        # rehearse and then merge origin/<target> INTO it after leaving a pre-update-<stamp> tag;
+        # a conflict stops before mutation and writes logs/update_conflicts/. `hermes update
+        # --switch-branch` overrides to switch for one run.
         "parked_branch_strategy": "switch",
         # Refresh an installed cua-driver during `hermes update` (best-effort, macOS only). Turn off
         # e.g. on non-admin accounts where /Applications isn't writable.
