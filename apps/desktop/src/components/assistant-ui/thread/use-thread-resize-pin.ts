@@ -1,6 +1,7 @@
 import { type RefObject, useEffect } from 'react'
 import type { StickToBottomInstance, StickToBottomState } from 'use-stick-to-bottom'
 
+import { hasNativeResizeObserver } from '@/lib/native-observer'
 import {
   readThreadScrollResizeMetrics,
   shouldReapplyFrozenThreadScrollOffset,
@@ -103,6 +104,7 @@ export function shouldAbsorbViewportGrowClamp(
 export interface UseThreadResizePinOptions {
   clearanceRef: RefObject<HTMLDivElement | null>
   hold: ReaderHold
+  initialMetricsRef?: RefObject<{ metrics: ThreadScrollRestoreResizeMetrics; scrollTop: number } | null>
   isHistorical: boolean
   isRunningRef: RefObject<boolean>
   isSelecting: (el: HTMLElement) => boolean
@@ -127,6 +129,7 @@ export interface UseThreadResizePinOptions {
 export function useThreadResizePin({
   clearanceRef,
   hold,
+  initialMetricsRef,
   isHistorical,
   isRunningRef,
   isSelecting,
@@ -150,7 +153,16 @@ export function useThreadResizePin({
     // ponytail: previous-metrics precision is load-bearing — the predicate must
     // see the frame BEFORE the growth, so a scroll event (which also writes it)
     // can't leave a stale gap that makes a mid-stream resize look like growth.
-    let previousResizeMetrics = resizeMetrics()
+    // Reuse the metrics already read by ThreadMessageListInner's layout effect
+    // BEFORE holdSessionSwitching() invalidated styles, avoiding a forced
+    // full-document style recalc + layout on every tab/session switch.
+    const seeded = initialMetricsRef?.current ?? null
+    const deferSeed = seeded === null && hasNativeResizeObserver()
+    let previousResizeMetrics: ThreadScrollRestoreResizeMetrics | null = seeded
+      ? seeded.metrics
+      : deferSeed
+        ? null
+        : resizeMetrics()
 
     // Exact scrollTop written by `onResize` below, awaiting its queued browser
     // `scroll` event.
@@ -193,11 +205,17 @@ export function useThreadResizePin({
       }, 1)
     }
 
-    let lastTop = el.scrollTop
+    let lastTop = seeded ? seeded.scrollTop : deferSeed ? 0 : el.scrollTop
     const update = () => {
       const nextResizeMetrics = resizeMetrics()
 
       const top = el.scrollTop
+
+      if (previousResizeMetrics === null) {
+        previousResizeMetrics = nextResizeMetrics
+        lastTop = top
+      }
+
       const atEnd = nextResizeMetrics.scrollHeight - nextResizeMetrics.clientHeight - top <= 1
       // A one-pixel drop in the same event as a content resize is the browser
       // rounding the pinned scrollTop while rows grow, not a reader leaving the
@@ -259,6 +277,20 @@ export function useThreadResizePin({
       // live-state record reuse it instead of forcing a fresh layout after the pin.
       const top = el.scrollTop
       let resolvedTop = top
+
+      if (previousResizeMetrics === null) {
+        previousResizeMetrics = nextResizeMetrics
+        lastTop = top
+
+        if (loadSettledRef.current) {
+          liveScrollStateRef.current = threadScrollStateFromMetrics(
+            { ...nextResizeMetrics, scrollTop: top },
+            hold.active ? 1 : undefined
+          )
+        }
+
+        return
+      }
 
       // Order A: ResizeObserver fired BEFORE the browser's clamped `scroll`
       // event when the viewport grew back. Tell use-stick-to-bottom to ignore
@@ -335,6 +367,7 @@ export function useThreadResizePin({
     clearanceRef,
     contentRef,
     hold,
+    initialMetricsRef,
     isHistorical,
     isRunningRef,
     isSelecting,

@@ -362,8 +362,8 @@ def _model_level_key_env(provider_id: str) -> str:
     so credential resolution must consult it (#106336).
     """
     try:
-        from hermes_cli.config import load_config
-        model_cfg = (load_config() or {}).get("model")
+        from hermes_cli.config import load_config_for_batch_read
+        model_cfg = (load_config_for_batch_read() or {}).get("model")
     except Exception:
         return ""
     if not isinstance(model_cfg, dict):
@@ -544,7 +544,22 @@ _auth_target_lock_holders_guard = threading.Lock()
 
 
 def _same_path(left: Path, right: Path) -> bool:
+    if left == right:
+        return True
     try:
+        from hermes_cli.secret_snapshot import _RESOLVED_PATH_BATCH
+
+        batch = _RESOLVED_PATH_BATCH.get()
+        if batch is not None:
+            lk = str(left)
+            lres = batch.get(lk)
+            if lres is None:
+                lres = batch[lk] = left.resolve(strict=False)
+            rk = str(right)
+            rres = batch.get(rk)
+            if rres is None:
+                rres = batch[rk] = right.resolve(strict=False)
+            return lres == rres
         return left.resolve(strict=False) == right.resolve(strict=False)
     except Exception:
         return left == right
@@ -716,8 +731,19 @@ def _empty_auth_store() -> dict[str, Any]:
 
 def _load_auth_store(auth_file: Optional[Path] = None) -> dict[str, Any]:
     auth_file = auth_file or _auth_file_path()
+    from hermes_cli.secret_snapshot import _AUTH_STORE_BATCH
+
+    auth_batch = _AUTH_STORE_BATCH.get()
+    auth_key = str(auth_file) if auth_batch is not None else None
+    if auth_batch is not None and auth_key is not None:
+        cached = auth_batch.get(auth_key)
+        if cached is not None:
+            return cached
     if not auth_file.exists():
-        return _empty_auth_store()
+        res = _empty_auth_store()
+        if auth_batch is not None and auth_key is not None:
+            auth_batch[auth_key] = res
+        return res
     try:
         raw = json.loads(read_store_text(auth_file))  # rides out a Windows reader colliding with a save
     except OSError:
@@ -751,14 +777,22 @@ def _load_auth_store(auth_file: Optional[Path] = None) -> dict[str, Any]:
         raw.setdefault("providers", {})
         if isinstance(raw.get("providers"), dict):
             _migrate_stale_nous_portal_url(raw["providers"])
+        if auth_batch is not None and auth_key is not None:
+            auth_batch[auth_key] = raw
         return raw
 
     if isinstance(raw, dict) and isinstance(raw.get("systems"), dict):  # legacy "systems" format
         systems = raw["systems"]
         providers = {"nous": systems["nous_portal"]} if "nous_portal" in systems else {}
-        return {**_empty_auth_store(), "providers": providers,
-                "active_provider": "nous" if providers else None}
-    return _empty_auth_store()
+        res = {**_empty_auth_store(), "providers": providers,
+               "active_provider": "nous" if providers else None}
+        if auth_batch is not None and auth_key is not None:
+            auth_batch[auth_key] = res
+        return res
+    res = _empty_auth_store()
+    if auth_batch is not None and auth_key is not None:
+        auth_batch[auth_key] = res
+    return res
 
 
 def _save_private_json(target: Path, data: Any, *, fsync_dir: bool = False, **dump_kwargs: Any) -> None:
@@ -777,6 +811,8 @@ def _save_auth_store(auth_store: dict[str, Any], target_path: Optional[Path] = N
     auth_store["version"] = AUTH_STORE_VERSION
     auth_store["updated_at"] = datetime.now(UTC).isoformat()
     _save_private_json(auth_file, auth_store, fsync_dir=True)
+    from hermes_cli.secret_snapshot import invalidate_auth_store_batch
+    invalidate_auth_store_batch()
     if target_path is not None:
         # A write-through to the global root must not be masked by the mtime memo: on coarse-mtime
         # filesystems a read-after-write in the same tick would keep serving the pre-write store.
@@ -1312,8 +1348,8 @@ def _keyless_provider_has_explicit_config(normalized: str) -> bool:
         from agent.vertex_adapter import has_explicit_vertex_config
         return bool(has_explicit_vertex_config())
     if normalized == "bedrock":
-        from hermes_cli.config import load_config
-        bedrock_cfg = load_config().get("bedrock")
+        from hermes_cli.config import load_config_for_batch_read
+        bedrock_cfg = load_config_for_batch_read().get("bedrock")
         return isinstance(bedrock_cfg, dict) and bool(str(bedrock_cfg.get("region") or "").strip())
     return False
 
@@ -1525,8 +1561,8 @@ def _config_model_provider() -> tuple[Any, Optional[str]]:
     dashboard's Ink chat parked every session on Setup Required while ``hermes chat`` worked
     (#108383)."""
     try:
-        from hermes_cli.config import load_config
-        model_cfg = (load_config() or {}).get("model")
+        from hermes_cli.config import load_config_for_batch_read
+        model_cfg = (load_config_for_batch_read() or {}).get("model")
         provider = model_cfg.get("provider") if isinstance(model_cfg, dict) else None
         provider = provider.strip().lower() if isinstance(provider, str) else ""
         provider = _plugin_aliases().get(provider, provider)

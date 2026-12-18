@@ -177,18 +177,33 @@ function collectMediaValues(text: string, pushValue: PushValue): void {
 }
 
 function parseMaybeJson(value: string): unknown {
-  if (!value.trim()) {
+  const trimmed = value.trim()
+
+  if (!trimmed) {
+    return null
+  }
+
+  const first = trimmed[0]
+
+  // Only JSON objects, arrays, or strings can yield artifact string values
+  // via `collectStringValues`; skipping plain prose avoids throwing thousands
+  // of V8 SyntaxError exceptions while indexing tool outputs.
+  if (first !== '{' && first !== '[' && first !== '"') {
     return null
   }
 
   try {
-    return JSON.parse(value)
+    return JSON.parse(trimmed)
   } catch {
     return null
   }
 }
 
 function untrustedToolPayload(value: string): null | string {
+  if (!value.includes('<untrusted_tool_result')) {
+    return null
+  }
+
   const trimmed = value.trim()
   const openTag = trimmed.match(/^<untrusted_tool_result\b[^>]*>\s*/)
 
@@ -376,28 +391,51 @@ function collectMarkdownLinks(text: string, pushValue: PushValue, produced: bool
  *  Elsewhere a bare local path or a markdown link to one counts only when `createdAt` says it was made;
  *  MEDIA tags, `#media:` links, embedded images and web links stay as they are. */
 function collectArtifactsFromText(text: string, pushValue: PushValue, produced = false): void {
-  collectMediaValues(text, pushValue)
-
-  for (const match of text.matchAll(MARKDOWN_IMAGE_RE)) {
-    pushValue(match[2] || '')
+  if (!text) {
+    return
   }
 
-  collectMarkdownLinks(text, pushValue, produced)
+  collectMediaValues(text, pushValue)
 
-  for (const match of text.matchAll(URL_RE)) {
-    const value = match[0] || ''
+  const hasMarkdownLinkSyntax = text.includes('](')
 
-    if (looksLikeArtifact(value)) {
-      pushValue(value)
+  if (hasMarkdownLinkSyntax && text.includes('![')) {
+    for (const match of text.matchAll(MARKDOWN_IMAGE_RE)) {
+      pushValue(match[2] || '')
     }
   }
 
-  for (const re of [PATH_RE, WINDOWS_PATH_RE]) {
-    for (const match of text.matchAll(re)) {
+  if (hasMarkdownLinkSyntax) {
+    collectMarkdownLinks(text, pushValue, produced)
+  }
+
+  if (text.includes('://')) {
+    for (const match of text.matchAll(URL_RE)) {
+      const value = match[0] || ''
+
+      if (looksLikeArtifact(value)) {
+        pushValue(value)
+      }
+    }
+  }
+
+  // Bare local paths only count when `produced` or a creation cue precedes
+  // them on the line. Guarding on a path separator and (produced || cue) skips
+  // both global path regexes on plain prose messages with zero false negatives.
+  if ((text.includes('/') || text.includes('\\')) && (produced || CREATION_CUE_RE.test(text))) {
+    for (const match of text.matchAll(PATH_RE)) {
       // match[1] is the separator before the path (a newline at column 0); the cue check must
       // start at the path itself, or it reads the previous line.
       if (produced || createdAt(text, (match.index ?? 0) + (match[1]?.length ?? 0))) {
         pushValue(match[2] || '')
+      }
+    }
+
+    if (text.includes(':\\') || text.includes(':/')) {
+      for (const match of text.matchAll(WINDOWS_PATH_RE)) {
+        if (produced || createdAt(text, (match.index ?? 0) + (match[1]?.length ?? 0))) {
+          pushValue(match[2] || '')
+        }
       }
     }
   }
@@ -424,14 +462,11 @@ function isTerminalTool(name: string): boolean {
 // single path value.
 const SHELL_OUTPUT_KEY_RE = /^(?:output|stdout|path)$/i
 
-function explicitToolArtifactKey(keyPath: string, producerTool: boolean): boolean {
-  return keyPath
-    .split('.')
-    .filter(segment => segment && !/^\d+$/.test(segment))
-    .some(
-      segment =>
-        STRONG_TOOL_ARTIFACT_KEY_RE.test(segment) || (producerTool && PRODUCER_TOOL_ARTIFACT_KEY_RE.test(segment))
-    )
+function explicitToolArtifactSegments(segments: readonly string[], producerTool: boolean): boolean {
+  return segments.some(
+    segment =>
+      STRONG_TOOL_ARTIFACT_KEY_RE.test(segment) || (producerTool && PRODUCER_TOOL_ARTIFACT_KEY_RE.test(segment))
+  )
 }
 
 function structuredToolPayload(message: SessionMessage): null | unknown {
@@ -495,7 +530,7 @@ function collectArtifactsFromMessage(message: SessionMessage, pushValue: PushVal
 
       const shellOutput = terminalTool && segments.some(segment => SHELL_OUTPUT_KEY_RE.test(segment))
 
-      if (!shellOutput && !explicitToolArtifactKey(keyPath, producerTool)) {
+      if (!shellOutput && !explicitToolArtifactSegments(segments, producerTool)) {
         return
       }
 

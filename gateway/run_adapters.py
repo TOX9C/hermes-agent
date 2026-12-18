@@ -584,10 +584,17 @@ class GatewayAdapterLifecycleMixin(GatewaySecondaryReconnectMixin):
             """One poll of the CURRENTLY-SCOPED store; ``profile_name`` (None = root) routes delivery
             to that profile's OWN adapter. A closure, not a method: tests bind ``_handoff_watcher`` onto
             a ``SimpleNamespace`` with only ``persistence``/``_running``/``_process_handoff``."""
+            from gateway.run_idle_gates import record_root_store_idle, root_store_idle_unchanged
+
             store = getattr(self, "persistence", None)
             if store is None:
                 return
+            db_path = getattr(store, "db_path", None) if profile_name is None else None
+            if db_path is not None and root_store_idle_unchanged("handoff_root", db_path):
+                return
             pending = await store.aio.coordination.list_pending_handoffs()
+            if db_path is not None:
+                record_root_store_idle("handoff_root", db_path, has_work=bool(pending))
             for handoff in pending:
                 session_id = handoff.session_id
                 if not session_id or session_id in inflight:

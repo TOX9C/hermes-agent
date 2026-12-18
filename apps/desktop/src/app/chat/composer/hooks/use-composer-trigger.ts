@@ -210,23 +210,23 @@ export function useComposerTrigger({
       return
     }
 
-    if (!trigger && caretInPlainProseWord(editor)) {
-      return
-    }
-
-    // Fast-bail: if neither `@`, `/` nor `:` appears in the current draft, there's
-    // nothing for `detectTrigger` to match. Use `textContent` (cheap browser-
-    // native walk) for the precondition check rather than `composerPlainText`
-    // (recursive child walk with chip-aware logic). Only when a trigger char
-    // is present do we pay the cost of the full walk + DOM range work.
+    // Fast-bail BEFORE calling window.getSelection() (which forces a synchronous
+    // UpdateLayoutTree in Blink when styles are dirty, e.g. on ⌘K open/close):
+    // if neither `@`, `/` nor `:` appears in the current draft, there's nothing
+    // for `detectTrigger` to match. Use `textContent` (cheap browser-native walk)
+    // rather than `composerPlainText` (recursive chip-aware walk).
     const rawText = editor.textContent ?? ''
 
-    if (!rawText.includes('@') && !rawText.includes('/') && !rawText.includes(':')) {
+    if (!rawText || (!rawText.includes('@') && !rawText.includes('/') && !rawText.includes(':'))) {
       if (trigger) {
         setTrigger(null)
         resetTriggerActive()
       }
 
+      return
+    }
+
+    if (!trigger && caretInPlainProseWord(editor)) {
       return
     }
 

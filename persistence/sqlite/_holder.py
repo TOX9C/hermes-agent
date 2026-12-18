@@ -66,10 +66,20 @@ from sqlite_support import _on_disk_journal_mode, apply_database_pragmas, apply_
 from storage_errors import is_malformed_db_error, is_sqlite_lock_error
 from storage_user_copy import set_last_init_error
 
+from . import _schema as _schema_mod
 from ._schema import (
     _enter_fts_fail_open, _fts_table_probe, _init_schema, _is_fts_write_corruption_error,
     _try_incremental_merge_fts, declared_schema_drift,
 )
+
+_DEFAULT_DECLARED_SCHEMA_DRIFT = declared_schema_drift
+_DEFAULT_FTS_TABLE_PROBE = _fts_table_probe
+_DEFAULT_SCHEMA_READ_PROBE_STATEMENTS = _schema_mod.schema_read_probe_statements
+_RO_SCHEMA_PROBE_LOCK = threading.Lock()
+# Maps (db_path_str, st_dev, st_ino, st_mtime_ns, st_size, schema_version, check_drift)
+# -> (fts_enabled, trigram_available). Bounded so long-lived tests / profiles never leak.
+_RO_SCHEMA_PROBE_CACHE: dict[tuple, tuple[bool, bool]] = {}
+_RO_SCHEMA_PROBE_MAX = 64
 
 # Pre-split logger identity so log filtering/capture is unchanged.
 logger = logging.getLogger("hermes_state")
@@ -492,14 +502,50 @@ class StoreHolder:
                 self._conn = conn = self._connect_read_only(timeout=self._read_busy_timeout_s)
                 try:
                     apply_database_pragmas(conn, db_label="state.db")
-                    if self._check_drift and (drift := declared_schema_drift(conn, self.db_path.parent)):
-                        raise DeclarativeDrift(drift)
-                    cursor = conn.cursor()
-                    self._fts_enabled = _fts_table_probe(self, cursor, "messages_fts") is True
-                    if self._fts_enabled:
-                        self._trigram_available = (
-                            _fts_table_probe(self, cursor, "messages_fts_trigram") is True
-                        )
+                    cache_key = None
+                    if (
+                        declared_schema_drift is _DEFAULT_DECLARED_SCHEMA_DRIFT
+                        and _fts_table_probe is _DEFAULT_FTS_TABLE_PROBE
+                        and _schema_mod.schema_read_probe_statements is _DEFAULT_SCHEMA_READ_PROBE_STATEMENTS
+                    ):
+                        try:
+                            st = self.db_path.stat()
+                            sv_row = conn.execute("PRAGMA schema_version").fetchone()
+                            if sv_row is not None:
+                                cache_key = (
+                                    str(self.db_path),
+                                    st.st_dev,
+                                    st.st_ino,
+                                    st.st_mtime_ns,
+                                    st.st_size,
+                                    int(sv_row[0]),
+                                    bool(self._check_drift),
+                                )
+                        except (OSError, sqlite3.Error, ValueError, TypeError):
+                            cache_key = None
+                    cached_flags = None
+                    if cache_key is not None:
+                        with _RO_SCHEMA_PROBE_LOCK:
+                            cached_flags = _RO_SCHEMA_PROBE_CACHE.get(cache_key)
+                    if cached_flags is not None:
+                        self._fts_enabled, self._trigram_available = cached_flags
+                    else:
+                        if self._check_drift and (drift := declared_schema_drift(conn, self.db_path.parent)):
+                            raise DeclarativeDrift(drift)
+                        cursor = conn.cursor()
+                        self._fts_enabled = _fts_table_probe(self, cursor, "messages_fts") is True
+                        if self._fts_enabled:
+                            self._trigram_available = (
+                                _fts_table_probe(self, cursor, "messages_fts_trigram") is True
+                            )
+                        if cache_key is not None:
+                            with _RO_SCHEMA_PROBE_LOCK:
+                                if len(_RO_SCHEMA_PROBE_CACHE) >= _RO_SCHEMA_PROBE_MAX:
+                                    _RO_SCHEMA_PROBE_CACHE.pop(next(iter(_RO_SCHEMA_PROBE_CACHE)))
+                                _RO_SCHEMA_PROBE_CACHE[cache_key] = (
+                                    self._fts_enabled,
+                                    self._trigram_available,
+                                )
                 except BaseException:
                     self._conn = None
                     self._close_connection_quietly(conn)

@@ -357,6 +357,8 @@ function holdTransitionsThroughModeSwitch(root: HTMLElement, rendered: 'dark' | 
   requestAnimationFrame(() => requestAnimationFrame(() => delete root.dataset.themeSwitching))
 }
 
+const lastAppliedThemeSig = new WeakMap<HTMLElement, string>()
+
 function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark', chatFontFamily = $chatFontFamily.get()) {
   if (typeof document === 'undefined') {
     return
@@ -376,14 +378,37 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark', chatFontFamily 
   // exactly as drawn. An accent-retinted copy of Portal is still Portal (it only moves the accent).
   const customSkin = (theme.accentOf ?? skinName) !== PORTAL_SKIN_NAME
 
+  const customCSSTrimmed = theme.customCSS?.trim() ?? ''
+  const themeSig = JSON.stringify([skinName, rendered, customSkin, chatFontFamily, customCSSTrimmed, c, typo])
+  if (
+    lastAppliedThemeSig.get(root) === themeSig &&
+    root.dataset.hermesTheme === skinName &&
+    root.dataset.hermesMode === rendered &&
+    Boolean('customSkin' in root.dataset) === customSkin &&
+    root.classList.contains('dark') === isDark &&
+    root.style.getPropertyValue('--theme-foreground') === c.foreground &&
+    Boolean(customCSSTrimmed) === Boolean(document.getElementById('hermes-desktop-custom-css'))
+  ) {
+    return
+  }
+  lastAppliedThemeSig.set(root, themeSig)
+
   holdTransitionsThroughModeSwitch(root, rendered)
-  root.style.setProperty('color-scheme', rendered)
-  root.dataset.hermesTheme = skinName
-  root.dataset.hermesMode = rendered
+  if (root.style.getPropertyValue('color-scheme') !== rendered) {
+    root.style.setProperty('color-scheme', rendered)
+  }
+  if (root.dataset.hermesTheme !== skinName) {
+    root.dataset.hermesTheme = skinName
+  }
+  if (root.dataset.hermesMode !== rendered) {
+    root.dataset.hermesMode = rendered
+  }
 
   if (customSkin) {
-    root.dataset.customSkin = ''
-  } else {
+    if (!('customSkin' in root.dataset)) {
+      root.dataset.customSkin = ''
+    }
+  } else if ('customSkin' in root.dataset) {
     delete root.dataset.customSkin
   }
 

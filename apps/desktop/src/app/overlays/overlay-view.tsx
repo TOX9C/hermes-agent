@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from 'react'
+import { createContext, type CSSProperties, type ReactNode, useContext, useEffect, useRef } from 'react'
 
 import { useNativeWindowControlsReserve } from '@/app/shell/hooks/use-window-controls-overlay-width'
 import { $openSheet, toggleShellSheet } from '@/app/shell/shell-sheet'
@@ -12,6 +12,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { translateNow, useI18n } from '@/i18n'
 import { ESCAPE_PRIORITY, isTopEscapeLayer, pushEscapeLayer } from '@/lib/escape-layers'
 import { triggerHaptic } from '@/lib/haptics'
+import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { cn } from '@/lib/utils'
 import { usePortalShell } from '@/store/shell-variant'
 
@@ -38,7 +39,8 @@ function usePageOverlayFocus(page: boolean) {
   const ref = useRef<HTMLDivElement>(null)
   const restoreTo = useRef<HTMLElement | null>(null)
 
-  useLayoutEffect(() => {
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- DOM focus restoration target, not an atom mirror
+  useEffect(() => {
     const root = ref.current
 
     if (!page || !root) {
@@ -52,11 +54,27 @@ function usePageOverlayFocus(page: boolean) {
     }
 
     // A descendant that already autofocused itself owns focus; don't yank it back to the container.
-    if (!root.contains(document.activeElement)) {
+    // In real browsers, defer container focus to rAF so discrete nav-rail clicks don't force a
+    // synchronous style recalc + layout of the freshly mounted page before first paint.
+    let rafId = 0
+
+    if (hasNativeResizeObserver()) {
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+
+        if (!root.contains(document.activeElement)) {
+          root.focus({ preventScroll: true })
+        }
+      })
+    } else if (!root.contains(document.activeElement)) {
       root.focus({ preventScroll: true })
     }
 
     return () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId)
+      }
+
       const target = restoreTo.current
       restoreTo.current = null
 
@@ -288,7 +306,7 @@ export function OverlayView({
               // classic overlay keeps its floating card under the compact band.
               page
                 ? 'bottom-0 start-(--global-nav-width) end-0 top-0 bg-background outline-none'
-                : 'inset-0 bg-black/22 p-[calc(var(--titlebar-height)+0.625rem)] backdrop-blur-[0.125rem] sm:p-[calc(var(--titlebar-height)+0.875rem)]'
+                : 'inset-0 bg-black/25 p-[calc(var(--titlebar-height)+0.625rem)] sm:p-[calc(var(--titlebar-height)+0.875rem)]'
             ]
       )}
       // Every OverlayView-based overlay (settings, command-center, agents, cron,

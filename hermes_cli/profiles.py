@@ -615,16 +615,32 @@ def find_alias_for_profile(profile_name: str) -> Optional[str]:
 _WRAPPER_READ_LIMIT = 8192
 
 
+_ALIAS_MAP_CACHE_TTL_S = 5.0
+_alias_map_cache_lock = threading.Lock()
+_alias_map_cache: Optional[tuple[float, tuple[str, int, int], dict[str, str]]] = None
+
+
 def build_alias_map() -> dict[str, str]:
     """Single-pass reverse map ``{canonical_profile -> alias_name}``.
 
     Scans the wrapper dir ONCE, reading only a head slice of each candidate and skipping
     binaries. A custom alias (file name != profile) wins over the profile-named wrapper;
     deterministic via sorted iteration."""
+    global _alias_map_cache
     wrapper_dir = _get_wrapper_dir()
     result: dict[str, str] = {}
-    if not wrapper_dir.is_dir():
+    try:
+        dir_st = wrapper_dir.stat()
+    except OSError:
         return result
+    if not stat.S_ISDIR(dir_st.st_mode):
+        return result
+    cache_key = (str(wrapper_dir), dir_st.st_mtime_ns, dir_st.st_size)
+    now = time.monotonic()
+    with _alias_map_cache_lock:
+        cached = _alias_map_cache
+        if cached is not None and cached[1] == cache_key and (now - cached[0]) < _ALIAS_MAP_CACHE_TTL_S:
+            return dict(cached[2])
     is_windows = sys.platform == "win32"
     prefix = "hermes -p "
     for entry in sorted(wrapper_dir.iterdir()):
@@ -652,6 +668,8 @@ def build_alias_map() -> dict[str, str]:
             result.setdefault(canon, alias)  # never overwrite a custom alias already found
         else:
             result[canon] = alias
+    with _alias_map_cache_lock:
+        _alias_map_cache = (time.monotonic(), cache_key, dict(result))
     return result
 
 

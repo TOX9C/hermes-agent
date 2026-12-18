@@ -9,7 +9,11 @@ import { looksBinary } from './looks-binary'
 import { createPluginWsUrlHandler } from './plugin-ws-url'
 const localGatewayDials = createLocalGatewayDials()
 configurePythonGatewayTicketClient(createGatewayTicketResolver(
-  async () => ensureRuntime(await resolveHermesBackend([]), () => undefined), resolveHermesCwd))
+  async () => {
+    const backend = await resolveHermesBackend([])
+
+    return backend.bootstrap ? ensureRuntime(backend, () => undefined) : backend
+  }, resolveHermesCwd))
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import http from 'node:http'
@@ -44,6 +48,8 @@ import {
   systemPreferences
 } from 'electron'
 import type { BrowserWindowConstructorOptions, Session } from 'electron'
+
+import { sshGatewayAttachErrorKind, withSshGatewayAttachKind } from '../../shared/src/ssh-gateway-attach-errors'
 
 import { type ActiveRuntimeState, classifyActiveRuntime } from './active-runtime-state'
 import { ExpectedApiNotFound } from './api-expected-404'
@@ -135,15 +141,13 @@ import {
   readBundleSwapStamp,
   relaunchIntoSwappedBundle
 } from './bundle-swap'
-import { CHALLENGE_PARTITION } from './challenge-window'
-import { registerChallengeWindowIpc } from './challenge-window-ipc'
+import { CHALLENGE_PARTITION, registerChallengeWindowIpc } from './challenge-window-ipc'
 import { readClipboardImagePng } from './clipboard-image'
 import { registerClipboardTextIpc } from './clipboard-ipc'
 import { closeStopFailureMessage, finishWindowsCloseStop, type RuntimeLock } from './close-stop-kill'
 import { isCloudLoginRequired, needsNewSignIn, withCloudSignInSentinel } from './cloud-auth-errors'
 import { shouldAttemptCloudBootCascade } from './cloud-boot-cascade'
 import { routeCloudSignInToMainWindow } from './cloud-signin-window'
-import { installCommandScreenshot } from './command-screenshot'
 import { composerImageTimestamp } from './composer-image-name'
 import { writeComposerPaste } from './composer-paste'
 import { applyConnectionChange, cancelSshStateForward, teardownSshState } from './connection-apply'
@@ -234,7 +238,7 @@ import { createCrashRecoveryTracker, fileRunStateStore } from './crash-recovery-
 import { resolveDesktopUserData } from './data-paths'
 import { parseDataUrl } from './data-url'
 import { extractDeepLink, handleLaunchDeepLink, registerDeepLinkProtocol as registerDeepLinkProtocolWith } from './deep-link-protocol'
-import { createPreflightGatewayRunner, DEFAULT_PLUGINS_BOOT_MESSAGE, DEFAULT_PLUGINS_BOOT_PHASE, DEFAULT_PLUGINS_POOL_PREFLIGHT_TIMEOUT_SECONDS } from './default-plugins-preflight'
+import type { createPreflightGatewayRunner } from './default-plugins-preflight'
 import { looksLikeDesktopAppBinary } from './desktop-app-binary'
 import { loadOrCreateInstallationId, sshOwnershipId } from './desktop-installation'
 import { createDesktopLogBuffer } from './desktop-log-buffer'
@@ -251,18 +255,8 @@ import {
 import { registryPrimaryBootRoute, resolveDesktopRemoteRoute, v1SshTerminalPoolKey } from './desktop-remote-route'
 import { type DesktopSharedMetrics, registerDesktopSharedMetrics } from './desktop-shared-metrics'
 import { type DesktopSshBudgets, readDesktopSshBudgets } from './desktop-ssh-budgets'
-import {
-  buildPosixCleanupScript,
-  buildWindowsCleanupScript,
-  type DesktopUninstallResult,
-  modeRemovesAgent,
-  modeRemovesUserData,
-  registerDesktopUninstallIpc,
-  resolveRemovableAppPath,
-  shouldRemoveAppBundle,
-  uninstallArgsForMode,
-  type UninstallSummaryDetails
-} from './desktop-uninstall'
+import type { DesktopUninstallResult, UninstallSummaryDetails } from './desktop-uninstall'
+import { registerLazyDesktopUninstallIpc, resolveRemovableAppPath } from './desktop-uninstall-ipc'
 import { describeDevCdpDecision, resolveDevCdpPort } from './dev-cdp'
 import { preReadyDockLaunchSteps } from './dock-launch-order'
 import { editMenuTemplate } from './edit-menu'
@@ -291,7 +285,6 @@ import { createFirstRunSetupGate, type LocalSetupKind } from './first-run-setup-
 import { registerFsIpc } from './fs-ipc'
 import { directoryExists, fileExists, isGitCheckout } from './fs-probes'
 import { createDesktopGatewayConnectionsStore } from './gateway-connections-store'
-import { downloadViaTokenToFile as downloadViaNativeGatewayToFile } from './gateway-download-transport'
 import type {
   GatewayFileSaveContext,
   GatewayFileSaveDeps,
@@ -299,8 +292,6 @@ import type {
   GatewaySaveDialogOptions,
   GatewaySaveDialogResult
 } from './gateway-file-download'
-import { finalizeGatewayDownload, gatewayFilePath, gatewayFileRequestPaths, resolveGatewayFileBackend, saveGatewayDownload } from './gateway-file-download'
-import { downloadViaOauthSessionToFile, downloadViaTokenToFile } from './gateway-file-download-transport'
 import { registerLocalGatewayService } from './gateway-service'
 import { stopGatewayBeforeUpdate } from './gateway-stop-before-update'
 import { resolveGatewayVersion } from './gateway-version'
@@ -352,7 +343,6 @@ import { launchBuildIdentity } from './launch-build-identity'
 import { applyLaunchProfileOverride, parseLaunchProfile } from './launch-profile'
 import { createLaunchedProfileHost } from './launched-profile-host'
 import { purgeLegacyPortalCookiesOnce } from './legacy-portal-cookie-purge'
-import { fetchLinkTitle, resolveFaviconCached } from './link-metadata'
 import { CHROMIUM_LOG_FILENAME, enableLinuxCrashDiagnostics, linuxCrashDiagnostics } from './linux-crash-diagnostics'
 import {
   clearLinuxGpuBootMarker,
@@ -386,26 +376,10 @@ import { registerMachineProfile } from './machine-profile'
 import { resolveMainHermesHome } from './main-hermes-home'
 import { createMainProcessLagWatchdog } from './main-process-lag-watchdog'
 import { activateWindow, ensureMainWindow, handleSecondInstance, shouldQuitOnLastChatClosed } from './main-window-lifecycle'
+import { ManagedConnectionUpdateGate } from './managed-connection-update-gate'
 import { createManagedSshRecoveryJournal } from './managed-ssh-recovery-journal'
-import {
-  assertManagedUpdatePreflightClear,
-  executeManagedRemoteUpdate,
-  fenceManagedSshBootstrapPublication,
-  joinManagedUpdatesForApply,
-  ManagedConnectionUpdateGate,
-  managedSshDrainBlocker,
-  managedSshScopeRole,
-  managedSshTokenPersistencePlan,
-  managedSshUpdateAllRow,
-  MAX_MANAGED_SSH_RECOVERY_ATTEMPTS,
-  recoverManagedSshScopes,
-  refusedManagedSshUpdate,
-  type RemoteUpdateTarget,
-  runManagedSshUpdate,
-  waitForManagedRemoteClearance,
-  waitForManagedSshBootstrapFence,
-  waitForManagedUpdateOperations
-} from './managed-ssh-update'
+import type * as ManagedSshUpdateModule from './managed-ssh-update'
+import type { RemoteUpdateTarget } from './managed-ssh-update'
 import { registerMcpOauthCallbackIpc } from './mcp-oauth-callback-ipc'
 import { isMediaCapturePermission } from './media-capture-permission'
 import { createMediaProtocolHandler, MEDIA_PROTOCOL, mediaProtocolDownloadName } from './media-protocol'
@@ -425,7 +399,6 @@ import {
   resolveLoginStrategy,
   tokenNeedsRefresh
 } from './native-oauth'
-import { nativeLoginFailureResult, runNativeLogin } from './native-oauth-login'
 import { isThemeSource, readPersistedThemeSource, writePersistedThemeSource } from './native-theme-source'
 import { createNativeTokenCoordinatorDeps } from './native-token-coordinator-deps'
 import { createNativeTokenCache, type NativeTokenStoreIo } from './native-token-store'
@@ -434,7 +407,6 @@ import { registerNativeNotifications } from './notification-ipc'
 import { nousAuthHostRequest } from './nous-auth-host'
 import { connectionConfigUrls, createRemovedConnectionCookieCleaner } from './oauth-jar-removal'
 import { loginFlightKey, OauthLoginFlights } from './oauth-login-flights'
-import { startOauthLoginWindow } from './oauth-login-window'
 import { isExpectedOauthNavigationAbort } from './oauth-navigation'
 import { serializeJsonBody, setJsonRequestHeaders } from './oauth-net-request'
 import { LEGACY_OAUTH_PARTITION, legacyJarHostShared, resolveOauthPartition } from './oauth-partition'
@@ -467,10 +439,8 @@ import {
   undialedSshRouteSeeds
 } from './plugin-profile-routes'
 import { resolvePortalBaseUrl } from './portal-session'
-import { readPreUpdateBackupEnabled } from './pre-update-backup-config'
 import { registerPreparedSubmissions } from './prepared-submissions'
 import { attachPresenceSource, sendToEveryWindow } from './presence'
-import { capturePreviewContents } from './preview-capture'
 import { installPreviewFileScope } from './preview-file-scope'
 import { onPreviewWatchOwnerDestroyed, sendPreviewFileChangedToOwner } from './preview-file-watch'
 import { previewGuestInputAction } from './preview-guest-escape'
@@ -478,7 +448,7 @@ import { registerPreviewGuestIpc } from './preview-guest-ipc'
 import { commandFocusedGuest } from './preview-guest-offscreen'
 import { applyPreviewGuestAttachPrefs } from './preview-guest-throttle'
 import { PreviewReachRegistry } from './preview-reach'
-import { registerPreviewSignins, runSigninExport } from './preview-signins'
+import { registerLazyPreviewSignins } from './preview-signins-ipc'
 import { previewHttpUrlTarget } from './preview-url-target'
 import { FirstRunSetupResetError, runPrimaryBackendStartup } from './primary-backend-startup'
 import { joinPrimaryBoot, primaryBootRequest, primaryDialClaimKey, primaryProfileRestorable } from './primary-boot-join'
@@ -556,7 +526,7 @@ import {
 } from './registry-backend-identity'
 import { collectRegistrySessionSources } from './registry-session-sources'
 import { releaseHolderRetry } from './release-holder-consent'
-import * as remoteLifecycle from './remote-lifecycle'
+import type * as RemoteLifecycleModule from './remote-lifecycle'
 import {
   attachPowerResumeRemoteRevalidation,
   ensureHealthyPooledRemoteBackendForDispatch,
@@ -620,11 +590,12 @@ import { registerSpellcheckDictionaryIpc } from './spellcheck-dictionary-ipc'
 import { resolveSshBinary, windowsSshEnv } from './ssh-binary'
 import { createBootstrapCoordinator, sshConfigFingerprint } from './ssh-bootstrap-coordinator'
 import { collectSshConfigHosts, parseSshGOutput } from './ssh-config'
-import { assertBootstrapNotSuperseded, createSshProbeConnection, pickLocalPort, redactSecrets, SshConnection } from './ssh-connection'
-import { connectPosixSshGateway, discardDeadSshState, releaseSshGatewayState, sshGatewayAttachErrorKind, sshGatewayBootstrapResult, sshGatewayConnectionDescriptor, withSshGatewayAttachKind } from './ssh-gateway-attach'
+import type * as SshConnectionModule from './ssh-connection'
+import type * as SshGatewayAttachModule from './ssh-gateway-attach'
 import { createSshIsolatedKeepaliveRegistry } from './ssh-isolated-keepalive'
 import { managedSshConfig, resolveSharedSshProfileBackend, sharedSshProfiles } from './ssh-shared-profile-backend'
 import { createSshTeardownTracker } from './ssh-teardown'
+import { redactSecrets } from './ssh-utils'
 import { createStreamThrottle } from './stream-throttle'
 import { registerStreamWorkClock } from './stream-work-clock'
 import { installSystemCaTrust } from './system-ca'
@@ -671,7 +642,6 @@ import {
   writeUpdateMarker
 } from './update-marker'
 import { heldWaitMessage, holdTicker } from './update-marker-gate'
-import { updateAllConnections } from './update-order'
 import {
   resolveUpdaterMechanism,
   type UpdaterApplyResultWire,
@@ -692,10 +662,8 @@ import type { ChannelTarget } from './updater/channel'
 import type { CheckoutStrategy } from './updater/checkout'
 import type { SourceUpdate } from './updater/checkout-source'
 import type { ElectronUpdaterClientDeps } from './updater/electron-updater-client'
-import { ExternalStrategy } from './updater/external'
-import { readUpdatesFeedBaseFromConfig, resolveFeedBaseUrl } from './updater/feed-config'
 import { UpdateOperation } from './updater/operation'
-import { packageUpdateGateways, type PackageUpdateHandoff } from './updater/package-update-gateways'
+import type { PackageUpdateHandoff } from './updater/package-update-gateways'
 import { createDesktopPrestageController, registerPrestageIpc } from './updater/prestage-controller'
 import {
   type ConsumedRelaunch,
@@ -703,15 +671,12 @@ import {
   registerUpdateRelaunch,
   type RelaunchRegistration
 } from './updater/relaunch'
-import { startUpdateRelaunchWaiter } from './updater/relaunch-waiter'
-import { preflightStateDb } from './updater/state-db-preflight'
 import { filenameFromUrl } from './url-filename'
 import { registerUserDeviceIpc } from './user-device/ipc'
 import { isExternalVenvHolder, isHermesOwnedVenvDaemon } from './venv-holder-select'
 import { createWakeIndicatorWindowController } from './wake-indicator-window'
 import { dirWatchSnapshot, fileWatchSnapshot, guardedWatch } from './watch-storm-breaker'
 import { windowAcceleratorAction } from './window-accelerator'
-import { enumerateWindowsFrontToBack, enumerationFailed, readWindowBelow } from './window-below'
 import { type WindowChromeKind } from './window-chrome'
 import { createWindowChromeBands } from './window-chrome-bands'
 import { bindWindowChromeEvents } from './window-chrome-events'
@@ -734,13 +699,7 @@ import {
 } from './window-state'
 import { hiddenWindowsChildOptions } from './windows-child-options'
 import { buildPathExtCandidates, chooseUpdaterArgs, resolveVenvHermesCommand } from './windows-hermes-path'
-import {
-  connectWindowsRemote,
-  detectRemotePlatform,
-  inspectWindowsSupport,
-  probeWindowsRemote,
-  terminateOwnedWindowsDashboardForUpdate
-} from './windows-remote-lifecycle'
+import type * as WindowsRemoteLifecycleModule from './windows-remote-lifecycle'
 import {
   alreadyHasNoSandbox,
   buildNoSandboxRelaunchArgs,
@@ -3333,11 +3292,28 @@ async function createPackagedUpdateStrategy(): Promise<UpdaterStrategy | null> {
     return null
   }
 
-  const [electronUpdaterMod, appInstallerMod, storeMod] = [
+  const [electronUpdaterMod, appInstallerMod, storeMod, relaunchWaiterMod, feedConfigMod, packageGatewaysMod, externalMod] = [
     mechanism === 'electron-updater' ? await import('./updater/electron-updater-client') : null,
     mechanism === 'app-installer' ? await import('./updater/app-installer-client') : null,
-    mechanism === 'microsoft-store' ? await import('./updater/store-client') : null
+    mechanism === 'microsoft-store' ? await import('./updater/store-client') : null,
+    mechanism === 'microsoft-store' ? await import('./updater/relaunch-waiter') : null,
+    mechanism === 'electron-updater' || mechanism === 'app-installer' ? await import('./updater/feed-config') : null,
+    mechanism === 'app-installer' || mechanism === 'microsoft-store'
+      ? await import('./updater/package-update-gateways')
+      : null,
+    mechanism !== 'electron-updater' && mechanism !== 'app-installer' && mechanism !== 'microsoft-store'
+      ? await import('./updater/external')
+      : null
   ]
+
+  const resolveDesktopFeedBaseUrl = (): string =>
+    feedConfigMod!.resolveFeedBaseUrl(feedConfigMod!.readUpdatesFeedBaseFromConfig(path.join(HERMES_HOME, 'config.yaml')))
+
+  const packageUpdateHandoff = (payload: PayloadInfo): PackageUpdateHandoff =>
+    packageGatewaysMod!.packageUpdateGateways({
+      python: payload.storePython, pythonPath: payloadPythonPath(payload), env: process.env, hermesHome: HERMES_HOME,
+      ownerPid: process.pid, log: rememberLog, teardown: teardownBundledBackend, restore: restoreBundledBackend
+    })
 
   const buildNative = (target?: ChannelTarget): UpdaterStrategy => {
     if (electronUpdaterMod) {
@@ -3383,12 +3359,18 @@ async function createPackagedUpdateStrategy(): Promise<UpdaterStrategy | null> {
         emitProgress: emitUpdateProgress, quit: () => app.quit(),
         registerPendingRelaunch: (fromVersion: string): Promise<RelaunchRegistration> =>
           registerUpdateRelaunch(app, fromVersion, {
-            relaunch: () => startUpdateRelaunchWaiter(PRODUCT_IDENTITY.storeMsix!.identityName, process.resourcesPath, rememberLog, 1860)
+            relaunch: () =>
+              relaunchWaiterMod!.startUpdateRelaunchWaiter(
+                PRODUCT_IDENTITY.storeMsix!.identityName,
+                process.resourcesPath,
+                rememberLog,
+                1860
+              )
           })
       })
     }
 
-    return new ExternalStrategy(INSTALL_STAMP)
+    return new externalMod!.ExternalStrategy(INSTALL_STAMP)
   }
 
   if (INSTALL_STAMP?.channelBuild && (mechanism === 'electron-updater' || mechanism === 'app-installer')) {
@@ -3448,6 +3430,11 @@ async function resolveCheckoutUpdateStrategy(): Promise<CheckoutStrategy> {
     preflightStateDb: async (home: string, log: (message: string) => void): Promise<void> => {
       const root: string = resolveUpdateRoot()
 
+      const [{ readPreUpdateBackupEnabled }, { preflightStateDb }] = await Promise.all([
+        import('./pre-update-backup-config'),
+        import('./updater/state-db-preflight')
+      ])
+
       // `updates.pre_update_backup: off` is the CLI's opt-out for the whole
       // pre-update backup family; the Desktop's emergency snapshot honours it
       // too (4de06d1dbf7b). An unreadable answer keeps the snapshot.
@@ -3499,10 +3486,6 @@ async function resolveCheckoutUpdateStrategy(): Promise<CheckoutStrategy> {
  * `updates.desktop_feed_base_url`, else Windows' registered App Installer
  * source.
  */
-function resolveDesktopFeedBaseUrl(): string {
-  return resolveFeedBaseUrl(readUpdatesFeedBaseFromConfig(path.join(HERMES_HOME, 'config.yaml')))
-}
-
 /** The updater channel from the baked install stamp ('canary' vs 'stable'). */
 function resolveUpdaterChannelFromStamp(): string {
   return packagedReleaseChannel(INSTALL_STAMP) ?? 'stable'
@@ -3529,13 +3512,6 @@ async function teardownBundledBackend(): Promise<void> {
     backendStartFailure = new AggregateError(errors, 'Backend shutdown failed')
     throw backendStartFailure
   }
-}
-
-function packageUpdateHandoff(payload: PayloadInfo): PackageUpdateHandoff {
-  return packageUpdateGateways({
-    python: payload.storePython, pythonPath: payloadPythonPath(payload), env: process.env, hermesHome: HERMES_HOME,
-    ownerPid: process.pid, log: rememberLog, teardown: teardownBundledBackend, restore: restoreBundledBackend
-  })
 }
 
 async function restoreBundledBackend(): Promise<void> {
@@ -4180,10 +4156,15 @@ async function applyUpdates(): Promise<UpdaterApplyResultWire> {
       // still be gated on a managed SSH update or its recovery transaction
       // (before-quit joins the same operations; the updater must not race them).
       // Bounded (review H3): a refusal leaves the remote operations running.
-      const managedBusy = await joinManagedUpdatesForApply(
-        () => [...managedConnectionUpdates.values(), ...managedConnectionRecoveries.values()],
-        rememberLog
-      )
+      const managedBusy =
+        managedConnectionUpdates.size > 0 || managedConnectionRecoveries.size > 0
+          ? await (
+              await loadManagedSshUpdate()
+            ).joinManagedUpdatesForApply(
+              () => [...managedConnectionUpdates.values(), ...managedConnectionRecoveries.values()],
+              rememberLog
+            )
+          : null
 
       if (managedBusy) {
         return managedBusy
@@ -4661,7 +4642,55 @@ const installedRuntimeGate = createInstalledRuntimeGate(process.env, rememberLog
 // Boot rungs fall through to the first-run install card, so a timed-out probe is "unknown", not "absent" (#79087).
 const BOOT_RUNG_PROBE = { hermesHome: HERMES_HOME, onProbeTimeout: 'accept', log: rememberLog } as const
 
+const RESOLVED_BACKEND_CACHE_TTL_MS = 60_000
+let cachedResolvedBackend: {
+  backend: ResolvedHermesBackend
+  baseArgs: string[]
+  key: string
+  resolvedAt: number
+} | null = null
+
+function resolvedBackendCacheKey(): string {
+  return JSON.stringify([
+    process.env.HERMES_DESKTOP_HERMES_ROOT || '',
+    process.env.HERMES_DESKTOP_HERMES || '',
+    process.env.HERMES_DESKTOP_IGNORE_EXISTING || '',
+    HERMES_HOME
+  ])
+}
+
 async function resolveHermesBackend(backendArgs: string[], progress?: typeof advanceBootProgress): Promise<ResolvedHermesBackend> {
+  const cacheKey = resolvedBackendCacheKey()
+
+  if (
+    !bootstrapRepairRequested &&
+    cachedResolvedBackend &&
+    cachedResolvedBackend.key === cacheKey &&
+    Date.now() - cachedResolvedBackend.resolvedAt < RESOLVED_BACKEND_CACHE_TTL_MS
+  ) {
+    return {
+      ...cachedResolvedBackend.backend,
+      args: [...cachedResolvedBackend.baseArgs, ...backendArgs],
+      env: { ...cachedResolvedBackend.backend.env }
+    }
+  }
+
+  const resolved = await resolveHermesBackendUncached(backendArgs, progress)
+
+  if (!resolved.bootstrap && !bootstrapRepairRequested) {
+    const prefixLen = Math.max(0, resolved.args.length - backendArgs.length)
+    cachedResolvedBackend = {
+      backend: { ...resolved, env: { ...resolved.env } },
+      baseArgs: resolved.args.slice(0, prefixLen),
+      key: cacheKey,
+      resolvedAt: Date.now()
+    }
+  }
+
+  return resolved
+}
+
+async function resolveHermesBackendUncached(backendArgs: string[], progress?: typeof advanceBootProgress): Promise<ResolvedHermesBackend> {
   const payload = await runnableBundledPayload(rememberLog, progress)
 
   if (payload) {
@@ -4990,6 +5019,8 @@ async function ensureRuntime(
     rememberLog('[bootstrap] bootstrap complete; marker written. Re-resolving backend.')
 
     // Resolve the newly published launcher after the installer completes.
+    cachedResolvedBackend = null
+
     return ensureRuntime(
       await installedRuntimeGate.afterInstall(() => resolveHermesBackend(backend.args)),
       assertStillOwned
@@ -6823,7 +6854,7 @@ function openOauthLoginWindow(
   const unattended = background || !canShowInteractiveOauthLogin()
   const partition = resolveOauthPartitionForUrl(baseUrl, identity)
 
-  return oauthLoginFlights.run(loginFlightKey(partition, baseUrl), unattended ? 'background' : 'foreground', () => {
+  return oauthLoginFlights.run(loginFlightKey(partition, baseUrl), unattended ? 'background' : 'foreground', async () => {
     const sess = app.isReady() ? getOauthSessionForUrl(baseUrl, identity) : null
 
     if (!sess) {
@@ -6831,6 +6862,8 @@ function openOauthLoginWindow(
         app.isReady() ? 'OAuth session partition is unavailable.' : 'Desktop is not ready to start an OAuth login.'
       )
     }
+
+    const { startOauthLoginWindow } = await import('./oauth-login-window')
 
     return startOauthLoginWindow(
       { baseUrl: normalizeRemoteBaseUrl(baseUrl), session: sess, silent, background: unattended },
@@ -7200,6 +7233,15 @@ function gatewayFileRequestPath(
 }
 
 async function saveGatewayFile(payload: GatewayFileSavePayload = {}): Promise<GatewayFileSaveResult> {
+  const [
+    { finalizeGatewayDownload, gatewayFilePath, gatewayFileRequestPaths, resolveGatewayFileBackend, saveGatewayDownload },
+    { downloadViaOauthSessionToFile, downloadViaTokenToFile },
+    { downloadViaTokenToFile: downloadViaNativeGatewayToFile }
+  ] = await Promise.all([
+    import('./gateway-file-download'),
+    import('./gateway-file-download-transport'),
+    import('./gateway-download-transport')
+  ])
   const filePath = gatewayFilePath(payload.path)
 
   if (!filePath) {
@@ -8519,11 +8561,26 @@ function sshRememberLog(chunk) {
   rememberLog(redactSecrets(String(chunk == null ? '' : chunk)))
 }
 
+let remoteLifecyclePromise: Promise<typeof RemoteLifecycleModule> | null = null
+const loadRemoteLifecycle = () => (remoteLifecyclePromise ??= import('./remote-lifecycle'))
+
+let windowsRemoteLifecyclePromise: Promise<typeof WindowsRemoteLifecycleModule> | null = null
+const loadWindowsRemoteLifecycle = () => (windowsRemoteLifecyclePromise ??= import('./windows-remote-lifecycle'))
+
+let managedSshUpdatePromise: Promise<typeof ManagedSshUpdateModule> | null = null
+const loadManagedSshUpdate = () => (managedSshUpdatePromise ??= import('./managed-ssh-update'))
+
+let sshConnectionPromise: Promise<typeof SshConnectionModule> | null = null
+const loadSshConnection = () => (sshConnectionPromise ??= import('./ssh-connection'))
+
+let sshGatewayAttachPromise: Promise<typeof SshGatewayAttachModule> | null = null
+const loadSshGatewayAttach = () => (sshGatewayAttachPromise ??= import('./ssh-gateway-attach'))
+
 async function sshProbeReuseProof(baseUrl, token, spawnNonce) {
   try {
     const proof: any = await fetchJson(`${baseUrl}/api/ssh/ownership`, token)
 
-    return remoteLifecycle.classifySshReuseProof(proof, spawnNonce)
+    return (await loadRemoteLifecycle()).classifySshReuseProof(proof, spawnNonce)
   } catch (error: any) {
     if (/^(401|403|404):/.test(String(error?.message || ''))) {
       return 'authenticated-stale'
@@ -8561,7 +8618,7 @@ async function teardownSshConnection(profile) {
         // A connection attached to the host's gateway owns no remote process: it only closes its
         // ticket command. The gateway and its turns keep running.
         cleanupRemote: state.gateway
-          ? () => releaseSshGatewayState(state)
+          ? async () => (await loadSshGatewayAttach()).releaseSshGatewayState(state)
           : state.remotePlatform === 'Windows'
             ? async () => {
                 // connectWindowsRemote does not share POSIX lock/kill. Stay
@@ -8569,7 +8626,7 @@ async function teardownSshConnection(profile) {
                 // mysterious no-op on Windows remotes.
                 sshRememberLog('[ssh] skip remote serve teardown on Windows remotes; POSIX disconnect does not apply')
               }
-            : remoteLifecycle.disconnect
+            : async (sshClient, expected) => (await loadRemoteLifecycle()).disconnect(sshClient, expected)
       }
     )
   )
@@ -8699,7 +8756,7 @@ async function reachablePreviewUrl(webContentsId: number, rawUrl: string): Promi
       forward: (localPort, remotePort, remoteHost) => ssh.forward(localPort, remotePort, remoteHost),
       isCurrent: () => sshConnections.get(scope)?.ssh === ssh,
       // pickLocalPort predates the typed surface here and infers `unknown`.
-      pickLocalPort: () => pickLocalPort() as Promise<number>
+      pickLocalPort: async () => (await loadSshConnection()).pickLocalPort() as Promise<number>
     })
 
     return rewritten || rawUrl
@@ -8780,7 +8837,7 @@ async function rollbackSshGatewayBootstrap(ssh, result, profile) {
   const state = sshConnections.get(scope)
 
   if (state?.gateway === result.gateway) {
-    await releaseSshGatewayState(state)
+    await (await loadSshGatewayAttach()).releaseSshGatewayState(state)
     sshConnections.delete(scope)
   }
 
@@ -8796,7 +8853,7 @@ async function rollbackSshGatewayBootstrap(ssh, result, profile) {
 // Drop `scope`'s SSH state: release its attachment, if any, then stop its keepalive and forget it.
 async function dropSshConnectionState(scope, state) {
   if (state.gateway) {
-    await releaseSshGatewayState(state)
+    await (await loadSshGatewayAttach()).releaseSshGatewayState(state)
   }
 
   sshIsolatedKeepalives.stop(scope)
@@ -8831,13 +8888,13 @@ async function rollbackSshBootstrapResult(ssh, result, profile, sshConfig, bound
     }
 
     if (result.platform?.os === 'Windows') {
-      await terminateOwnedWindowsDashboardForUpdate(
+      await (await loadWindowsRemoteLifecycle()).terminateOwnedWindowsDashboardForUpdate(
         ssh,
         { hermesPath: result.hermesPath, hermesHome: result.hermesHome, python: result.pythonPath },
         expected
       )
     } else if (result.platform?.os === 'Linux' || result.platform?.os === 'Darwin') {
-      await remoteLifecycle.terminateOwnedDashboardForUpdate(ssh, expected)
+      await (await loadRemoteLifecycle()).terminateOwnedDashboardForUpdate(ssh, expected)
     } else {
       cleanupErrors.push(`unsupported remote platform ${result.platform?.os || 'unknown'}`)
     }
@@ -8879,27 +8936,38 @@ async function rollbackSshBootstrapResult(ssh, result, profile, sshConfig, bound
 // The connect phase of an SSH bootstrap: the host's own gateway when attaching is on and the host
 // supports it, else this app's private serve (Linux/macOS lifecycle or the Windows twin).
 async function connectSshRemote(ssh, profile, sshConfig, reuseToken, lease) {
+  const [{ detectRemotePlatform, connectWindowsRemote }, remoteLifecycle, sshConnection] = await Promise.all([
+    loadWindowsRemoteLifecycle(),
+    loadRemoteLifecycle(),
+    loadSshConnection()
+  ])
+  const { assertBootstrapNotSuperseded, pickLocalPort } = sshConnection
   const platform = await detectRemotePlatform(ssh, sshConfig.remoteHermesPath || '')
 
   // A Linux/macOS host whose Hermes has `gateway tickets` is reached through its own gateway
   // (`--no-ssh-gateway-attach` opts out); any other host, and every host with the switch off,
   // keeps the private serve below. Windows hosts stay on it until their ticket relay is proven there.
-  const attached =
-    SSH_GATEWAY_ATTACH && platform.os !== 'Windows'
-      ? await connectPosixSshGateway({
-          ssh,
-          profile: resolveRemoteSshDashboardProfile(sshConfig.remoteProfile, profile),
-          remoteHermesPath: sshConfig.remoteHermesPath || '',
-          openForward: (remotePort, remoteHost) =>
-            remoteLifecycle.openForward({ forward: (localPort, port) => ssh.forward(localPort, port, remoteHost), pickLocalPort }, remotePort),
-          cancelForward: (localPort, remotePort, remoteHost) => ssh.cancelForward(localPort, remotePort, remoteHost),
-          rememberLog: sshRememberLog,
-          assertCurrent: () => assertBootstrapNotSuperseded(lease.signal)
-        })
-      : null
+  let attached = null
 
-  if (attached) {
-    return sshGatewayBootstrapResult(attached, platform, sshOwnershipKey(profile))
+  if (SSH_GATEWAY_ATTACH && platform.os !== 'Windows') {
+    const sshGatewayAttach = await loadSshGatewayAttach()
+    attached = await sshGatewayAttach.connectPosixSshGateway({
+      ssh,
+      profile: resolveRemoteSshDashboardProfile(sshConfig.remoteProfile, profile),
+      remoteHermesPath: sshConfig.remoteHermesPath || '',
+      openForward: (remotePort, remoteHost) =>
+        remoteLifecycle.openForward(
+          { forward: (localPort, port) => ssh.forward(localPort, port, remoteHost), pickLocalPort },
+          remotePort
+        ),
+      cancelForward: (localPort, remotePort, remoteHost) => ssh.cancelForward(localPort, remotePort, remoteHost),
+      rememberLog: sshRememberLog,
+      assertCurrent: () => assertBootstrapNotSuperseded(lease.signal)
+    })
+
+    if (attached) {
+      return sshGatewayAttach.sshGatewayBootstrapResult(attached, platform, sshOwnershipKey(profile))
+    }
   }
 
   const lifecycle = platform.os === 'Windows' ? connectWindowsRemote : remoteLifecycle.connect
@@ -8931,7 +8999,13 @@ async function sshBootstrapConnection(result, source, hostLabel) {
   )
 
   return result.gateway
-    ? sshGatewayConnectionDescriptor({ baseUrl: result.baseUrl, endpoint: result.gateway.endpoint, source, hostLabel, ownershipId: result.ownershipId })
+    ? (await loadSshGatewayAttach()).sshGatewayConnectionDescriptor({
+        baseUrl: result.baseUrl,
+        endpoint: result.gateway.endpoint,
+        source,
+        hostLabel,
+        ownershipId: result.ownershipId
+      })
     : await buildRemoteConnection(result.baseUrl, 'token', result.token, source, hostLabel, 'ssh', result.ownershipId)
 }
 
@@ -8947,7 +9021,7 @@ async function bootstrapSshConnectionInner(profile, sshConfig, reuseToken, sourc
   let ssh = sshConnections.get(scope)?.ssh
 
   if (ssh && !(await ssh.isAlive())) {
-    await discardDeadSshState(sshConnections, scope, key => sshIsolatedKeepalives.stop(key))
+    await (await loadSshGatewayAttach()).discardDeadSshState(sshConnections, scope, key => sshIsolatedKeepalives.stop(key))
     ssh = null
   }
 
@@ -8956,6 +9030,7 @@ async function bootstrapSshConnectionInner(profile, sshConfig, reuseToken, sourc
   let removeForceCleanup = () => {}
 
   if (created) {
+    const { SshConnection } = await loadSshConnection()
     ssh = new SshConnection(
       { host: sshConfig.host, user: sshConfig.user, port: sshConfig.port, keyPath: sshConfig.keyPath },
       {
@@ -9015,7 +9090,9 @@ async function bootstrapSshConnectionInner(profile, sshConfig, reuseToken, sourc
     throw error
   }
 
-  await fenceManagedSshBootstrapPublication({
+  const managedSshUpdate = await loadManagedSshUpdate()
+
+  await managedSshUpdate.fenceManagedSshBootstrapPublication({
     assertCanPublish: () => {
       if (metadata.registryConnectionId) {
         managedConnectionUpdateGate.assertCanDial(
@@ -9027,7 +9104,13 @@ async function bootstrapSshConnectionInner(profile, sshConfig, reuseToken, sourc
     publish: () => {
       // An attached gateway hands out no reusable token: tickets are minted per request.
       if (!result.gateway) {
-        persistSshConnectionToken(profile, source, result.token, metadata.registryConnectionId)
+        persistSshConnectionToken(
+          profile,
+          source,
+          result.token,
+          metadata.registryConnectionId,
+          managedSshUpdate.managedSshTokenPersistencePlan
+        )
       }
 
       removeForceCleanup()
@@ -9068,7 +9151,9 @@ async function bootstrapSshConnectionInner(profile, sshConfig, reuseToken, sourc
       // A re-attach over the same transport replaces the previous attachment: detach it (its
       // ticket command and forward) now that the new one is published.
       if (previous?.gateway && previous.gateway !== result.gateway) {
-        void releaseSshGatewayState(previous).then(() => previous.gateway.detach())
+        void loadSshGatewayAttach()
+          .then(({ releaseSshGatewayState }) => releaseSshGatewayState(previous))
+          .then(() => previous.gateway.detach())
       }
 
       // The keepalive holds a private serve's idle exit off; the host's gateway owns its lifetime.
@@ -9096,9 +9181,15 @@ async function bootstrapSshConnectionInner(profile, sshConfig, reuseToken, sourc
   }
 }
 
-function persistSshConnectionToken(profile, source, token, registryConnectionId = '') {
+function persistSshConnectionToken(
+  profile,
+  source,
+  token,
+  registryConnectionId = '',
+  planTokenPersistence: typeof ManagedSshUpdateModule.managedSshTokenPersistencePlan
+) {
   try {
-    const persistence = managedSshTokenPersistencePlan(source, registryConnectionId)
+    const persistence = planTokenPersistence(source, registryConnectionId)
     const id = persistence.registryConnectionId
     const encrypted = encryptDesktopSecret(token)
 
@@ -9353,6 +9444,7 @@ async function testDesktopConnectionConfig(input: any = {}) {
       return { reachable: false, sshError: 'unreachable', error: 'SSH host is required.' }
     }
 
+    const { createSshProbeConnection } = await loadSshConnection()
     const ssh = createSshProbeConnection(
       { host: sshConfig.host, user: sshConfig.user, port: sshConfig.port, keyPath: sshConfig.keyPath },
       { rememberLog: sshRememberLog, sshBinary: desktopSshBinary(), ...desktopSshBudgets }
@@ -9367,6 +9459,10 @@ async function testDesktopConnectionConfig(input: any = {}) {
       for (;;) {
         try {
           await ssh.open()
+          const [{ detectRemotePlatform, inspectWindowsSupport }, remoteLifecycle] = await Promise.all([
+            loadWindowsRemoteLifecycle(),
+            loadRemoteLifecycle()
+          ])
           const platform: any = await detectRemotePlatform(ssh, sshConfig.remoteHermesPath || '')
           let hermesPath
           let hermesVersion
@@ -10143,6 +10239,7 @@ async function restoreManagedPrimarySshBackend(source, profile, correlationId) {
 }
 
 async function captureManagedSshScopes(source) {
+  const { managedSshScopeRole, waitForManagedSshBootstrapFence } = await loadManagedSshUpdate()
   const prefix = backendScopePrefix(source.id)
   const config = readDesktopConnectionConfig()
   const registry = readDesktopConnectionsRegistry()
@@ -10289,6 +10386,7 @@ async function openManagedSshUpdateTransport(
     throw new Error(`SSH connection "${source.label}" has no host configured.`)
   }
 
+  const { createSshProbeConnection } = await loadSshConnection()
   const ssh = createSshProbeConnection(
     { host: config.host, user: config.user, port: config.port, keyPath: config.keyPath },
     { rememberLog: sshRememberLog, sshBinary: desktopSshBinary(), ...desktopSshBudgets }
@@ -10297,6 +10395,10 @@ async function openManagedSshUpdateTransport(
   await ssh.open()
 
   try {
+    const [{ detectRemotePlatform, probeWindowsRemote }, remoteLifecycle] = await Promise.all([
+      loadWindowsRemoteLifecycle(),
+      loadRemoteLifecycle()
+    ])
     const platform: any = await detectRemotePlatform(ssh, config.remoteHermesPath || '')
 
     if (platform.os === 'Windows') {
@@ -10356,13 +10458,13 @@ async function drainManagedSshScope(scope) {
     }
 
     if (state.remotePlatform === 'Windows') {
-      await terminateOwnedWindowsDashboardForUpdate(
+      await (await loadWindowsRemoteLifecycle()).terminateOwnedWindowsDashboardForUpdate(
         state.ssh,
         { hermesPath: state.hermesPath, hermesHome: state.hermesHome, python: state.pythonPath },
         expected
       )
     } else if (state.remotePlatform === 'Linux' || state.remotePlatform === 'Darwin') {
-      await remoteLifecycle.terminateOwnedDashboardForUpdate(state.ssh, expected)
+      await (await loadRemoteLifecycle()).terminateOwnedDashboardForUpdate(state.ssh, expected)
     } else {
       throw new Error(`Unsupported managed SSH update platform: ${state.remotePlatform || 'unknown'}.`)
     }
@@ -10410,6 +10512,14 @@ async function drainManagedSshScope(scope) {
 }
 
 async function updateManagedSshConnection(source, correlationId) {
+  const {
+    assertManagedUpdatePreflightClear,
+    executeManagedRemoteUpdate,
+    managedSshDrainBlocker,
+    refusedManagedSshUpdate,
+    runManagedSshUpdate,
+    waitForManagedRemoteClearance
+  } = await loadManagedSshUpdate()
   const sourceSnapshot = { ...source }
   const scopes = await captureManagedSshScopes(sourceSnapshot)
   const blocker = managedSshDrainBlocker(scopes)
@@ -10497,6 +10607,8 @@ async function recoverManagedSshUpdate(record) {
     let transport: null | { close: () => Promise<void>; target: RemoteUpdateTarget } = null
 
     try {
+      const { MAX_MANAGED_SSH_RECOVERY_ATTEMPTS, recoverManagedSshScopes, waitForManagedRemoteClearance } =
+        await loadManagedSshUpdate()
       transport = await openManagedSshUpdateTransport(record.source)
 
       const { attempts, disposition, results } = await recoverManagedSshScopes<any>({
@@ -10596,7 +10708,30 @@ function assertPoolEntryStillOwned(poolKey: string, entry: any) {
   assertDescriptorStillOwned(backendPool, poolKey, entry)
 }
 
-const preflightGateway = createPreflightGatewayRunner({ buildParentEnv: profile => profileBackendParentEnv({ hermesHome: HERMES_HOME, profile }), buildSpawnEnv: desktopBackendSpawnEnv, getSignal: () => localBackendLifecycle.signal, hermesHome: HERMES_HOME, log: rememberLog, resolveCwd: resolveHermesCwd, runEnsure: runGatewayEnsure })
+const DEFAULT_PLUGINS_BOOT_PHASE = 'backend.default-plugins'
+const DEFAULT_PLUGINS_BOOT_MESSAGE = 'Installing default plugins...'
+const DEFAULT_PLUGINS_POOL_PREFLIGHT_TIMEOUT_SECONDS = 5
+
+let preflightGatewayPromise: Promise<ReturnType<typeof createPreflightGatewayRunner>> | null = null
+const getPreflightGateway = () =>
+  (preflightGatewayPromise ??= import('./default-plugins-preflight').then(({ createPreflightGatewayRunner }) =>
+    createPreflightGatewayRunner({
+      buildParentEnv: profile => profileBackendParentEnv({ hermesHome: HERMES_HOME, profile }),
+      buildSpawnEnv: desktopBackendSpawnEnv,
+      getSignal: () => localBackendLifecycle.signal,
+      hermesHome: HERMES_HOME,
+      log: rememberLog,
+      resolveCwd: resolveHermesCwd,
+      runEnsure: runGatewayEnsure
+    })
+  ))
+
+const preflightGateway = {
+  prepare: async (...args: Parameters<ReturnType<typeof createPreflightGatewayRunner>['prepare']>) =>
+    (await getPreflightGateway()).prepare(...args),
+  run: async (...args: Parameters<ReturnType<typeof createPreflightGatewayRunner>['run']>) =>
+    (await getPreflightGateway()).run(...args)
+}
 
 // Resolve the connection descriptor for a named profile that is not the
 // primary: attach to (or start) its canonical local gateway via
@@ -12180,6 +12315,7 @@ function startHudGameOverlayFeed(win: BrowserWindow) {
   let reported = false
 
   const enumerate = async () => {
+    const { enumerateWindowsFrontToBack, enumerationFailed } = await import('./window-below')
     const windows = await enumerateWindowsFrontToBack(process.pid, titlesAvailable)
 
     if (!enumerationFailed(windows)) {
@@ -13560,6 +13696,7 @@ ipcMain.handle('hermes:bootstrap:repair', async (): Promise<{ ok: boolean; bundl
   // to the normal restart branch, which just kills the current child
   // and respawns it against the same venv. See #74874 — this is what
   // breaks the infinite reinstall loop the user hit.
+  cachedResolvedBackend = null
   bootstrapRepairRequested = repairDecision.hardReinstall
   bootstrapFailure = null
   backendStartFailure = null
@@ -13938,12 +14075,17 @@ async function probeSshProfileInventory(connection) {
     return
   }
 
+  const { createSshProbeConnection } = await loadSshConnection()
   const ssh = createSshProbeConnection(
     { host: sshConfig.host, user: sshConfig.user, port: sshConfig.port, keyPath: sshConfig.keyPath },
     { rememberLog: sshRememberLog, sshBinary: desktopSshBinary(), ...desktopSshBudgets }
   )
 
   try {
+    const [{ detectRemotePlatform }, remoteLifecycle] = await Promise.all([
+      loadWindowsRemoteLifecycle(),
+      loadRemoteLifecycle()
+    ])
     const platform = await ssh.open().then(() => detectRemotePlatform(ssh, sshConfig.remoteHermesPath || ''))
     const profiles = await remoteLifecycle.listRemoteHermesProfiles(ssh, platform)
 
@@ -14185,11 +14327,15 @@ async function requestManagedSshUpdate(rawId) {
   const source = registry.connections.find(connection => connection.id === connectionId)
 
   if (!source) {
-    return refusedManagedSshUpdate(connectionId, correlationId, `No connection with id "${connectionId}".`)
+    return (await loadManagedSshUpdate()).refusedManagedSshUpdate(
+      connectionId,
+      correlationId,
+      `No connection with id "${connectionId}".`
+    )
   }
 
   if (source.kind !== 'ssh') {
-    return refusedManagedSshUpdate(
+    return (await loadManagedSshUpdate()).refusedManagedSshUpdate(
       connectionId,
       correlationId,
       'Only registered Desktop-managed SSH connections can use this update lifecycle.'
@@ -14197,14 +14343,22 @@ async function requestManagedSshUpdate(rawId) {
   }
 
   if (!managedConnectionUpdateGate.claim(connectionId, correlationId)) {
-    return refusedManagedSshUpdate(connectionId, correlationId, 'A managed update is already in progress.')
+    return (await loadManagedSshUpdate()).refusedManagedSshUpdate(
+      connectionId,
+      correlationId,
+      'A managed update is already in progress.'
+    )
   }
 
   const operation = (async () => {
     try {
       return await updateManagedSshConnection(source, correlationId)
     } catch (error: any) {
-      return refusedManagedSshUpdate(connectionId, correlationId, String(error?.message || error))
+      return (await loadManagedSshUpdate()).refusedManagedSshUpdate(
+        connectionId,
+        correlationId,
+        String(error?.message || error)
+      )
     } finally {
       managedConnectionUpdateGate.release(connectionId, correlationId)
       managedConnectionUpdates.delete(connectionId)
@@ -14224,6 +14378,7 @@ ipcMain.handle('hermes:connections:update-managed', async (_event, rawId) => req
 // app's own update pipeline; Desktop-managed SSH uses the transactional
 // drain/update/restore lifecycle; URL remotes POST their backend updater.
 ipcMain.handle('hermes:connections:update-all', async (_event, payload) => {
+  const { updateAllConnections } = await import('./update-order')
   const results = await updateAllConnections(
     readDesktopConnectionsRegistry().connections,
     payload,
@@ -14245,6 +14400,8 @@ ipcMain.handle('hermes:connections:update-all', async (_event, payload) => {
         }
 
         if (connection.kind === 'ssh') {
+          const { managedSshUpdateAllRow } = await loadManagedSshUpdate()
+
           return managedSshUpdateAllRow(base, await requestManagedSshUpdate(connection.id))
         }
 
@@ -14361,6 +14518,8 @@ ipcMain.handle('hermes:connection-config:oauth-login', async (_event, rawUrl, ra
   }
 
   if (strategy === 'native') {
+    const { nativeLoginFailureResult, runNativeLogin } = await import('./native-oauth-login')
+
     try {
       const tokens = await runNativeLogin(baseUrl, {
         // Route the browser-open through the single external-open path so it
@@ -14601,7 +14760,7 @@ ipcMain.on('hermes:previewShortcutActive', (_event, active) => {
 
 registerPreviewGuestIpc(owner => streamThrottle.holdWindow(owner))
 // The in-app browser's real-profile sign-ins: main decides "local" from the route's own connection.
-registerPreviewSignins({
+registerLazyPreviewSignins({
   userData: app.getPath('userData'),
   log: rememberLog,
   resolveRoute: async (sender, profile, connectionId) => {
@@ -14611,7 +14770,7 @@ registerPreviewSignins({
 
     return { profile: route.profile, local: connection.mode !== 'remote' }
   },
-  exportSignins: async profile => runSigninExport(await ensureRuntime(await resolveHermesBackend(['--profile', profile, 'browser', 'export-signins', '--json']), () => undefined), resolveHermesCwd(), HERMES_HOME, profileBackendParentEnv({ hermesHome: HERMES_HOME, profile }))
+  exportSignins: async (profile, runSigninExport) => runSigninExport(await ensureRuntime(await resolveHermesBackend(['--profile', profile, 'browser', 'export-signins', '--json']), () => undefined), resolveHermesCwd(), HERMES_HOME, profileBackendParentEnv({ hermesHome: HERMES_HOME, profile }))
 })
 
 // Registered after the single-instance gate above (like the F12 bridge beside
@@ -14654,6 +14813,8 @@ ipcMain.handle('hermes:window:readBelow', async event => {
 
   const [x, y] = win.getPosition()
   const [width, height] = win.getSize()
+
+  const { readWindowBelow } = await import('./window-below')
 
   return readWindowBelow(process.pid, { x, y, width, height }, titlesAvailable)
 })
@@ -15510,6 +15671,7 @@ registerSpellcheckDictionaryIpc(ipcMain, electronWebContents)
 
 ipcMain.handle('hermes:capturePreview', async (_event, payload) => {
   const guest = electronWebContents.fromId(Number(payload?.webContentsId))
+  const { capturePreviewContents } = await import('./preview-capture')
 
   return capturePreviewContents(guest, payload?.rect, payload?.viewport)
 })
@@ -16049,9 +16211,11 @@ ipcMain.handle('hermes:setting:defaultProjectDir:pick', async () => {
   return { canceled: false, dir: result.filePaths[0] }
 })
 
-ipcMain.handle('hermes:fetchLinkTitle', (_event, url) => fetchLinkTitle(url))
+ipcMain.handle('hermes:fetchLinkTitle', async (_event, url) => (await import('./link-metadata')).fetchLinkTitle(url))
 
-ipcMain.handle('hermes:resolveFavicon', (_event, url) => resolveFaviconCached(url))
+ipcMain.handle('hermes:resolveFavicon', async (_event, url) =>
+  (await import('./link-metadata')).resolveFaviconCached(url)
+)
 
 // Only the primary window shows the notice; a pop-out or helper window must not consume it.
 ipcMain.handle('hermes:crash-notice:take', event =>
@@ -16491,6 +16655,14 @@ async function probeUninstallSummary(): Promise<UninstallSummaryDetails> {
 }
 
 async function runDesktopUninstall(mode: string): Promise<DesktopUninstallResult> {
+  const {
+    buildPosixCleanupScript,
+    buildWindowsCleanupScript,
+    modeRemovesAgent,
+    modeRemovesUserData,
+    shouldRemoveAppBundle,
+    uninstallArgsForMode
+  } = await import('./desktop-uninstall')
   let uninstallArgs: string[]
 
   try {
@@ -16605,7 +16777,7 @@ async function runDesktopUninstall(mode: string): Promise<DesktopUninstallResult
   return { ok: true, mode, willRemoveAppBundle: Boolean(removeBundle), scriptPath }
 }
 
-registerDesktopUninstallIpc({
+registerLazyDesktopUninstallIpc({
   ipcMain,
   stamp: INSTALL_STAMP,
   fallbackSummary: fallbackUninstallSummary,
@@ -16960,7 +17132,9 @@ app.whenReady().then(async () => {
   applyQuickEntrySettings(readQuickEntrySettings())
   const bootRenderer = DEV_SERVER ? null : resolveRendererIndexWithMissing()
   const bootRendererUrl = DEV_SERVER || pathToFileURL(bootRenderer!.index).toString()
-  installCommandScreenshot({ rendererUrl: bootRendererUrl })
+  void import('./command-screenshot').then(({ installCommandScreenshot }) =>
+    installCommandScreenshot({ rendererUrl: bootRendererUrl })
+  )
   installHudModifierTap({
     rendererUrl: bootRendererUrl,
     summon: () => {
@@ -17236,13 +17410,17 @@ app.on('before-quit', event => {
     event.preventDefault()
 
     if (!managedUpdateQuitWait) {
-      managedUpdateQuitWait = waitForManagedUpdateOperations(() => [
-        ...managedConnectionUpdates.values(),
-        ...managedConnectionRecoveries.values()
-      ]).finally(() => {
-        managedUpdateQuitWaitDone = true
-        app.quit()
-      })
+      managedUpdateQuitWait = loadManagedSshUpdate()
+        .then(({ waitForManagedUpdateOperations }) =>
+          waitForManagedUpdateOperations(() => [
+            ...managedConnectionUpdates.values(),
+            ...managedConnectionRecoveries.values()
+          ])
+        )
+        .finally(() => {
+          managedUpdateQuitWaitDone = true
+          app.quit()
+        })
     }
 
     return

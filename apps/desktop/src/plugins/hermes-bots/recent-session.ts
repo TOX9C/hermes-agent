@@ -12,8 +12,7 @@
  * canonical open uses, in the bot's own workspace and connection route.
  */
 
-import * as sdk from '@hermes/plugin-sdk'
-import { haptic, host } from '@hermes/plugin-sdk'
+import { BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS, haptic, host } from '@hermes/plugin-sdk'
 
 import { saveSelectedRosterBot } from './bot-state'
 import { prepareBotSource, resolveExpectHistory } from './canonical-chat'
@@ -57,8 +56,8 @@ export async function openBotRecentSession(bot: RosterRow): Promise<boolean> {
       awaitHydration: true,
       expectHistory: resolveExpectHistory(bot.last_session),
       forceResume: true,
-      hydrationTimeoutMs: Number.isFinite(sdk.BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS)
-        ? sdk.BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS
+      hydrationTimeoutMs: Number.isFinite(BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS)
+        ? BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS
         : 60_000,
       keepAllProfilesScope: true,
       workspaceMode: 'bots',

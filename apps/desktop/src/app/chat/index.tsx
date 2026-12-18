@@ -687,6 +687,22 @@ const ChatViewContent = memo(function ChatViewContent({
   const sessionEdgeHover = useStore($sessionTileEdgeHover)
 
   const overlayKind = dropOverlayKind(dragKind, sessionDragging, sessionEdgeHover)
+  const paneVisible = usePaneVisible()
+  const surfaceRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const group = surfaceRef.current?.closest<HTMLElement>('[data-tree-group]')
+
+    if (!group || !paneVisible || !landing.centered) {
+      return
+    }
+
+    group.setAttribute('data-zone-landing', 'true')
+
+    return () => {
+      group.removeAttribute('data-zone-landing')
+    }
+  }, [landing.centered, paneVisible])
 
   return (
     <div
@@ -702,6 +718,7 @@ const ChatViewContent = memo(function ChatViewContent({
       data-guide-arrived={isPrimary && guideStarted ? '' : undefined}
       data-session-anchor={sessionAnchor}
       data-setup-chat={setupChat ? '' : undefined}
+      ref={surfaceRef}
     >
       <Backdrop />
       <ChatIdentityChip />

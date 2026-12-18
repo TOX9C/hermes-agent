@@ -7,8 +7,7 @@
  * says whose it is.
  */
 
-import * as sdk from '@hermes/plugin-sdk'
-import { host, useValue, Wordmark } from '@hermes/plugin-sdk'
+import { host, usePortalShell, useValue, Wordmark } from '@hermes/plugin-sdk'
 
 import { avatarColor, botAppearance, BotBadge } from './avatar'
 import { isBackfilledFacePng } from './avatar-image'
@@ -17,8 +16,6 @@ import { useBots } from './i18n'
 import { displayName } from './labels'
 import { botRosterMeta } from './routing'
 import type { RosterRow } from './types'
-
-const usePortalShell = typeof sdk !== 'undefined' && 'usePortalShell' in sdk ? sdk.usePortalShell : undefined
 
 const FACE_SIZE = 96
 const FACE_GAP = 16

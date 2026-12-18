@@ -1785,6 +1785,19 @@ def load_config_readonly() -> dict[str, Any]:
     return ConfigStore.active().read(ConfigLayer.MERGED, readonly=True)
 
 
+_DEFAULT_LOAD_CONFIG = load_config
+
+
+def load_config_for_batch_read() -> dict[str, Any]:
+    """Read-only config access that skips ``copy.deepcopy`` inside ``secret_snapshot_batch()``
+    while still honoring any monkeypatch on ``hermes_cli.config.load_config``."""
+    if load_config is _DEFAULT_LOAD_CONFIG:
+        from hermes_cli.secret_snapshot import _CONFIG_LOAD_BATCH
+        if _CONFIG_LOAD_BATCH.get() is not None:
+            return load_config_readonly()
+    return load_config()
+
+
 def _ensure_dict(parent: dict[str, Any], key: str) -> dict[str, Any]:
     """Return ``parent[key]`` as a dict, replacing a missing or non-dict value with ``{}``."""
     child = parent.get(key)
@@ -1971,9 +1984,19 @@ def _load_config_impl(
     try:
         fast_path = config_path if explicit else get_config_path()
         fast_key = f"{fast_path}\0ignored" if ignored else str(fast_path)
+        from hermes_cli.secret_snapshot import _CONFIG_LOAD_BATCH
+
+        cfg_batch = _CONFIG_LOAD_BATCH.get()
+        cfg_batch_key = (fast_key, fail_closed, backup) if cfg_batch is not None else None
+        if cfg_batch is not None and cfg_batch_key is not None:
+            b_hit = cfg_batch.get(cfg_batch_key)
+            if b_hit is not None:
+                return copy.deepcopy(b_hit) if want_deepcopy else b_hit
         if fast_key in _LOAD_CONFIG_CACHE:
             _, fast_sig = _load_config_cache_sig(fast_path, ignore_user=ignored)
             if (hit := _usable_load_hit(fast_key, fast_sig, fail_closed)) is not None:
+                if cfg_batch is not None and cfg_batch_key is not None:
+                    cfg_batch[cfg_batch_key] = hit
                 return copy.deepcopy(hit) if want_deepcopy else hit
     except Exception:
         pass
@@ -2128,6 +2151,8 @@ def save_config(
             _secure_file(config_path)
             _RAW_CONFIG_CACHE.pop(str(config_path), None)
             _LAST_EXPANDED_CONFIG_BY_PATH[str(config_path)] = copy.deepcopy(current_normalized)
+            from hermes_cli.secret_snapshot import invalidate_config_load_batch
+            invalidate_config_load_batch()
     from hermes_cli.observability.shared_metrics_disabled import record_config_saved
     record_config_saved(_raw_for_paths, current_normalized)
 
@@ -2506,8 +2531,19 @@ def get_env_value(key: str) -> Optional[str]:
 def get_env_value_prefer_dotenv(key: str) -> Optional[str]:
     """``key`` from the current profile's secret snapshot (``hermes_cli.secret_snapshot``: the load's precedence,
     so a deliberate ``.env`` edit beats a stale value inherited from the parent shell); else the scoped environ."""
-    from hermes_cli.secret_snapshot import current_profile_secret_snapshot, prefer_profile_value
-    load_env()  # notes the profile's redaction policy for the log formatter (``_note_policy``)
+    from hermes_cli.secret_snapshot import (
+        _ENV_POLICY_NOTED_BATCH,
+        current_profile_secret_snapshot,
+        prefer_profile_value,
+    )
+    noted = _ENV_POLICY_NOTED_BATCH.get()
+    if noted is not None:
+        hkey = str(get_hermes_home())
+        if hkey not in noted:
+            load_env()
+            noted.add(hkey)
+    else:
+        load_env()  # notes the profile's redaction policy for the log formatter (``_note_policy``)
     return prefer_profile_value(key, current_profile_secret_snapshot().values, _scoped_environ_get)
 
 

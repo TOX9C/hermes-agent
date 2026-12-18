@@ -1650,11 +1650,53 @@ class Chromium(Package):
         plat = self._CFT[target]
         return f"{self._CDN}/builds/cft/{chrome}/{plat}/chrome-{plat}.zip"
 
+    _BINARY_CACHE: dict[tuple[str, str], tuple[int, Path]] = {}
+
     def binary(self, entry: Path, target: str) -> Optional[Path]:
-        # CfT nests the executable differently per platform. Resolve it
-        # within the selected entry.
+        # CfT nests the executable differently per platform. Check well-known
+        # layout paths in O(1) first so readiness checks don't rglob 2,000+
+        # Chromium framework files on every request.
+        key = (str(entry), target)
+        try:
+            dir_mtime = entry.stat().st_mtime_ns
+        except OSError:
+            dir_mtime = -1
+        cached = self._BINARY_CACHE.get(key)
+        if cached is not None and cached[0] == dir_mtime and cached[1].is_file():
+            return cached[1]
+        plat = self._CFT.get(target, "")
+        candidates: tuple[Path, ...] = ()
+        if target.startswith("win32"):
+            candidates = (
+                entry / f"chrome-{plat}" / "chrome.exe",
+                entry / "chrome.exe",
+            )
+        elif target.startswith("darwin"):
+            candidates = (
+                entry / f"chrome-{plat}" / "Google Chrome for Testing.app" / "Contents" / "MacOS" / "Google Chrome for Testing",
+                entry / "chrome-mac" / "Chromium.app" / "Contents" / "MacOS" / "Chromium",
+                entry / "Google Chrome for Testing.app" / "Contents" / "MacOS" / "Google Chrome for Testing",
+            )
+        else:
+            candidates = (
+                entry / f"chrome-{plat}" / "chrome",
+                entry / "chrome-linux" / "chrome",
+                entry / "chrome",
+            )
+        for candidate in candidates:
+            if candidate.is_file():
+                if dir_mtime >= 0:
+                    if len(self._BINARY_CACHE) >= 32:
+                        self._BINARY_CACHE.clear()
+                    self._BINARY_CACHE[key] = (dir_mtime, candidate)
+                return candidate
         names = {"chrome.exe"} if target.startswith("win32") else {"chrome", "chromium", "Google Chrome for Testing", "Chromium"}
-        return next((p for p in sorted(entry.rglob("*")) if p.name in names and p.is_file()), None)
+        found = next((p for p in sorted(entry.rglob("*")) if p.name in names and p.is_file()), None)
+        if found is not None and dir_mtime >= 0:
+            if len(self._BINARY_CACHE) >= 32:
+                self._BINARY_CACHE.clear()
+            self._BINARY_CACHE[key] = (dir_mtime, found)
+        return found
 
     def stage(self, store: Store, staged: Path, version: str, target: str) -> None:
         (staged / "INSTALLATION_COMPLETE").write_text("", encoding="utf-8")

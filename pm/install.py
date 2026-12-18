@@ -7,15 +7,18 @@ import json
 import logging
 import os
 import shutil
+import sys
 import threading
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 
 from pm import paths
-from pm.downloader import DownloadPaused, ProgressFn
 from pm.environments import remember_inherited_path
+
+if TYPE_CHECKING:
+    from pm.downloader import ProgressFn
 from pm.filesystem import native, remove_tree, retry_held
 from pm.lock import Facts, Lockfile
 from pm.nix_admission import REMEDY as NIX_REMEDY, NixPackage, nix_package
@@ -46,6 +49,7 @@ def _prepare_artifacts(package, store, scratch, artifacts, version, target, *,
     archives = store.fetch_many(artifacts, scratch, progress=tick, pause_event=pause_event)
     for index, archive in enumerate(archives):
         if pause_event is not None and pause_event.is_set():
+            from pm.downloader import DownloadPaused
             raise DownloadPaused("install paused")
         if progress is not None:
             label = f"{index + 1}/{len(artifacts)}" if len(artifacts) > 1 else ""
@@ -525,6 +529,7 @@ def _install(
 
     with nullcontext() if _lock_held else store.install_lock():
         if pause_event is not None and pause_event.is_set():
+            from pm.downloader import DownloadPaused
             raise DownloadPaused("install paused")
         with commit_guard:
             if facts is not None:
@@ -570,6 +575,7 @@ def _install(
                                                 progress=progress, pause_event=pause_event,
                                                 download_progress=download_progress)
                 if pause_event is not None and pause_event.is_set():
+                    from pm.downloader import DownloadPaused
                     raise DownloadPaused("install paused")
                 if progress is not None:
                     progress("verify", 0, 0, "")
@@ -598,9 +604,12 @@ def _install(
                                 digest=final_digest,
                             )
                     _remove_downloads(store, artifacts)
-            except (InstallError, DownloadPaused):
+            except InstallError:
                 raise
             except Exception as e:
+                dl_mod = sys.modules.get("pm.downloader")
+                if dl_mod is not None and isinstance(e, dl_mod.DownloadPaused):
+                    raise
                 denied = denied_store_entry(e, store.root)
                 raise InstallError(package.name, f"install failed: {e}",
                                    denied_entry_remedy(denied) if denied is not None else "") from e

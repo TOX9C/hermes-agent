@@ -6,8 +6,16 @@
  * on routing.ts, for the owner descriptors it dispatches through.
  */
 
-import * as sdk from '@hermes/plugin-sdk'
-import { atom, host, queryClient, useQuery, useValue } from '@hermes/plugin-sdk'
+import {
+  atom,
+  host,
+  parseOrbShape,
+  queryClient,
+  setPortalAgentAvatar,
+  setProfileColor,
+  useQuery,
+  useValue
+} from '@hermes/plugin-sdk'
 import type { QueryFunctionContext } from '@tanstack/react-query'
 
 import { isBackfilledFacePng } from './avatar-image'
@@ -503,11 +511,6 @@ export async function readBotMetaFromServer(owner: RosterRow | string): Promise<
  *  metadata as its backend holds it at write time (re-run on every CAS retry), so
  *  a delta such as "drop this one room" never writes back another edit's stale list. */
 export type BotMetaRebase = (server: StoredBotMeta) => StoredBotMeta
-
-const parseOrbShape = typeof sdk !== 'undefined' && 'parseOrbShape' in sdk ? sdk.parseOrbShape : undefined
-const setPortalAgentAvatar =
-  typeof sdk !== 'undefined' && 'setPortalAgentAvatar' in sdk ? sdk.setPortalAgentAvatar : undefined
-const setProfileColor = typeof sdk !== 'undefined' && 'setProfileColor' in sdk ? sdk.setProfileColor : undefined
 
 /** Keep the Redesign sidebar, Overview, and Agent Settings in sync whenever a bot's orb,
  *  mask color, or custom photo is saved through Bot Mode dialogs. `connectionId` scopes
