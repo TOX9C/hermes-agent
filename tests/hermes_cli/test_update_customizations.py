@@ -132,9 +132,23 @@ def test_conflicting_custom_branch_update_stops_before_mutation_and_writes_repor
     output = capsys.readouterr().out
     assert "shared.txt" in output
     assert "git -C" in output and "merge origin/main" in output
-    reports = list((tmp_path / "logs" / "update_conflicts").glob("*.json"))
+    assert "latest-conflict.md" in output
+
+    reports = sorted((tmp_path / "logs" / "update_conflicts").glob("custom-branch-merge-*.json"))
     assert len(reports) == 1
     report = json.loads(reports[0].read_text(encoding="utf-8"))
     assert report["kind"] == "custom_branch_merge_conflict"
     assert report["conflicting_paths"] == ["shared.txt"]
     assert report["manual_merge_command"].endswith(" merge origin/main")
+    assert report["path_contexts"][0]["path"] == "shared.txt"
+    assert any("conflicting personal patch" in c for c in report["path_contexts"][0]["local_commits"])
+    assert any("upstream" in c for c in report["path_contexts"][0]["upstream_commits"])
+
+    md_path = Path(report["markdown_report_path"])
+    assert md_path.exists()
+    md_text = md_path.read_text(encoding="utf-8")
+    assert "# Hermes Custom-Branch Update Conflict Log" in md_text
+    assert "`shared.txt`" in md_text
+    assert "conflicting personal patch" in md_text
+    assert (tmp_path / "logs" / "update_conflicts" / "latest-conflict.md").read_text(encoding="utf-8") == md_text
+    assert (tmp_path / "logs" / "update_conflicts" / "latest-conflict.json").exists()

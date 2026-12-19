@@ -1385,11 +1385,15 @@ def _preflight_custom_branch_merge(git_cmd, target_ref, *, current_branch, _wind
 
     report_path = _customizations.write_conflict_report(
         rehearsal, hermes_root=get_default_hermes_root())
+    md_report_path = report_path.with_suffix(".md")
+    latest_md_path = report_path.parent / "latest-conflict.md"
     with _best_effort("Could not record the custom-branch conflict in the update receipt: %s"):
         _completion_receipt.record_fact(
             "custom_branch_merge_conflict",
             {
                 "report_path": str(report_path),
+                "markdown_report_path": str(md_report_path),
+                "latest_markdown_path": str(latest_md_path),
                 "conflicting_paths": list(rehearsal.conflicting_paths),
                 "manual_merge_command": rehearsal.manual_merge_command,
             },
@@ -1399,12 +1403,19 @@ def _preflight_custom_branch_merge(git_cmd, target_ref, *, current_branch, _wind
         False,
         f"conflicts={','.join(rehearsal.conflicting_paths)}; report={report_path}",
     )
-    print("✗ Custom-branch merge rehearsal found conflicts; update stopped before changing the checkout.")
+    print("✗ Custom-branch merge rehearsal found conflicts; update stopped safely before changing your checkout.")
+    print("  Your custom changes were NOT modified.")
     print("  Conflicting paths:")
     for path in rehearsal.conflicting_paths:
-        print(f"    {path}")
-    print(f"  Conflict report: {report_path}")
-    print(f"  Resolve manually: {rehearsal.manual_merge_command}")
+        print(f"    - {path}")
+    print("  Conflict logs (share with an agent to resolve cleanly):")
+    print(f"    Markdown log: {md_report_path}")
+    print(f"    Latest link:  {latest_md_path}")
+    print(f"    JSON report:  {report_path}")
+    guide_path = _m().PROJECT_ROOT / "MY_HERMES_BUILD.md"
+    if guide_path.exists():
+        print(f"  Custom build guide: {guide_path}")
+    print(f"  Resolve manually:   {rehearsal.manual_merge_command}")
     print("  Re-run `hermes update` after resolving the merge.")
     _record_stop("merge_conflict")
     _resume_paused_gateways_at_exit(_windows_gateway_resume, None)

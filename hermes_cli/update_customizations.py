@@ -2,7 +2,7 @@
 
 This module keeps Git's text interface at the boundary. The updater receives a typed
 rehearsal result and decides how to present it, while this module owns the durable
-machine-readable conflict report.
+machine-readable JSON and agent-ready Markdown conflict reports.
 """
 
 from __future__ import annotations
@@ -40,6 +40,24 @@ def parse_parked_branch_strategy(config: Mapping[str, object] | object) -> Parke
 
 
 @dataclass(frozen=True)
+class ConflictPathContext:
+    """Attribution for one conflicting file: which local and upstream commits touched it."""
+
+    path: str
+    area: str
+    local_commits: tuple[str, ...] = ()
+    upstream_commits: tuple[str, ...] = ()
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "path": self.path,
+            "area": self.area,
+            "local_commits": list(self.local_commits),
+            "upstream_commits": list(self.upstream_commits),
+        }
+
+
+@dataclass(frozen=True)
 class CustomBranchMergeRehearsal:
     """Read-only result from rehearsing the merge of an update target."""
 
@@ -48,7 +66,9 @@ class CustomBranchMergeRehearsal:
     target_ref: str
     target_sha: str
     repository: str = ""
+    merge_base_sha: str = ""
     conflicting_paths: tuple[str, ...] = ()
+    path_contexts: tuple[ConflictPathContext, ...] = ()
     git_error: str = ""
 
     @property
@@ -72,11 +92,14 @@ class CustomBranchConflictReport:
     conflicting_paths: tuple[str, ...]
     manual_merge_command: str
     created_at: str
+    merge_base_sha: str = ""
+    path_contexts: tuple[ConflictPathContext, ...] = ()
     report_path: str = ""
+    markdown_report_path: str = ""
 
     def as_dict(self) -> dict[str, object]:
         return {
-            "schema": 1,
+            "schema": 2,
             "kind": "custom_branch_merge_conflict",
             "created_at": self.created_at,
             "repository": self.repository,
@@ -84,10 +107,32 @@ class CustomBranchConflictReport:
             "current_sha": self.current_sha,
             "target_ref": self.target_ref,
             "target_sha": self.target_sha,
+            "merge_base_sha": self.merge_base_sha,
             "conflicting_paths": list(self.conflicting_paths),
+            "path_contexts": [ctx.as_dict() for ctx in self.path_contexts],
             "manual_merge_command": self.manual_merge_command,
             "report_path": self.report_path,
+            "markdown_report_path": self.markdown_report_path,
         }
+
+
+def classify_conflict_area(path: str) -> str:
+    """Classify a conflicting path into a readable subsystem area for faster triage."""
+    if "grokbot-avatar" in path or "agent-orb" in path or "portal-agent-avatar" in path:
+        return "Grokbot Avatars"
+    if path.startswith("apps/desktop/electron/"):
+        return "Electron / Performance"
+    if path.startswith("apps/desktop/src/app/redesign/") or "parity.css" in path or "grokball" in path:
+        return "Desktop Redesign / CSS"
+    if path.startswith("apps/desktop/src/"):
+        return "Desktop UI"
+    if path.startswith("apps/desktop/"):
+        return "Desktop Build / Packaging"
+    if path.startswith("hermes_cli/update") or path.startswith("scripts/my-hermes"):
+        return "CLI / Custom Updater"
+    if path.startswith("agent/"):
+        return "Agent Core / Performance"
+    return "Repository"
 
 
 def rehearse_custom_branch_merge(
@@ -107,6 +152,7 @@ def rehearse_custom_branch_merge(
             repository=repository,
         )
 
+    merge_base_sha = _git_stdout(git_cmd, cwd, ["merge-base", "HEAD", target_ref])
     result = subprocess.run(
         [*git_cmd, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", target_ref],
         cwd=cwd,
@@ -120,12 +166,21 @@ def rehearse_custom_branch_merge(
         error = (result.stderr or result.stdout or "Git merge rehearsal failed").strip()
     elif result.returncode == 1 and not paths:
         error = "Git merge rehearsal found a conflict but returned no conflicting paths."
+
+    conflicting_paths = paths if result.returncode == 1 else ()
+    contexts = (
+        _collect_conflict_contexts(git_cmd, cwd, conflicting_paths, merge_base_sha, target_ref)
+        if conflicting_paths
+        else ()
+    )
     return CustomBranchMergeRehearsal(
         current_branch=current_branch,
         current_sha=current_sha,
         target_ref=target_ref,
         target_sha=target_sha,
-        conflicting_paths=paths if result.returncode == 1 else (),
+        merge_base_sha=merge_base_sha,
+        conflicting_paths=conflicting_paths,
+        path_contexts=contexts,
         git_error=error,
         repository=repository,
     )
@@ -134,28 +189,134 @@ def rehearse_custom_branch_merge(
 def write_conflict_report(
     rehearsal: CustomBranchMergeRehearsal, *, hermes_root: Path,
 ) -> Path:
-    """Atomically write a conflict report below the Hermes root's update logs."""
+    """Atomically write JSON and Markdown conflict reports below the Hermes root's update logs."""
     created_at = datetime.now(UTC).isoformat()
     directory = hermes_root / "logs" / "update_conflicts"
     directory.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     suffix = rehearsal.current_sha[:12] or "unknown"
-    path = directory / f"custom-branch-merge-{stamp}-{suffix}.json"
+    json_path = directory / f"custom-branch-merge-{stamp}-{suffix}.json"
+    md_path = directory / f"custom-branch-merge-{stamp}-{suffix}.md"
     report = CustomBranchConflictReport(
         repository=rehearsal.repository,
         current_branch=rehearsal.current_branch,
         current_sha=rehearsal.current_sha,
         target_ref=rehearsal.target_ref,
         target_sha=rehearsal.target_sha,
+        merge_base_sha=rehearsal.merge_base_sha,
         conflicting_paths=rehearsal.conflicting_paths,
+        path_contexts=rehearsal.path_contexts,
         manual_merge_command=rehearsal.manual_merge_command,
         created_at=created_at,
-        report_path=str(path),
+        report_path=str(json_path),
+        markdown_report_path=str(md_path),
     )
+
+    json_payload = json.dumps(report.as_dict(), indent=2, sort_keys=True) + "\n"
+    md_payload = format_conflict_markdown(report)
+
+    _atomic_write_text(json_path, json_payload)
+    _atomic_write_text(md_path, md_payload)
+    _atomic_write_text(directory / "latest-conflict.json", json_payload)
+    _atomic_write_text(directory / "latest-conflict.md", md_payload)
+    return json_path
+
+
+def format_conflict_markdown(report: CustomBranchConflictReport) -> str:
+    """Render an operator- and agent-ready Markdown conflict report."""
+    repo = report.repository
+    guide_path = str(Path(repo) / "MY_HERMES_BUILD.md") if repo else "MY_HERMES_BUILD.md"
+    lines = [
+        "# Hermes Custom-Branch Update Conflict Log",
+        "",
+        "Your local checkout and customizations were **NOT** modified. The in-memory merge rehearsal",
+        "detected conflicts between your custom branch and upstream, so `hermes update` stopped safely.",
+        "",
+        "## Summary",
+        f"- **Created:** `{report.created_at}`",
+        f"- **Repository:** `{report.repository}`",
+        f"- **Custom branch:** `{report.current_branch}` (`{report.current_sha[:12]}`)",
+        f"- **Upstream target:** `{report.target_ref}` (`{report.target_sha[:12]}`)",
+        f"- **Merge base:** `{report.merge_base_sha[:12] or 'unknown'}`",
+        f"- **Conflicting files:** {len(report.conflicting_paths)}",
+        f"- **JSON report:** `{report.report_path}`",
+        f"- **Custom build guide:** `{guide_path}`",
+        "",
+        "## Conflicting Files",
+    ]
+
+    contexts = report.path_contexts or tuple(
+        ConflictPathContext(path=p, area=classify_conflict_area(p)) for p in report.conflicting_paths
+    )
+    for ctx in contexts:
+        lines.append(f"### `{ctx.path}` ({ctx.area})")
+        if ctx.local_commits:
+            lines.append("- **Your local commits:**")
+            for commit in ctx.local_commits:
+                lines.append(f"  - `{commit}`")
+        if ctx.upstream_commits:
+            lines.append("- **Upstream commits:**")
+            for commit in ctx.upstream_commits:
+                lines.append(f"  - `{commit}`")
+        if not ctx.local_commits and not ctx.upstream_commits:
+            lines.append("- Both sides modified this path since their common ancestor.")
+        lines.append("")
+
+    lines.extend([
+        "## How to Resolve (with an Agent or Manually)",
+        "1. Open an agent session in this repo and point it at this file plus `MY_HERMES_BUILD.md`.",
+        "2. Start the merge:",
+        "   ```bash",
+        f"   {report.manual_merge_command}",
+        "   ```",
+        "3. Resolve the conflicting files while keeping your performance, redesign, and Grokbot avatar customizations.",
+        "4. Complete the merge commit (`git commit`), then rebuild and re-sync your custom app:",
+        "   ```bash",
+        f"   {shlex.quote(str(Path(repo) / 'scripts' / 'build-my-hermes-app.sh'))} --launch",
+        "   ```",
+        "5. Re-run `hermes update` to verify Python deps, gateways, and app sync are up to date.",
+        "   *(To cancel mid-merge at any point, run `git merge --abort`.)*",
+        "",
+    ])
+    return "\n".join(lines)
+
+
+def _collect_conflict_contexts(
+    git_cmd: list[str],
+    cwd: Path,
+    paths: tuple[str, ...],
+    merge_base_sha: str,
+    target_ref: str,
+) -> tuple[ConflictPathContext, ...]:
+    contexts: list[ConflictPathContext] = []
+    # Cap per-file log lookups so even huge upstream jumps stay fast.
+    for path in paths[:40]:
+        local_commits: tuple[str, ...] = ()
+        upstream_commits: tuple[str, ...] = ()
+        if merge_base_sha:
+            local_commits = _git_lines(
+                git_cmd, cwd, ["log", "--oneline", "-n", "5", f"{merge_base_sha}..HEAD", "--", path]
+            )
+            upstream_commits = _git_lines(
+                git_cmd, cwd, ["log", "--oneline", "-n", "5", f"{merge_base_sha}..{target_ref}", "--", path]
+            )
+        contexts.append(
+            ConflictPathContext(
+                path=path,
+                area=classify_conflict_area(path),
+                local_commits=local_commits,
+                upstream_commits=upstream_commits,
+            )
+        )
+    for path in paths[40:]:
+        contexts.append(ConflictPathContext(path=path, area=classify_conflict_area(path)))
+    return tuple(contexts)
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
     temporary = path.with_name(f".{path.name}.tmp")
-    temporary.write_text(json.dumps(report.as_dict(), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, path)
-    return path
 
 
 def _git_stdout(git_cmd: list[str], cwd: Path, args: list[str]) -> str:
@@ -163,6 +324,11 @@ def _git_stdout(git_cmd: list[str], cwd: Path, args: list[str]) -> str:
         [*git_cmd, *args], cwd=cwd, capture_output=True, text=True, check=False,
     )
     return (result.stdout or "").strip() if result.returncode == 0 else ""
+
+
+def _git_lines(git_cmd: list[str], cwd: Path, args: list[str]) -> tuple[str, ...]:
+    out = _git_stdout(git_cmd, cwd, args)
+    return tuple(line.strip() for line in out.splitlines() if line.strip())
 
 
 def _merge_tree_paths(output: str) -> tuple[str, ...]:
