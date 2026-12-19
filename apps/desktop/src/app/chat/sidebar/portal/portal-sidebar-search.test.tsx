@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { en } from '@/i18n/en'
+import { SESSION_SEARCH_FOCUS_EVENT } from '@/store/layout'
 import { $unreadFinishedSessionIds } from '@/store/session'
 import { $unreadFinishedMarkers } from '@/store/session-unread'
+import { stubMenuDomApis } from '@/test/jsdom'
 
 import { PortalSidebarHead, PortalSidebarSearchField, usePortalSidebarSearch } from './portal-sidebar-head'
 
@@ -30,11 +32,12 @@ function mountSearch() {
     </RootTooltipProvider>
   )
 
-  const toggle = screen.getByRole('button', { name: en.sidebar.searchAria })
-  fireEvent.click(toggle)
+  act(() => {
+    window.dispatchEvent(new Event(SESSION_SEARCH_FOCUS_EVENT))
+  })
   const input = screen.getByRole('textbox', { name: en.sidebar.searchAria })
 
-  return { input, toggle }
+  return { input }
 }
 
 afterEach(() => {
@@ -61,22 +64,19 @@ describe('the chats header is the window-drag band', () => {
 })
 
 describe('the sidebar search field', () => {
-  it('clears and collapses from ×, returning focus to the search button', () => {
-    const { input, toggle } = mountSearch()
+  it('clears and collapses from ×', () => {
+    const { input } = mountSearch()
     fireEvent.change(input, { target: { value: 'needle' } })
     expect(screen.getByTestId('query').textContent).toBe('needle')
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
 
     fireEvent.click(screen.getByRole('button', { name: en.ui.search.clear }))
 
     expect(screen.queryByRole('textbox', { name: en.sidebar.searchAria })).toBeNull()
     expect(screen.getByTestId('query').textContent).toBe('')
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
-    expect(globalThis.document.activeElement).toBe(toggle)
   })
 
   it('clears on the first Escape and puts the field away on the second', () => {
-    const { input, toggle } = mountSearch()
+    const { input } = mountSearch()
     fireEvent.change(input, { target: { value: 'needle' } })
 
     fireEvent.keyDown(input, { key: 'Escape' })
@@ -85,12 +85,12 @@ describe('the sidebar search field', () => {
 
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('textbox', { name: en.sidebar.searchAria })).toBeNull()
-    expect(globalThis.document.activeElement).toBe(toggle)
   })
 })
 
 describe('mark all as read for hidden-agent persisted markers', () => {
-  it('surfaces and clears persisted hidden-agent markers even when transient unread ids are empty', () => {
+  it('surfaces and clears persisted hidden-agent markers even when transient unread ids are empty', async () => {
+    stubMenuDomApis()
     $unreadFinishedSessionIds.set([])
     $unreadFinishedMarkers.set({ 'ops-bot': ['ops-bot-chat-1'] })
 
@@ -100,13 +100,21 @@ describe('mark all as read for hidden-agent persisted markers', () => {
       </RootTooltipProvider>
     )
 
-    const markAll = screen.getByRole('button', { name: en.sidebar.markAllRead })
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More options' }), {
+      button: 0,
+      ctrlKey: false
+    })
+    const markAll = await screen.findByRole('menuitem', { name: en.sidebar.markAllRead })
     act(() => {
       fireEvent.click(markAll)
     })
 
     expect($unreadFinishedMarkers.get()).toEqual({})
     expect($unreadFinishedSessionIds.get()).toEqual([])
-    expect(screen.queryByRole('button', { name: en.sidebar.markAllRead })).toBeNull()
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'More options' }), {
+      button: 0,
+      ctrlKey: false
+    })
+    expect(screen.queryByRole('menuitem', { name: en.sidebar.markAllRead })).toBeNull()
   })
 })

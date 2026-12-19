@@ -44,9 +44,8 @@ export interface ToolIconProps {
   size?: number | string
 }
 
-/** Filled tool glyph. Falls back to the outline codicon font for any name not
- *  covered by the solid set so new tools still render an icon. The portal shell draws the
- *  brand pixel glyph instead, so tool rows match the rest of its iconography. */
+/** Filled tool glyph. Falls back to the outline codicon or vector icon for any name not covered by
+ *  the solid set so new tools still render an icon. */
 export function ToolIcon({ className, name, size = '0.875rem' }: ToolIconProps) {
   const path = TOOL_ICON_PATHS[name]
   const portal = usePortalPresentation()

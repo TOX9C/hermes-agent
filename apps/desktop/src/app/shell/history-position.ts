@@ -7,7 +7,7 @@ import { $chromiumAppWindow } from '@/lib/keybinds/app-window'
 import { isBrowserHostedDesktop, isLinuxPlatform } from '@/lib/platform'
 import { $focusedStoredSessionId } from '@/store/session-focus'
 
-import { $workspaceIsPage, NEW_CHAT_ROUTE, sessionRoute } from '../routes'
+import { $workspaceIsPage, appViewForPath, NEW_CHAT_ROUTE, sessionRoute } from '../routes'
 
 /** Where this window stands in its own router history: the entry it shows and the newest entry a
  *  Forward can reach. The browser keeps the stack; this keeps only what the band's Back/Forward need
@@ -18,6 +18,9 @@ export interface HistoryPosition {
 }
 
 export const $historyPosition = atom<HistoryPosition>({ index: 0, last: 0 })
+
+/** The most recently visited chat route (pathname + search), used by Back fallbacks. */
+export const $lastChatRoute = atom<null | string>(null)
 
 /** A push drops every forward entry; a pop or replace moves within (or onto) the known stack. */
 export function nextHistoryPosition(
@@ -56,6 +59,10 @@ export function useTrackHistoryPosition() {
     if (index !== null) {
       $historyPosition.set(nextHistoryPosition($historyPosition.get(), action, index))
     }
+
+    if (appViewForPath(location.pathname) === 'chat' && !$workspaceIsPage.get()) {
+      $lastChatRoute.set(`${location.pathname}${location.search}`)
+    }
   }, [action, location])
 }
 
@@ -65,8 +72,22 @@ export const historyForward = () => window.history.forward()
 /** Where Back goes with nothing behind it: a workspace page (Capabilities, Library, …) reached by a
  *  deep link or in a fresh window returns to the chat the Chats destination would open. */
 export function backFallbackRoute(): null | string {
-  if (canGoBack($historyPosition.get()) || !$workspaceIsPage.get()) {
+  if (canGoBack($historyPosition.get())) {
     return null
+  }
+
+  const onNonChatRoute =
+    $workspaceIsPage.get() ||
+    (typeof window !== 'undefined' && appViewForPath(window.location.hash.replace(/^#/, '').split('?')[0] || '/') !== 'chat')
+
+  if (!onNonChatRoute) {
+    return null
+  }
+
+  const lastChat = $lastChatRoute.get()
+
+  if (lastChat) {
+    return lastChat
   }
 
   const sessionId = $focusedStoredSessionId.get()

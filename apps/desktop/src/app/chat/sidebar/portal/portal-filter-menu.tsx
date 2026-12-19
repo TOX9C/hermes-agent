@@ -1,4 +1,5 @@
 import { useStore } from '@nanostores/react'
+import type { ReactNode, RefObject } from 'react'
 
 import { sessionDotClassName } from '@/app/chat/session-status-dot'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tip } from '@/components/ui/tooltip'
@@ -28,6 +32,7 @@ import {
   type SidebarOrdering,
   toggleSidebarStatusFilter
 } from '@/store/layout'
+import { requestProfileCreate } from '@/store/profile'
 import type { SessionStatusBucket } from '@/store/session-dot-state'
 import { $sessionsHaveCost } from '@/store/sidebar-archive'
 import {
@@ -35,6 +40,8 @@ import {
   $sidebarMessagingEligible,
   applySidebarHideMessagingChange
 } from '@/store/sidebar-messaging'
+
+import { ProfileSwitcherActions, ProfileSwitcherChoices, useProfileSwitcherModel } from '../profile-dropdown-switcher'
 
 import { effectivePortalOrdering, isPortalFilterViewCustomized } from './portal-session-filter'
 
@@ -76,9 +83,39 @@ export function usePortalFilterCustomized(): boolean {
   return isPortalFilterViewCustomized(statusFilter, showArchived, ordering, hideMessaging)
 }
 
+/** Which agent / machine the app is on, as a Filter submenu: the choices the sidebar's old footer pill
+ *  carried (each profile, All agents, other machines' agents), plus New / Import / Manage. */
+function PortalAgentSwitchSubmenu() {
+  const model = useProfileSwitcherModel()
+
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger aria-label={`${model.p.title}: ${model.triggerLabel}`} data-slot="portal-filter-agent-switch">
+        <Codicon aria-hidden className="text-muted-foreground" name="layers" size="0.8125rem" />
+        <span className="min-w-0 flex-1 truncate">{model.p.title}</span>
+        <span className="max-w-28 truncate text-(--ui-text-tertiary)">{model.triggerLabel}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="min-w-48 max-w-72">
+        <ProfileSwitcherChoices model={model} />
+        <DropdownMenuSeparator />
+        <ProfileSwitcherActions onCreate={requestProfileCreate} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
 /** Redesign sidebar filter & sort menu (HADESK-247): reuses the shared sidebar sort/status/archived
- *  stores and localized copy so choices stay consistent across Classic and Redesign. */
-export function PortalFilterMenu() {
+ *  stores and localized copy so choices stay consistent across Classic and Redesign. `agentSwitch`
+ *  adds the agent/machine picker as a submenu (the sidebar header's copy carries it). */
+export function PortalFilterMenu({
+  agentSwitch = false,
+  extraItems,
+  triggerRef
+}: {
+  agentSwitch?: boolean
+  extraItems?: ReactNode
+  triggerRef?: RefObject<HTMLButtonElement | null>
+} = {}) {
   const { t } = useI18n()
   const f = t.sidebar.filter
   const ordering = effectivePortalOrdering(useStore($sidebarOrdering))
@@ -113,6 +150,7 @@ export function PortalFilterMenu() {
             className="portal-sidebar-search-toggle"
             data-active={customized ? 'true' : undefined}
             data-slot="portal-sidebar-filter-toggle"
+            ref={triggerRef}
             size="icon"
             type="button"
             variant="ghost"
@@ -190,10 +228,24 @@ export function PortalFilterMenu() {
           </>
         ) : null}
 
+        {agentSwitch ? (
+          <>
+            <DropdownMenuSeparator />
+            <PortalAgentSwitchSubmenu />
+          </>
+        ) : null}
+
         {customized ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={() => resetPortalSidebarFilters('menu')}>{f.resetToDefaults}</DropdownMenuItem>
+          </>
+        ) : null}
+
+        {extraItems ? (
+          <>
+            <DropdownMenuSeparator />
+            {extraItems}
           </>
         ) : null}
       </DropdownMenuContent>

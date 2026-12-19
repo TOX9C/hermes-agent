@@ -11,7 +11,12 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
 import { Check, Eye, EyeOff, Info, MoreVertical, Plus } from '@/lib/icons'
 import { TOUCH_POINTER_QUERY } from '@/lib/touch-interaction'
-import { agentSidebarKey, setSidebarAgentHidden } from '@/store/agent-sidebar-preferences'
+import {
+  $portalPinnedAgents,
+  agentSidebarKey,
+  setPortalAgentPinned,
+  setSidebarAgentHidden
+} from '@/store/agent-sidebar-preferences'
 import { recordAction } from '@/store/desktop-metrics'
 import { recordIaAction } from '@/store/ia-metrics'
 import {
@@ -89,6 +94,7 @@ function PortalAgentMenuItems({
   const c = useHiddenAgentCopy()
   const owner = agentOwner(agent)
   const ownerKey = agentSidebarKey(owner)
+  const pinned = useStore($portalPinnedAgents).includes(ownerKey)
   const projectsCopy = usePortalProjectsCopy()
   const allProjects = useStore($portalAgentProjects)
   const backendSupport = useStore($portalProjectBackendSupport)
@@ -147,6 +153,12 @@ function PortalAgentMenuItems({
         <kit.Item onSelect={() => void openNewWindow({ connectionId: owner.connectionId, profile: owner.profile })}>
           <Codicon aria-hidden name="empty-window" size="1rem" />
           {t.sidebar.row.newWindow}
+        </kit.Item>
+      )}
+      {!botMode && (
+        <kit.Item onSelect={() => setPortalAgentPinned(owner, !pinned)}>
+          <Codicon aria-hidden name="pin" size="1rem" />
+          {pinned ? 'Unpin agent' : 'Pin agent'}
         </kit.Item>
       )}
       <kit.Item onSelect={() => void runExportProfileFlow(owner.profile, { connectionId: owner.connectionId })}>

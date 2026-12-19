@@ -319,7 +319,9 @@ function PinnedDetailsToggle({ hideLabel, showLabel }: DetailsToggleProps) {
 
 /** Pinned is drawn only while it holds rows (HADESK-132); an empty one is the sidebar's own drop
  *  shelf (see PortalPinnedShelf). */
-export function SimplifiedPinnedSessions(props: ComponentProps<typeof FocusedSessionList>) {
+export function SimplifiedPinnedSessions(
+  props: ComponentProps<typeof FocusedSessionList> & { compact?: boolean }
+) {
   const { t } = useI18n()
   const pinsOpen = useStore($portalPinnedSectionOpen)
   const height = useStore($portalPinnedSectionHeight)
@@ -327,11 +329,12 @@ export function SimplifiedPinnedSessions(props: ComponentProps<typeof FocusedSes
   const sectionRef = useRef<HTMLElement | null>(null)
   const sectionId = useId()
   const resized = pinsOpen && height !== null
+  const compact = props.compact === true
 
   return (
     <section
       aria-label={t.sidebar.pinned}
-      className="portal-section"
+      className={compact ? 'portal-section portal-pinned-compact' : 'portal-section'}
       data-details-hidden={showDetails ? undefined : ''}
       data-open={pinsOpen}
       data-resized={resized ? '' : undefined}
@@ -343,7 +346,7 @@ export function SimplifiedPinnedSessions(props: ComponentProps<typeof FocusedSes
       // the window gets shorter than what was dragged.
       style={resized ? { maxHeight: height } : undefined}
     >
-      <PortalSectionHeader
+      {!compact && <PortalSectionHeader
         action={
           // The eye governs rows; a collapsed Pinned has none on screen.
           pinsOpen && (
@@ -356,13 +359,13 @@ export function SimplifiedPinnedSessions(props: ComponentProps<typeof FocusedSes
           $portalPinnedSectionOpen.set(!pinsOpen)
         }}
         open={pinsOpen}
-      />
+      />}
       {pinsOpen && (
         <FadeScroll className="portal-section-scroll" maxHeight="none">
           <FocusedSessionList {...props} agentDetails={showDetails} showAgent />
         </FadeScroll>
       )}
-      {pinsOpen && <PinnedResizeHandle label={t.sidebar.resizePinned} sectionId={sectionId} sectionRef={sectionRef} />}
+      {!compact && pinsOpen && <PinnedResizeHandle label={t.sidebar.resizePinned} sectionId={sectionId} sectionRef={sectionRef} />}
     </section>
   )
 }

@@ -275,6 +275,24 @@ export function moveBotSection(id: string, delta: number): void {
   persistBotSections(next)
 }
 
+/** Move section `id` next to `targetId` (before or after it): the drop of a dragged section heading. */
+export function placeBotSection(id: string, targetId: string, position: 'after' | 'before'): void {
+  const list = $botSections.get()
+  const moved = list.find(s => s.id === id)
+
+  if (!moved || id === targetId || !list.some(s => s.id === targetId)) {
+    return
+  }
+
+  const rest = list.filter(s => s.id !== id)
+  const index = rest.findIndex(s => s.id === targetId) + (position === 'after' ? 1 : 0)
+  const next = [...rest.slice(0, index), moved, ...rest.slice(index)]
+
+  if (next.some((s, i) => s.id !== list[i]?.id)) {
+    persistBotSections(next)
+  }
+}
+
 /**
  * `null` clears the assignment (back to Unassigned). One `saveBotMeta` per
  * bot — membership is a field on each bot's own profile, so that IS one write

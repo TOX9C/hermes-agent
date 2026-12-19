@@ -1,13 +1,20 @@
 import { useStore } from '@nanostores/react'
-import { type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
 
+import { NEW_CHAT_ROUTE } from '@/app/routes'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { KbdCombo } from '@/components/ui/kbd'
 import { SearchField } from '@/components/ui/search-field'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
-import { Search } from '@/lib/icons'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { recordIaAction } from '@/store/ia-metrics'
 import { $bindings, bindingsFor } from '@/store/keybinds'
@@ -17,6 +24,69 @@ import { $unreadFinishedSessionIds, markAllSessionsRead } from '@/store/session'
 import { $unreadFinishedMarkers, ackAllSessionsRead } from '@/store/session-unread'
 
 import { PortalFilterMenu, usePortalFilterCustomized } from './portal-filter-menu'
+
+/** Secondary sidebar actions not already placed on the far-left icon rail (Library, Search, etc.). */
+function PortalSidebarMoreMenu({
+  hasUnread,
+  onMarkAllRead,
+  onOpenSearch
+}: {
+  hasUnread: boolean
+  onMarkAllRead: () => void
+  onOpenSearch: () => void
+}) {
+  const { t } = useI18n()
+  const pathname = window.location.hash.replace(/^#/, '').split('?')[0] || NEW_CHAT_ROUTE
+  const libraryActive = pathname === '/artifacts' || pathname.startsWith('/artifacts/')
+
+  return (
+    <DropdownMenu>
+      <Tip label={t.composer.moreOptions}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label={t.composer.moreOptions}
+            className="portal-sidebar-head-btn"
+            data-slot="sidebar-more-trigger"
+            size="icon"
+            type="button"
+            variant="ghost"
+          >
+            <Codicon aria-hidden name="ellipsis" size="1rem" />
+          </Button>
+        </DropdownMenuTrigger>
+      </Tip>
+      <DropdownMenuContent
+        align="end"
+        className="portal-nav-menu portal-sidebar-workspace-menu"
+        side="bottom"
+        sideOffset={6}
+      >
+        <DropdownMenuItem className="portal-nav-menu-item" onSelect={onOpenSearch}>
+          <Codicon aria-hidden name="search" size="0.875rem" />
+          <span>{t.sidebar.searchAria}</span>
+        </DropdownMenuItem>
+        {hasUnread && (
+          <DropdownMenuItem className="portal-nav-menu-item" onSelect={onMarkAllRead}>
+            <Codicon aria-hidden name="check-all" size="0.875rem" />
+            <span>{t.sidebar.markAllRead}</span>
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="portal-nav-menu-item"
+          data-active={libraryActive ? 'true' : undefined}
+          onSelect={() => {
+            window.location.hash = '/artifacts'
+          }}
+        >
+          <Codicon aria-hidden name="files" size="0.875rem" />
+          <span>{t.sidebar.nav.artifacts}</span>
+          {libraryActive && <Codicon aria-hidden className="portal-nav-menu-check" name="check" />}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 interface PortalSidebarSearch {
   open: boolean
@@ -72,9 +142,9 @@ function useFilterInHeader(searchOpen: boolean): boolean {
   return !condensed || (customized && !searchOpen)
 }
 
-/** The chats column header (HADESK-265): "Chats" heading (brand lives in the Global Nav Sidebar),
- *  with filter & search controls at the end. */
-export function PortalSidebarHead({ search }: { search: PortalSidebarSearch }) {
+/** The chats column header matching the reference: "Agents" title on the left, and "+", sort/filter,
+ *  and "…" icon buttons on the right. Search opens from the left icon rail or keyboard shortcut. */
+export function PortalSidebarHead({ search, newSession }: { search: PortalSidebarSearch; newSession?: ReactNode }) {
   const { t } = useI18n()
   const filterInHeader = useFilterInHeader(search.open)
   const hasUnreadFinished = useStoreSelector($unreadFinishedSessionIds, ids => ids.length > 0)
@@ -82,44 +152,41 @@ export function PortalSidebarHead({ search }: { search: PortalSidebarSearch }) {
     Object.values(markers).some(ids => ids.length > 0)
   )
   const hasUnread = hasUnreadFinished || hasPersistedMarkers
+  const filterTriggerRef = useRef<HTMLButtonElement>(null)
+  const markAllRead = () => {
+    markAllSessionsRead()
+    ackAllSessionsRead({ includeUnloadedProfiles: true })
+  }
 
   return (
     <div className="portal-sidebar-head" data-window-drag="">
       <div className="portal-sidebar-brand">
-        <span className="portal-sidebar-wordmark">{t.simplifiedAgents.chats}</span>
+        <span className="portal-sidebar-title">{t.profiles.title}</span>
       </div>
-      <div className="flex shrink-0 items-center gap-1 [-webkit-app-region:no-drag]" data-slot="portal-sidebar-head-actions">
-        {hasUnread ? (
-          <Tip label={t.sidebar.markAllRead}>
-            <Button
-              aria-label={t.sidebar.markAllRead}
-              className="portal-sidebar-search-toggle"
-              onClick={() => {
-                markAllSessionsRead()
-                ackAllSessionsRead({ includeUnloadedProfiles: true })
-              }}
-              size="icon"
-              variant="ghost"
-            >
-              <Codicon aria-hidden name="check-all" size="1rem" />
-            </Button>
-          </Tip>
-        ) : null}
-        {filterInHeader && <PortalFilterMenu />}
-        <Tip label={t.sidebar.searchAria}>
-          <Button
-            aria-controls={search.open ? search.id : undefined}
-            aria-expanded={search.open}
-            aria-label={t.sidebar.searchAria}
-            className="portal-sidebar-search-toggle"
-            onClick={() => (search.open ? search.close() : search.reveal())}
-            ref={search.toggleRef}
-            size="icon"
-            variant="ghost"
-          >
-            <Search aria-hidden />
-          </Button>
-        </Tip>
+      <div
+        className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]"
+        data-slot="portal-sidebar-head-actions"
+      >
+        {newSession}
+        {filterInHeader && (
+          <PortalFilterMenu
+            agentSwitch
+            extraItems={
+              hasUnread ? (
+                <DropdownMenuItem onSelect={markAllRead}>
+                  <Codicon aria-hidden className="text-muted-foreground" name="check-all" size="0.8125rem" />
+                  {t.sidebar.markAllRead}
+                </DropdownMenuItem>
+              ) : undefined
+            }
+            triggerRef={filterTriggerRef}
+          />
+        )}
+        <PortalSidebarMoreMenu
+          hasUnread={hasUnread}
+          onMarkAllRead={markAllRead}
+          onOpenSearch={() => (search.open ? search.close() : search.reveal())}
+        />
       </div>
     </div>
   )
@@ -174,13 +241,13 @@ export function PortalSidebarSearchField({ search, query, pending, onChange }: P
             search.toggleRef.current?.focus()
           }
         }}
-        placeholder={t.sidebar.searchPlaceholder}
+        placeholder="Search"
         trailingAction={
           <>
             {shortcut && (
               <KbdCombo aria-hidden className="portal-kbd" combo={shortcut} data-slot="session-search-shortcut" />
             )}
-            {filterInField && <PortalFilterMenu />}
+            {filterInField && <PortalFilterMenu agentSwitch />}
           </>
         }
         value={query}

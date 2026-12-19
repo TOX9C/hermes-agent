@@ -64,8 +64,7 @@
      floor, and on touch its control rows, whose 44px targets overlap the padding. */
   --portal-space-compact: 0.75rem;
   --portal-space-tight: 0.5rem;
-  /* The simplified composer's resting row (HADESK-378). */
-  --portal-composer-single-row: 3.125rem;
+  /* The simplified composer's touch row (HADESK-378). */
   --portal-composer-row-touch: 1.75rem;
   /* The browser's safe area (notch, home indicator) once the page is laid out under it
      (viewport-fit=cover, app/redesign/browser-chrome.ts); zero on every other host. The app root is
@@ -198,7 +197,6 @@
   --portal-settings-nav-inset: 1.875rem;
   --portal-settings-nav-gap: 0.25rem;
   --portal-settings-related-gap: 1.25rem;
-  --portal-settings-link-width: 17.125rem;
   /* Its title is Nous/Identity: 30px on a 36px line (16292:16363). The rows start 122px down: Figma's
      "// META INFO" caption under the title is placeholder copy and not built, its room is kept. */
   --portal-settings-nav-title-line: 2.25rem;
@@ -220,8 +218,7 @@
      such a row subtracts it twice from its comfortable size and keeps that size exactly. */
   --portal-row-trim: 0px;
 
-  /* Shared icon glyph box and chat stage/composer/transcript spacing tokens. */
-  --portal-icon-size: 1rem;
+  /* Chat stage and composer/transcript dock spacing tokens. */
   --portal-composer-dock-floor: 1.875rem;
   --portal-composer-dock-fade: 1rem;
   /* Zero: the chat bar (Engineer mode) is an in-flow row at the top of the chat column, so the

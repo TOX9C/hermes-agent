@@ -122,9 +122,9 @@ function BuiltinPageTitle({ page }: { page: BuiltinPage }) {
 
 // A page docked beside the chat is still a page: its links (dialogs included)
 // open where a page's links open, whatever route the window shows.
-function RouteTileFrame({ children }: { children: ReactNode }) {
+function RouteTileFrame({ children, path }: { children: ReactNode; path: string }) {
   return (
-    <RouteTileContext.Provider value={true}>
+    <RouteTileContext.Provider value={{ close: () => closeRouteTile(path), path }}>
       <LinkPaneContext.Provider value="page">
         <div className="h-full min-h-0 w-full" data-route-tile="">
           {children}
@@ -145,7 +145,7 @@ export function RouteTilePane({ path }: { path: string }) {
 
   if (builtin) {
     return (
-      <RouteTileFrame>
+      <RouteTileFrame path={path}>
         <ContribBoundary id={path}>
           <Suspense fallback={null}>
             <ContribRender render={builtin.render} />
@@ -157,7 +157,7 @@ export function RouteTilePane({ path }: { path: string }) {
 
   if (contrib) {
     return (
-      <RouteTileFrame>
+      <RouteTileFrame path={path}>
         <ContribBoundary id={path}>
           <ContribRender render={contrib.render} />
         </ContribBoundary>

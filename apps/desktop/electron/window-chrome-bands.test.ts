@@ -5,10 +5,11 @@ import { test } from 'vitest'
 import { CLASSIC_TITLEBAR_HEIGHT, PORTAL_TITLEBAR_HEIGHT, SHELL_CHOICE_KEY, windowButtonPosition } from './window-chrome'
 import { createWindowChromeBands } from './window-chrome-bands'
 
-function fakeWindow() {
+function fakeWindow(zoomFactor = 1) {
   const closed: (() => void)[] = []
 
   return {
+    webContents: { getZoomFactor: () => zoomFactor, isDestroyed: () => false },
     positions: [] as { x: number; y: number }[],
     close: () => closed.forEach(listener => listener()),
     isDestroyed: () => false,
@@ -51,4 +52,16 @@ test('only macOS seats traffic lights', () => {
 
   bands.track(win, 'chat')
   assert.deepEqual(win.positions, [])
+})
+
+test('the lights follow the window zoom, and only tracked windows are re-seated', () => {
+  const bands = createWindowChromeBands({ isMac: true, portal: true, relayout: () => undefined })
+  const zoomed = fakeWindow(1.2 ** 0.8)
+  const stray = fakeWindow(1.2 ** 0.8)
+
+  bands.track(zoomed, 'chat')
+  assert.deepEqual(zoomed.positions, [{ x: 11, y: 18 }])
+  assert.deepEqual(bands.seatButtons(zoomed), { x: 11, y: 18 })
+  assert.equal(bands.seatButtons(stray), null)
+  assert.deepEqual(stray.positions, [])
 })

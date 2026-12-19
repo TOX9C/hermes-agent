@@ -375,7 +375,9 @@ describe('persistent pooled usage (account_usage_policy display_mode: persistent
       const chip = await screen.findByText('74.6% remaining')
       fireEvent.click(chip)
       expect(await screen.findByText('25.4% used')).toBeTruthy()
-      const popover = screen.getByText('25.4% used').closest<HTMLElement>('[role="dialog"][data-model-picker-portal="true"]')!
+      const popover = screen
+        .getByText('25.4% used')
+        .closest<HTMLElement>('[role="dialog"][data-model-picker-portal="true"]')!
       expect(popover.className).toContain('pointer-events-auto')
       expect(within(popover).getByText('Share of usage by model')).toBeTruthy()
       expect(within(popover).getByText('60.0%')).toBeTruthy()
@@ -500,8 +502,17 @@ function renderMenu(current: Partial<ModelMenuController['current']> = {}, host:
 
 it.each(['click', 'keyboard'])('replaces expired models and favorites with a sign-in action via %s', async input => {
   $favoriteModels.set([favoriteModelKey('google-ai-ultra', 'gemini-3.1-pro')])
-  getGlobalModelOptions.mockResolvedValue({ providers: [{ models: ['gemini-3.1-pro'], name: 'Google AI Ultra plan',
-    reauth_email: 'test@gmail.com', reauth_required: true, slug: 'google-ai-ultra' }] })
+  getGlobalModelOptions.mockResolvedValue({
+    providers: [
+      {
+        models: ['gemini-3.1-pro'],
+        name: 'Google AI Ultra plan',
+        reauth_email: 'test@gmail.com',
+        reauth_required: true,
+        slug: 'google-ai-ultra'
+      }
+    ]
+  })
   const select = renderMenu()
   const action = await screen.findByRole('menuitem', { name: /Session expired.*Sign in again/ })
   expect(action.textContent).toContain('test@gmail.com')
@@ -514,7 +525,10 @@ it.each(['click', 'keyboard'])('replaces expired models and favorites with a sig
     fireEvent.keyDown(search, { key: 'Enter' })
   }
   expect(select).not.toHaveBeenCalled()
-  expect(startManualProviderOAuth).toHaveBeenCalledWith('google-ai-ultra', expect.objectContaining({ profile: 'default' }))
+  expect(startManualProviderOAuth).toHaveBeenCalledWith(
+    'google-ai-ultra',
+    expect.objectContaining({ profile: 'default' })
+  )
 })
 
 // Curation is ONE global preference, so it belongs to the catalog rather than
@@ -594,8 +608,7 @@ describe('the catalog owns favorite models', () => {
   })
 
   // The star's promise is visible at a glance: a favorite is a solid glyph, an
-  // unfavorite an outline. The redesign's pixel set ships only the outline, so
-  // the favorite must paint a distinct filled twin (#HADESK-385).
+  // unfavorite an outline. The favorite must paint a distinct filled twin.
   it('draws a filled star for a favorite and the outline for the rest under the portal shell', async () => {
     $shellChoice.set(true)
     toggleFavoriteModel('google', 'gemini-2.5-flash')
@@ -607,8 +620,8 @@ describe('the catalog owns favorite models', () => {
     const favorite = screen.getByRole('button', { name: 'Remove from favorites' }).querySelector('svg')!
     const plain = screen.getAllByRole('button', { name: 'Add to favorites' })[0].querySelector('svg')!
 
-    expect(favorite.dataset.pixelIcon).toBe('star-filled')
-    expect(plain.dataset.pixelIcon).toBe('star')
+    expect(favorite.classList.contains('tabler-icon')).toBe(true)
+    expect(plain.classList.contains('tabler-icon')).toBe(true)
     // Different geometry, not merely a different class: the favorite is solid.
     expect(favorite.querySelector('path')?.getAttribute('d')).not.toBe(plain.querySelector('path')?.getAttribute('d'))
   })

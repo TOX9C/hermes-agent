@@ -398,6 +398,7 @@ export function AgentDirectory({ onClose }: { onClose: () => void }) {
       <Panel contentClassName="agent-directory page-stage" hideClose onClose={onClose}>
         <PageHeader
           actions={headerActions}
+          backToChats
           className="agent-directory-header"
           description={frame.agentsDescription}
           title={t.profiles.title}
@@ -421,6 +422,7 @@ export function AgentDirectory({ onClose }: { onClose: () => void }) {
       <div className="agent-directory-scroll" data-scrolls="">
         <PageHeader
           actions={headerActions}
+          backToChats
           className="agent-directory-header"
           description={frame.agentsDescription}
           title={t.profiles.title}

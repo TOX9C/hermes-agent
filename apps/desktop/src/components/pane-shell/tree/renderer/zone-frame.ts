@@ -20,12 +20,21 @@ interface ZoneFrameAttrsInput {
   edges: ZoneEdges
   headerVisible: boolean
   isEmpty: boolean
+  singleTab?: boolean
   /** Only the redesign's chrome reads the frame beyond the top edge and the header. */
   portal: boolean
 }
 
 /** The zone root's data attributes: what shell chrome and panes read about this zone. */
-export function zoneFrameAttrs({ active, activeId, edges, headerVisible, isEmpty, portal }: ZoneFrameAttrsInput) {
+export function zoneFrameAttrs({
+  active,
+  activeId,
+  edges,
+  headerVisible,
+  isEmpty,
+  portal,
+  singleTab
+}: ZoneFrameAttrsInput) {
   const shared = {
     'data-window-top': edges.top || undefined,
     // Advertises the visible tab strip so panes can drop their own
@@ -45,7 +54,8 @@ export function zoneFrameAttrs({ active, activeId, edges, headerVisible, isEmpty
     // The active pane shows a full page (not a tab-able surface): shell chrome
     // frames it as a page rather than a chat panel.
     'data-zone-page': paneChrome(active).headerVeto || undefined,
-    'data-zone-pane': isEmpty ? undefined : activeId
+    'data-zone-pane': isEmpty ? undefined : activeId,
+    'data-zone-single-tab': singleTab ? '' : undefined
   }
 }
 

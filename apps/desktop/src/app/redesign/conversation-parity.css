@@ -1,0 +1,1018 @@
+/* Conversation parity overrides. Keep this file limited to transcript, header, composer and jump affordances. */
+:root[data-shell='portal'] {
+  --conversation-neutral-0: #fff;
+  --conversation-neutral-5: #f5f5f5;
+  --conversation-neutral-10: #f0f0f0;
+  --conversation-neutral-20: #e3e3e3;
+  --conversation-neutral-40: #a0a0a0;
+  --conversation-neutral-60: #666;
+  --conversation-neutral-90: #171717;
+  --conversation-bubble-agent: #f0f0f0;
+  --conversation-pill-bg: #f5f5f5;
+  --conversation-pill-border: #e3e3e3;
+  --conversation-composer-bg: #fff;
+  --conversation-composer-border: #e3e3e3;
+}
+
+:root[data-shell='portal'].dark {
+  --conversation-neutral-0: #0b0b0b;
+  --conversation-neutral-5: #141414;
+  --conversation-neutral-10: #1f1f1f;
+  --conversation-neutral-20: #2e2e2e;
+  --conversation-neutral-40: #8a8a8a;
+  --conversation-neutral-60: #999;
+  --conversation-neutral-90: #f5f5f5;
+  --conversation-bubble-agent: #1f1f1f;
+  --conversation-pill-bg: #1c1c1c;
+  --conversation-pill-border: #2e2e2e;
+  --conversation-composer-bg: #1c1c1c;
+  --conversation-composer-border: #2e2e2e;
+}
+
+/* Conversation header: centered agent hero (no bar, no border) + top-right floating action pill. */
+:root[data-shell='portal'] div:has(> [data-slot='portal-chat-bar-tools']) {
+  height: auto !important;
+  min-height: 7.25rem !important;
+  max-height: none !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+:root[data-shell='portal'] [data-slot='portal-chat-bar-tools'] {
+  position: relative;
+  display: flex;
+  width: 100%;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 7.25rem;
+  padding: 0.75rem 0.75rem 0.625rem;
+  background: transparent;
+  border: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+}
+
+:root[data-shell='portal'] [data-slot='portal-conversation-header'],
+:root[data-shell='portal'] [data-slot='portal-chat-bar-tools'] {
+  border: 0 !important;
+}
+
+/* Centered hero: 64px round avatar above a rounded pill with the full display name. */
+:root[data-shell='portal'] .portal-conversation-identity {
+  position: relative;
+  inset-inline-start: auto;
+  transform: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: min(28rem, calc(100% - 14rem));
+  gap: 0.4375rem;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0.75rem;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'].dark .portal-conversation-identity {
+  background: transparent;
+  box-shadow: none;
+}
+
+:root[data-shell='portal'] .portal-conversation-identity:focus-visible {
+  outline: 2px solid var(--conversation-neutral-40);
+  outline-offset: 4px;
+}
+
+:root[data-shell='portal'] .portal-conversation-identity-avatar {
+  display: grid;
+  width: 4rem;
+  height: 4rem;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: transparent !important;
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'] .portal-conversation-identity-name {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.25rem 0.75rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--conversation-pill-border);
+  border-radius: 999px;
+  background: var(--conversation-pill-bg);
+  color: var(--conversation-neutral-90);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+:root[data-shell='portal'] .portal-conversation-identity:hover .portal-conversation-identity-name {
+  background: var(--conversation-neutral-10);
+}
+
+:root[data-shell='portal'].dark .portal-conversation-identity:hover .portal-conversation-identity-name {
+  background: #272727;
+}
+
+/* Top-right floating pill cluster: settings gear, "..." View menu, panel toggle. */
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] {
+  position: absolute;
+  top: 0.75rem;
+  inset-inline-end: 0.75rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.1875rem;
+  border: 1px solid var(--conversation-pill-border);
+  border-radius: 999px;
+  background: var(--conversation-pill-bg);
+}
+
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] .portal-chrome-button,
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] .portal-chat-view {
+  width: 2rem !important;
+  height: 2rem !important;
+  inline-size: 2rem !important;
+  block-size: 2rem !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  color: var(--conversation-neutral-60);
+  background: transparent;
+}
+
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] .portal-chrome-button:hover:not(:disabled),
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] .portal-chat-view:hover,
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] .portal-chat-view[data-state='open'] {
+  background: var(--conversation-neutral-20);
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'].dark [data-slot='portal-conversation-cluster'] .portal-chrome-button:hover:not(:disabled),
+:root[data-shell='portal'].dark [data-slot='portal-conversation-cluster'] .portal-chat-view:hover,
+:root[data-shell='portal'].dark [data-slot='portal-conversation-cluster'] .portal-chat-view[data-state='open'] {
+  background: #2b2b2b;
+  color: var(--conversation-neutral-90);
+}
+
+/* A pressed cluster button (the open inspector) reads as the same quiet filled chip as hover,
+   not the generic chrome-button brand ring. */
+:root[data-shell='portal'] [data-slot='portal-conversation-cluster'] .portal-chrome-button:is([aria-pressed='true'], [data-active]) {
+  box-shadow: none !important;
+  background: var(--conversation-neutral-20);
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'].dark [data-slot='portal-conversation-cluster'] .portal-chrome-button:is([aria-pressed='true'], [data-active]) {
+  background: #2b2b2b;
+}
+
+/* Keep legacy duplicate controls hidden in the conversation header. */
+:root[data-shell='portal'] [data-slot='portal-chat-bar-tools']
+  :is([data-slot='portal-chats-toggle'], [data-slot='portal-side-panel-toggle'], .portal-chat-details-trigger) {
+  display: none !important;
+}
+
+/* Give the first message comfortable breathing room beneath the hero. */
+:root[data-shell='portal'] [data-slot='aui_thread-content'] {
+  padding-top: 0.75rem;
+}
+
+/* A lone conversation has no tab strip. The tablist still returns when a second pane is opened. */
+:root[data-shell='portal'] [role='tablist']:has(> span:only-child > [data-slot='pane-tab']:only-child) {
+  display: none !important;
+}
+
+:root[data-shell='portal'] [role='tablist']:has([data-pane-tab-id='workspace']) {
+  display: none !important;
+}
+
+/* Reference two-row composer card (radius ~20px):
+   Row 1: full-width input
+   Row 2: "+" left · muted model/reasoning, mic, voice waveform, round send/stop right
+   Balanced: 10px above the draft row and 10px below the control row (plus the 1px border). */
+:root[data-shell='portal'] [data-portal-composer] [data-slot='composer-surface'] {
+  min-height: 5.5rem;
+  padding: 0.625rem 0.75rem !important;
+  border: 1px solid var(--conversation-composer-border) !important;
+  border-radius: 1.25rem !important;
+  background: var(--conversation-composer-bg) !important;
+  box-shadow: 0 1px 4px color-mix(in srgb, #000 6%, transparent) !important;
+}
+
+:root[data-shell='portal'].dark [data-portal-composer] [data-slot='composer-surface'] {
+  border-color: var(--conversation-composer-border) !important;
+  background: var(--conversation-composer-bg) !important;
+  box-shadow: 0 4px 16px color-mix(in srgb, #000 24%, transparent) !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body:not([data-voice-active]) {
+  display: grid !important;
+  grid-template-columns: auto minmax(0, 1fr) auto !important;
+  grid-template-areas:
+    'q q q'
+    'chips chips chips'
+    'field field field'
+    'add . tools' !important;
+  align-items: center !important;
+  /* No row gap: the queue/chips rows are usually empty, and a grid still paints a gap after an
+     empty track (two of them made a 16px band above the draft). Rows that exist space themselves. */
+  row-gap: 0 !important;
+  column-gap: 0.5rem !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body:not([data-voice-active]) > :is(.portal-composer-add, .portal-composer-tools) {
+  margin-block-start: 0.5rem;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body:not([data-voice-active]) > [data-slot='composer-attachments']:not(:empty) {
+  margin-block-end: 0.5rem;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body[data-dictating] > .portal-dictation-transcript {
+  margin-block-start: 0.25rem;
+}
+
+/* The draft row is one control lane tall (36px) with its single line centred in it, and the
+   cycling placeholder sits on exactly that line box, so the caret and "Message X" share a baseline.
+   `.portal-composer-body` in each selector outranks portal-composer.css, which can load later. */
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body .portal-composer-field {
+  min-width: 0;
+  min-height: var(--composer-control-size, 2.25rem);
+  padding-block: 0;
+  padding-inline: 0.375rem;
+  align-items: flex-start;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body[data-expanded] .portal-composer-field {
+  /* Growing to a second line must not nudge the first one down. */
+  padding-block: 0 !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body [data-slot='composer-rich-input'] {
+  min-height: var(--composer-control-size, 2.25rem);
+  padding: calc((var(--composer-control-size, 2.25rem) - 1lh) / 2) 0 !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body .portal-composer-placeholder {
+  left: 0.375rem !important;
+  right: 0.375rem !important;
+  top: calc(
+    (var(--composer-control-size, 2.25rem) - var(--portal-type-composer-line) * var(--chat-text-scale-relative, 1)) / 2
+  );
+  margin-top: 0;
+  align-items: center;
+  height: calc(var(--portal-type-composer-line) * var(--chat-text-scale-relative, 1));
+  color: var(--conversation-neutral-60) !important;
+}
+
+/* The control row is as tall as its largest control (the round send/talk/stop), so nothing in it
+   pokes past the card's clipped content box (the white circle lost its bottom 2px). */
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-body .portal-composer-tools {
+  min-height: var(--composer-control-size, 2.25rem);
+}
+
+:root[data-shell='portal'] [data-portal-composer] [data-slot='composer-rich-input']::before {
+  color: var(--conversation-neutral-60) !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-add {
+  align-self: center;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-tools {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.125rem;
+  margin-inline-end: 0.25rem;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-tools :is([data-testid='model-pill'], [data-testid='reasoning-pill']) {
+  height: 1.75rem;
+  padding-inline: 0.375rem;
+  border-radius: 999px !important;
+  color: var(--conversation-neutral-60) !important;
+  background: transparent;
+  font-size: 0.75rem !important;
+  font-weight: 400 !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-tools :is([data-testid='model-pill'], [data-testid='reasoning-pill']):hover,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-tools :is([data-testid='model-pill'], [data-testid='reasoning-pill'])[aria-expanded='true'] {
+  color: var(--conversation-neutral-90) !important;
+  background: var(--conversation-neutral-10);
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-attach,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-mic,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-more,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-queue {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px !important;
+  color: var(--conversation-neutral-60) !important;
+  background: transparent !important;
+}
+
+/* Keep dictation mic always visible beside the voice waveform button. */
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-voice {
+  display: inline-flex;
+  align-items: center;
+  width: auto;
+  margin-inline: 0;
+  opacity: 1;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-voice-toggle {
+  display: none;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-attach:hover,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-mic:hover,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-more:hover,
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-queue:hover {
+  background: var(--conversation-neutral-10) !important;
+  color: var(--conversation-neutral-90) !important;
+}
+
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-attach:hover,
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-mic:hover,
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-more:hover,
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-queue:hover {
+  background: #2b2b2b !important;
+  color: var(--conversation-neutral-90) !important;
+}
+
+/* Round primary action button: send / talk (waveform) / stop — one control lane, never taller
+   than the row that holds it. */
+:root[data-shell='portal'] [data-portal-composer] :is(.portal-composer-send, .portal-composer-talk, .portal-composer-stop) {
+  flex: none;
+  width: var(--composer-control-size, 2.25rem) !important;
+  height: var(--composer-control-size, 2.25rem) !important;
+  border-radius: 999px !important;
+  background: #111 !important;
+  color: #fff !important;
+}
+
+:root[data-shell='portal'].dark [data-portal-composer] :is(.portal-composer-send, .portal-composer-talk, .portal-composer-stop) {
+  background: #fff !important;
+  color: #111 !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-send:hover:not(:disabled),
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-talk:hover:not(:disabled),
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-stop:hover:not(:disabled) {
+  background: #333 !important;
+}
+
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-send:hover:not(:disabled),
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-talk:hover:not(:disabled),
+:root[data-shell='portal'].dark [data-portal-composer] .portal-composer-stop:hover:not(:disabled) {
+  background: #ddd !important;
+}
+
+:root[data-shell='portal'] [data-portal-composer] .portal-composer-edge,
+:root[data-shell='portal'] [data-room-composer-edge] {
+  display: none !important;
+}
+
+/* Reserve bottom clearance for the floating scroll-to-bottom button above the composer.
+   Higher specificity than portal-composer.css because the composer chunk can inject later. */
+:root[data-shell='portal'] [data-chat-surface][data-composer-surface-id]:not([data-hud-shell] *) {
+  --thread-last-message-clearance: calc(var(--composer-surface-measured-height) + 3.5rem);
+}
+
+/* Scroll-to-bottom is a small circular arrow floating cleanly above the composer. */
+:root[data-shell='portal'] [data-chat-surface] .thread-jump-button {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  bottom: max(1rem, calc(var(--composer-measured-height) + 0.25rem)) !important;
+  border: 1px solid var(--conversation-neutral-20);
+  border-radius: 999px;
+  background: var(--conversation-neutral-0);
+  color: var(--conversation-neutral-60);
+  box-shadow: 0 2px 10px color-mix(in srgb, #000 14%, transparent);
+}
+
+:root[data-shell='portal'] [data-chat-surface] .thread-jump-button > span {
+  display: none;
+}
+
+:root[data-shell='portal'].dark [data-chat-surface] .thread-jump-button {
+  background: var(--conversation-pill-bg);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 38%, transparent);
+}
+
+/* User bubbles stay as they are. */
+:root[data-shell='portal'] [data-slot='aui_user-message-root'] .composer-human-message {
+  width: fit-content;
+  max-width: min(85%, 46rem);
+  margin-inline-start: auto;
+  padding: 0.75rem 1rem !important;
+  border: 0 !important;
+  border-radius: 1.25rem;
+  background: var(--conversation-neutral-10) !important;
+  color: var(--conversation-neutral-90);
+  box-shadow: none;
+}
+
+/* Pinned prompts retain their four-line collapse, full contrast text. */
+:root[data-shell='portal'] .sticky-human-clamp[data-clamped='true'] {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+:root[data-shell='portal'] .sticky-human-clamp:not([data-clamped='true']) {
+  max-height: none;
+  overflow: visible;
+}
+
+/* Agent message groups: small muted name label above the first bubble. */
+:root[data-shell='portal'] .portal-assistant-group-label {
+  margin-bottom: 0.375rem;
+  padding-inline-start: 0.25rem;
+  color: var(--conversation-neutral-60);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+/* Agent bubbles: neutral gray rounded rectangle (light #f0f0f0, dark #1f1f1f, radius 16px). */
+:root[data-shell='portal'] [data-slot='aui_assistant-message-content'] {
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'] [data-slot='aui_assistant-message-content'] > .aui-md {
+  width: fit-content;
+  max-width: min(85%, 46rem);
+  padding: 0.625rem 0.875rem;
+  border-radius: 1rem;
+  background: var(--conversation-bubble-agent);
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'] [data-slot='aui_assistant-message-content'] > .aui-md + .aui-md {
+  margin-top: 0.375rem;
+}
+
+:root[data-shell='portal'] [data-slot='aui_assistant-message-content'] > [data-slot='aui_message-part'] {
+  color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'] [data-slot='aui_system-message-root'],
+:root[data-shell='portal'] [data-slot='aui_agent-message-note'] {
+  color: var(--conversation-neutral-60) !important;
+  text-align: center;
+}
+
+:root[data-shell='portal'] [data-slot='aui_user-message-root'] [data-slot='timeline-timestamp'],
+:root[data-shell='portal'] [data-slot='aui_assistant-message-root'] [data-slot='timeline-timestamp'] {
+  color: var(--conversation-neutral-60) !important;
+  font-size: 0.6875rem;
+  text-align: center;
+}
+
+:root[data-shell='portal'].dark [data-slot='aui_assistant-message-content'] .aui-md,
+:root[data-shell='portal'].dark [data-slot='aui_assistant-message-content'] .aui-md :is(h1, h2, h3, h4, h5, h6, p, li, strong, code) {
+  color: var(--conversation-neutral-90) !important;
+}
+
+:root[data-shell='portal'].dark [data-slot='aui_assistant-message-content'] .aui-md a {
+  color: var(--conversation-neutral-60) !important;
+}
+
+/* Activity row & composer working strip (reference: Grok Bot's nested working animation).
+   5-beat choreography: avatar rises in -> liquid-splits into 3 accent-tinted pulsing dots ->
+   dots merge back into the living avatar as the shimmering activity label slides in. */
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) {
+  --portal-wait-morph: 2000ms;
+  --portal-wait-label-delay: 1680ms;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  color: var(--conversation-neutral-60);
+  opacity: 1 !important;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading']) {
+  display: inline-flex;
+  margin-top: 0.375rem;
+}
+
+:root[data-shell='portal'] [data-slot='composer-working-row'] {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.9375rem 0.4375rem 0.9375rem;
+}
+
+:root[data-shell='portal'] [data-slot='composer-working-row'] .composer-working-label-wrap {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  animation: portal-wait-label-in 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--portal-wait-label-delay) both;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-glyph-cell {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem !important;
+  height: 1.5rem !important;
+  flex: 0 0 auto;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-avatar {
+  grid-area: 1 / 1;
+  width: 1.375rem !important;
+  height: 1.375rem !important;
+  border-radius: 999px;
+  overflow: hidden;
+  transform-origin: 50% 65%;
+  will-change: transform, opacity;
+  animation:
+    portal-working-avatar-morph var(--portal-wait-morph) cubic-bezier(0.22, 1, 0.36, 1) both,
+    portal-working-avatar-alive 2.4s ease-in-out var(--portal-wait-morph) infinite;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-dots {
+  grid-area: 1 / 1;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  pointer-events: none;
+  animation: portal-working-dots-envelope var(--portal-wait-morph) linear both;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-dots > span {
+  grid-area: 1 / 1;
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 999px;
+  background: var(--working-accent, var(--conversation-neutral-90, currentColor));
+  will-change: transform, opacity;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-dot-left {
+  animation: portal-working-dot-left var(--portal-wait-morph) cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-dot-center {
+  animation: portal-working-dot-center var(--portal-wait-morph) cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-dot-right {
+  animation: portal-working-dot-right var(--portal-wait-morph) cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-label {
+  display: inline-block;
+  font-size: 0.875rem;
+  font-weight: 450;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent;
+  background-image: linear-gradient(
+    105deg,
+    #787878 0%,
+    #787878 34%,
+    #404040 44%,
+    #0a0a0a 50%,
+    #404040 56%,
+    #787878 66%,
+    #787878 100%
+  );
+  background-size: 260% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation:
+    portal-wait-label-swap 240ms cubic-bezier(0.22, 1, 0.36, 1) both,
+    portal-wait-shimmer 1.85s linear infinite;
+}
+
+:root[data-shell='portal'].dark :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-label {
+  background-image: linear-gradient(
+    105deg,
+    #737373 0%,
+    #737373 34%,
+    #b8b8b8 44%,
+    #ffffff 50%,
+    #b8b8b8 56%,
+    #737373 66%,
+    #737373 100%
+  );
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading']) .aui-wait-label {
+  animation:
+    portal-wait-label-in 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--portal-wait-label-delay) both,
+    portal-wait-shimmer 1.85s linear var(--portal-wait-label-delay) infinite;
+}
+
+@keyframes portal-working-avatar-morph {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.35);
+  }
+  14% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.07);
+  }
+  23% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  31% {
+    opacity: 1;
+    transform: scale(0.54);
+  }
+  36% {
+    opacity: 0;
+    transform: scale(0.18);
+  }
+  80% {
+    opacity: 0;
+    transform: scale(0.18);
+  }
+  86% {
+    opacity: 1;
+    transform: scale(0.56);
+  }
+  94% {
+    opacity: 1;
+    transform: translateY(-1px) scale(1.08);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes portal-working-avatar-alive {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg) scale(1, 1);
+  }
+  22% {
+    transform: translateY(-1.25px) rotate(-6.5deg) scale(1.03, 0.96);
+  }
+  48% {
+    transform: translateY(0.5px) rotate(5.5deg) scale(0.97, 1.04);
+  }
+  74% {
+    transform: translateY(-0.75px) rotate(-3deg) scale(1.015, 0.985);
+  }
+}
+
+@keyframes portal-working-dots-envelope {
+  0%,
+  29% {
+    opacity: 0;
+  }
+  34%,
+  80% {
+    opacity: 1;
+  }
+  86%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes portal-working-dot-left {
+  0%,
+  30% {
+    opacity: 0;
+    transform: translateX(0) scale(0.45);
+  }
+  40% {
+    opacity: 0.45;
+    transform: translateX(-7px) scale(0.85);
+  }
+  48% {
+    opacity: 1;
+    transform: translateX(-7px) scale(1.22);
+  }
+  58% {
+    opacity: 0.42;
+    transform: translateX(-7px) scale(0.82);
+  }
+  68% {
+    opacity: 1;
+    transform: translateX(-7px) scale(1.2);
+  }
+  77% {
+    opacity: 0.55;
+    transform: translateX(-7px) scale(0.88);
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scale(0.45);
+  }
+}
+
+@keyframes portal-working-dot-center {
+  0%,
+  30% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+  38% {
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+  44% {
+    opacity: 0.45;
+    transform: scale(0.85);
+  }
+  54% {
+    opacity: 1;
+    transform: scale(1.24);
+  }
+  64% {
+    opacity: 0.42;
+    transform: scale(0.82);
+  }
+  74% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+  84% {
+    opacity: 0.95;
+    transform: scale(1.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes portal-working-dot-right {
+  0%,
+  30% {
+    opacity: 0;
+    transform: translateX(0) scale(0.45);
+  }
+  40% {
+    opacity: 0.42;
+    transform: translateX(7px) scale(0.82);
+  }
+  50% {
+    opacity: 0.42;
+    transform: translateX(7px) scale(0.84);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(7px) scale(1.22);
+  }
+  70% {
+    opacity: 0.45;
+    transform: translateX(7px) scale(0.84);
+  }
+  77% {
+    opacity: 0.95;
+    transform: translateX(7px) scale(1.12);
+  }
+  85%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) scale(0.45);
+  }
+}
+
+@keyframes portal-wait-label-in {
+  from {
+    opacity: 0;
+    filter: blur(3px);
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateX(0);
+  }
+}
+
+@keyframes portal-wait-label-swap {
+  from {
+    opacity: 0.35;
+    filter: blur(2px);
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+@keyframes portal-wait-shimmer {
+  from {
+    background-position: 115% 0;
+  }
+  to {
+    background-position: -15% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell='portal'] .thread-jump-button[data-state='in'],
+  :root[data-shell='portal'] .thread-jump-button[data-state='out'] {
+    animation: none;
+    transition: opacity 120ms linear;
+  }
+
+  /* Reduced motion keeps the working line visible as a static indicator. The avatar is present,
+     the placeholder dots are removed, and the label uses its normal text color. */
+  :root[data-shell='portal']
+    :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row'])
+    .aui-wait-avatar {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+
+  :root[data-shell='portal']
+    :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row'])
+    .aui-wait-dots {
+    display: none;
+  }
+
+  :root[data-shell='portal']
+    :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row'])
+    .aui-wait-dots
+    > span {
+    animation: none !important;
+  }
+
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .composer-working-label-wrap {
+    animation: none !important;
+  }
+
+  :root[data-shell='portal']
+    :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row'])
+    .aui-wait-label,
+  :root[data-shell='portal'].dark
+    :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row'])
+    .aui-wait-label {
+    animation: none !important;
+    color: var(--conversation-neutral-60) !important;
+    -webkit-text-fill-color: currentColor !important;
+    background: none !important;
+    background-image: none !important;
+    background-clip: border-box !important;
+    -webkit-background-clip: border-box !important;
+  }
+}
+
+/* Status tray ("Previous tasks 9/10", active tasks, working strip, queue) nested behind the
+   rounded composer card (matching the Grokbot reference): the composer keeps all four rounded
+   corners in front, while the quieter recessed tray wraps smoothly behind its top curve with
+   zero flat cut and low-contrast hairline borders. */
+:root[data-shell='portal'] [data-redesigned-composer] > [data-portal-composer] {
+  position: relative;
+  z-index: 2;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  > .status-drawer:not([data-collapsed]):has([data-slot='composer-status-stack']) {
+  position: relative;
+  z-index: 1;
+  margin-bottom: -1.375rem;
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-status-stack'] > div {
+  border: 1px solid #e6e6e6 !important;
+  border-bottom: 0 !important;
+  border-radius: 1.375rem 1.375rem 0 0 !important;
+  background: #f5f5f5 !important;
+  padding-bottom: 1.375rem !important;
+  box-shadow: none !important;
+}
+
+:root[data-shell='portal'].dark [data-redesigned-composer] [data-slot='composer-status-stack'] > div {
+  border-color: rgba(255, 255, 255, 0.065) !important;
+  border-bottom: 0 !important;
+  background: #151515 !important;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  > .status-drawer:not([data-collapsed]):has([data-slot='composer-status-stack'])
+  ~ [data-portal-composer]
+  [data-slot='composer-surface'] {
+  border-radius: 1.25rem !important;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  > .status-drawer:not([data-collapsed]):has([data-slot='composer-status-stack'])
+  ~ [data-portal-composer]
+  .status-drawer-toggle {
+  display: none;
+}
+
+/* Subtle section dividers inside the recessed tray instead of hard contrast bands. */
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-section'] + [data-slot='status-stack-section'] {
+  border-top: 1px solid rgba(0, 0, 0, 0.055);
+}
+
+:root[data-shell='portal'].dark [data-redesigned-composer] [data-slot='status-stack-section'] + [data-slot='status-stack-section'] {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+/* Header rows inside the tray ("Previous tasks 9/10", todos, queue) align cleanly with the
+   composer's inner edge and stay calm and harmonious against the recessed tray surface. */
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-status-stack'] .status-section-trigger {
+  min-height: 2.375rem;
+  padding: 0.4375rem 0.9375rem 0.375rem 0.9375rem;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 450;
+  color: rgba(0, 0, 0, 0.56);
+  transition: color 140ms ease-out;
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-status-stack'] .status-section-trigger:hover {
+  color: rgba(0, 0, 0, 0.88);
+}
+
+:root[data-shell='portal'].dark [data-redesigned-composer] [data-slot='composer-status-stack'] .status-section-trigger {
+  color: rgba(255, 255, 255, 0.52);
+}
+
+:root[data-shell='portal'].dark [data-redesigned-composer] [data-slot='composer-status-stack'] .status-section-trigger:hover {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-status-stack'] .status-section-body {
+  padding-bottom: 0.25rem;
+}
+
+/* Refined monochrome tooltips in Portal mode: replaces the harsh inverted pure-white tooltip box
+   in dark mode with an elevated dark charcoal surface and matching arrow. */
+:root[data-shell='portal'] .tooltip-bubble {
+  border-radius: 0.5rem;
+  padding: 0.3125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+
+:root[data-shell='portal'].dark .tooltip-bubble {
+  background: #242424 !important;
+  color: #ececec !important;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+}
+
+:root[data-shell='portal'].dark .tooltip-bubble [data-slot='tooltip-arrow'] {
+  fill: #242424 !important;
+  transform: translateY(-1px);
+}
+
+:root[data-shell='portal']:not(.dark) .tooltip-bubble {
+  background: #1c1c1c !important;
+  color: #f5f5f5 !important;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+
+:root[data-shell='portal']:not(.dark) .tooltip-bubble [data-slot='tooltip-arrow'] {
+  fill: #1c1c1c !important;
+  transform: translateY(-1px);
+}

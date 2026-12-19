@@ -20,6 +20,7 @@ import {
   requestComposerSubmit,
   requestModelMenuToggle
 } from '@/app/chat/composer/focus'
+import { useAgentName } from '@/app/chat/composer/portal/portal-voice-strip'
 import { useComposerScope } from '@/app/chat/composer/scope'
 import { useSessionView } from '@/app/chat/session-view'
 import { SETTINGS_ROUTE } from '@/app/routes'
@@ -105,6 +106,7 @@ import { requestSendDiagnostics } from '@/store/send-diagnostics'
 import { $connection, $currentModel, setModelPickerOpen } from '@/store/session'
 import { sessionTileDelegate } from '@/store/session-states'
 import { setSettingsScope } from '@/store/settings-scope'
+import { usePortalShell } from '@/store/shell-variant'
 import { notifyThreadEditOpen } from '@/store/thread-scroll'
 import { $voicePlayback, requestStopVoicePlayback } from '@/store/voice-playback'
 
@@ -344,6 +346,7 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
       <ToolDrawerAutoRetract messageId={messageId} />
       {collapsedNotice ?? (
         <>
+          <PortalAssistantGroupLabel messageId={messageId} />
           <div
             className="wrap-anywhere min-w-0 max-w-full overflow-hidden text-pretty text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground"
             data-slot="aui_assistant-message-content"
@@ -384,6 +387,31 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
         </>
       )}
     </MessagePrimitive.Root>
+  )
+}
+
+const PortalAssistantGroupLabel: FC<{ messageId: string }> = ({ messageId }) => {
+  const portal = usePortalShell()
+  const scope = useComposerScope()
+  const agentName = useAgentName(scope.profile, scope.connectionId)
+  const isFirstInGroup = useAuiState(s => {
+    const idx = threadMessageIndex(s.thread.messages, messageId)
+
+    if (idx <= 0) {
+      return true
+    }
+
+    return s.thread.messages[idx - 1]?.role !== 'assistant'
+  })
+
+  if (!portal || !isFirstInGroup || !agentName.trim()) {
+    return null
+  }
+
+  return (
+    <div className="portal-assistant-group-label" data-slot="portal-assistant-group-label">
+      {agentName}
+    </div>
   )
 }
 

@@ -18,6 +18,9 @@ export function agentSidebarKey(owner: AgentSidebarOwner): string {
 
 export const $hiddenSidebarAgents = persistentAtom('hermes.desktop.hiddenSidebarAgents.v1', [], Codecs.stringArray)
 
+/** Agents pinned into the redesigned sidebar roster, keyed by machine and served profile. */
+export const $portalPinnedAgents = persistentAtom('hermes.desktop.portalPinnedAgents.v1', [], Codecs.stringArray)
+
 const booleanRecord = Codecs.json<Record<string, boolean>>(value =>
   value && typeof value === 'object' && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).filter(([, flag]) => typeof flag === 'boolean'))
@@ -133,6 +136,12 @@ function rekeyAgentEntries(from: string, to?: string): void {
   rekeyAgentEntry($portalAgentChatOrder, from, to)
   rekeyAgentEntry($portalAgentShowAll, from, to)
 
+  const pinned = $portalPinnedAgents.get()
+
+  if (pinned.includes(from)) {
+    $portalPinnedAgents.set(to === undefined ? pinned.filter(key => key !== from) : [...new Set(pinned.map(key => (key === from ? to : key)))])
+  }
+
   if (to === undefined) {
     dropPortalProjectOrder(from)
   } else {
@@ -146,6 +155,15 @@ export function setSidebarAgentHidden(owner: AgentSidebarOwner, hidden: boolean)
 
   if (current.includes(key) !== hidden) {
     $hiddenSidebarAgents.set(hidden ? [...current, key] : current.filter(item => item !== key))
+  }
+}
+
+export function setPortalAgentPinned(owner: AgentSidebarOwner, pinned: boolean): void {
+  const key = agentSidebarKey(owner)
+  const current = $portalPinnedAgents.get()
+
+  if (current.includes(key) !== pinned) {
+    $portalPinnedAgents.set(pinned ? [...current, key] : current.filter(item => item !== key))
   }
 }
 

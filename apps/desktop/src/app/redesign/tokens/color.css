@@ -207,8 +207,6 @@
   --portal-badge-warn-ink: var(--portal-status-attention);
   --portal-badge-neutral-fill: var(--portal-raw-badge-neutral-strong);
   --portal-badge-neutral-ink: var(--portal-raw-badge-neutral-ink);
-  --portal-badge-waiting-fill: var(--portal-badge-warn-fill);
-  --portal-badge-waiting-ink: var(--portal-badge-warn-ink);
   /* The dark rim inside a colour swatch and a chosen artwork card (18695:18079): black .80. */
   --portal-choice-rim: color-mix(in srgb, var(--portal-raw-black) 80%, transparent);
   --portal-settings-section-ink: color-mix(in srgb, var(--ui-base) 80%, transparent);
@@ -337,7 +335,6 @@
   --portal-surface-brand-pressed: color-mix(in srgb, var(--portal-surface-brand) 80%, var(--portal-raw-black));
   --portal-surface-brand-tile-hover: color-mix(in srgb, var(--portal-surface-brand) 85%, var(--portal-raw-black));
   --portal-surface-brand-tile-pressed: color-mix(in srgb, var(--portal-surface-brand) 70%, var(--portal-raw-black));
-  --portal-surface-brand-chip-hover: color-mix(in srgb, var(--portal-surface-brand) 85%, var(--portal-text-on-brand));
   --portal-surface-control-toggled: color-mix(in srgb, var(--portal-surface-brand) 22%, transparent);
   --portal-surface-switch-hover: color-mix(in srgb, var(--ui-base) 20%, transparent);
   --portal-stroke-checkbox-hover: color-mix(in srgb, var(--ui-base) 45%, transparent);

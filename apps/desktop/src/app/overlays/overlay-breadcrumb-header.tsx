@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { useI18n } from '@/i18n'
 import { ChevronRight } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { usePortalShell } from '@/store/shell-variant'
@@ -39,6 +40,7 @@ export function OverlayBreadcrumbHeader({
   showRootBreadcrumb = false,
   trailing
 }: OverlayBreadcrumbHeaderProps) {
+  const { t } = useI18n()
   // HADESK-265 §6/HADESK-440: Settings drops its 340px list panel and shows a clickable Settings
   // breadcrumb. It now runs back to the full-page Settings home instead of a popover menu.
   if (usePortalShell()) {
@@ -50,6 +52,8 @@ export function OverlayBreadcrumbHeader({
     return (
       <PageHeader
         actions={trailing}
+        backLabel={onRootClick && (current || showRootBreadcrumb) ? `${t.common.back} to ${rootLabel}` : undefined}
+        backToChats
         breadcrumb={
           current || showRootBreadcrumb ? (
             <PageBreadcrumb
@@ -72,6 +76,7 @@ export function OverlayBreadcrumbHeader({
         }
         data-slot="page-heading"
         description={description}
+        onBack={onRootClick && (current || showRootBreadcrumb) ? onRootClick : undefined}
         title={current?.label ?? group.label}
       />
     )
@@ -81,7 +86,9 @@ export function OverlayBreadcrumbHeader({
     // Classic only: this row rides up under the overlay card's titlebar drag
     // band and never scrolls, so its breadcrumb links and trailing controls
     // carve the band out.
-    <div className={cn('mb-3 flex shrink-0 items-start justify-between gap-3 [-webkit-app-region:no-drag]', PAGE_INSET_X)}>
+    <div
+      className={cn('mb-3 flex shrink-0 items-start justify-between gap-3 [-webkit-app-region:no-drag]', PAGE_INSET_X)}
+    >
       <nav aria-label={group.label} className="flex min-w-0 items-center gap-1.5 text-xs text-(--ui-text-tertiary)">
         {onRootClick ? (
           <Button onClick={onRootClick} size="inline" variant="text">

@@ -5887,7 +5887,12 @@ function getWindowButtonPosition(win = mainWindow) {
     return null
   }
 
-  return win?.getWindowButtonPosition?.() || windowChrome.buttonPositionFor(windowChrome.kindOf(win))
+  // Re-seat at the current page zoom first, so the lights stay on the zoomed band's centre line.
+  return (
+    (win && windowChrome.seatButtons(win)) ||
+    win?.getWindowButtonPosition?.() ||
+    windowChrome.buttonPositionFor(windowChrome.kindOf(win))
+  )
 }
 
 const getNativeOverlayWidth = () => nativeOverlayWidth({ isWindows: IS_WINDOWS, isWsl: IS_WSL, isMac: IS_MAC })

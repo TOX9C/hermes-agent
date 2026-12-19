@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 import { en } from '@/i18n/en'
@@ -40,10 +41,12 @@ it('uses a default Portal page heading and preserves row selection when returnin
   $shellChoice.set(null)
   const select = vi.fn()
   render(
-    <Panel onClose={vi.fn()}>
-      <PanelHeader title={en.cron.title} />
-      <PanelListRow active onSelect={select} title="Status report" />
-    </Panel>
+    <MemoryRouter>
+      <Panel onClose={vi.fn()}>
+        <PanelHeader title={en.cron.title} />
+        <PanelListRow active onSelect={select} title="Status report" />
+      </Panel>
+    </MemoryRouter>
   )
   expect(screen.getByRole('heading', { level: 1 })).toBeTruthy()
   const row = screen.getByRole('button', { name: 'Status report' })
@@ -60,11 +63,19 @@ it('uses a default Portal page heading and preserves row selection when returnin
 
 it('keeps the default Portal heading for an empty page without changing classic empty states', () => {
   $shellChoice.set(false)
-  const { rerender } = render(<PanelHeader hideInClassic title="Agents" />)
+  const { rerender } = render(
+    <MemoryRouter>
+      <PanelHeader hideInClassic title="Agents" />
+    </MemoryRouter>
+  )
   expect(screen.queryByRole('heading')).toBeNull()
   act(() => $shellChoice.set(null))
   expect(screen.getByRole('heading', { level: 1, name: 'Agents' })).toBeTruthy()
-  rerender(<PanelHeader hideInClassic={false} title="Agents" />)
+  rerender(
+    <MemoryRouter>
+      <PanelHeader hideInClassic={false} title="Agents" />
+    </MemoryRouter>
+  )
   expect(screen.getAllByRole('heading')).toHaveLength(1)
 })
 

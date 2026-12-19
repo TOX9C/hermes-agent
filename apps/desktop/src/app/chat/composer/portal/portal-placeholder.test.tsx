@@ -345,10 +345,10 @@ describe('PortalComposer placeholder rotation gating (HADESK-878)', () => {
     const $messagesEmpty = atom(true)
     const view = render(<ComposerFixture messagesEmpty={$messagesEmpty} scopeKey={`${NEW_SESSION_DRAFT_KEY}:fresh-1`} />)
 
-    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Ask Hermes anything' })
+    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Message Hermes' })
 
     act(() => void vi.advanceTimersByTime(9_600))
-    expect(readPlaceholder(view.container).text).toContain('Give Hermes a task')
+    expect(readPlaceholder(view.container).text).toContain('Message Hermes')
     expect(readPlaceholder(view.container).animated).toBe(true)
   })
 
@@ -360,11 +360,11 @@ describe('PortalComposer placeholder rotation gating (HADESK-878)', () => {
     const view = render(<ComposerFixture messagesEmpty={$messagesEmpty} scopeKey={tileId} />)
 
     act(() => void vi.advanceTimersByTime(9_600))
-    expect(readPlaceholder(view.container).text).toContain('Give Hermes a task')
+    expect(readPlaceholder(view.container).text).toContain('Message Hermes')
 
     act(() => $messagesEmpty.set(false))
     act(() => void vi.advanceTimersByTime(30_000))
-    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Ask Hermes anything' })
+    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Message Hermes' })
   })
 
   it('keeps the placeholder static on an existing chat with messages', () => {
@@ -373,7 +373,7 @@ describe('PortalComposer placeholder rotation gating (HADESK-878)', () => {
     const view = render(<ComposerFixture messagesEmpty={$messagesEmpty} scopeKey="session-42" />)
 
     act(() => void vi.advanceTimersByTime(30_000))
-    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Ask Hermes anything' })
+    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Message Hermes' })
   })
 
   it('keeps the placeholder static on an existing session even before history hydrates', () => {
@@ -382,7 +382,7 @@ describe('PortalComposer placeholder rotation gating (HADESK-878)', () => {
     const view = render(<ComposerFixture messagesEmpty={$messagesEmpty} scopeKey="session-42" />)
 
     act(() => void vi.advanceTimersByTime(30_000))
-    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Ask Hermes anything' })
+    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Message Hermes' })
   })
 
   it('stops rotation once a fresh chat receives messages and resumes on a new fresh chat', () => {
@@ -391,18 +391,18 @@ describe('PortalComposer placeholder rotation gating (HADESK-878)', () => {
     const view = render(<ComposerFixture messagesEmpty={$messagesEmpty} scopeKey={`${NEW_SESSION_DRAFT_KEY}:fresh-1`} />)
 
     act(() => void vi.advanceTimersByTime(9_600))
-    expect(readPlaceholder(view.container).text).toContain('Give Hermes a task')
+    expect(readPlaceholder(view.container).text).toContain('Message Hermes')
 
     act(() => $messagesEmpty.set(false))
     act(() => void vi.advanceTimersByTime(30_000))
-    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Ask Hermes anything' })
+    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Message Hermes' })
 
     act(() => $messagesEmpty.set(true))
     view.rerender(<ComposerFixture messagesEmpty={$messagesEmpty} scopeKey={`${NEW_SESSION_DRAFT_KEY}:fresh-2`} />)
-    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Ask Hermes anything' })
+    expect(readPlaceholder(view.container)).toEqual({ animated: false, text: 'Message Hermes' })
 
     act(() => void vi.advanceTimersByTime(9_600))
-    expect(readPlaceholder(view.container).text).toContain('Give Hermes a task')
+    expect(readPlaceholder(view.container).text).toContain('Message Hermes')
     expect(readPlaceholder(view.container).animated).toBe(true)
   })
 

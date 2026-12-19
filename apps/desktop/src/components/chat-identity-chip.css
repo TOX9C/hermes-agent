@@ -13,6 +13,13 @@
   pointer-events: none;
 }
 
+/* The portal conversation header is the single identity affordance. Keep the
+   chip mounted for its existing menu and keyboard behavior, but avoid a second
+   pill floating over the transcript in the advanced header layout. */
+:root[data-shell='portal'] .chat-agent-chip-anchor[data-placement='floating'] {
+  display: none;
+}
+
 /* Simple mode mounts the chip in the 44px top band beside the panel toggle, so
    it shares that row instead of floating over the first message. The band is a
    flex-start row, so the chip's host already leads it; the host shrinks (the

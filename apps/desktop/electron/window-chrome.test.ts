@@ -33,5 +33,22 @@ test('traffic lights sit centred in whichever band the window draws', () => {
   }
 
   assert.deepEqual(windowButtonPosition(CLASSIC_TITLEBAR_HEIGHT), { x: 12, y: 10 })
-  assert.deepEqual(windowButtonPosition(PORTAL_TITLEBAR_HEIGHT), { x: 11, y: 23 })
+  assert.deepEqual(windowButtonPosition(PORTAL_TITLEBAR_HEIGHT), { x: 11, y: 15 })
+})
+
+test('the portal band is the 44px titlebar, and the lights share its centre line with the toggle/back/forward/tabs row', () => {
+  assert.equal(PORTAL_TITLEBAR_HEIGHT, 44)
+  // 14px cluster at y = 15 spans 15..29: centre 22, the 44px row's centre.
+  assert.equal(windowButtonPosition(PORTAL_TITLEBAR_HEIGHT).y + 14 / 2, 44 / 2)
+})
+
+test('page zoom scales the CSS band, so the lights follow its centre line in window DIPs', () => {
+  // Zoom level 0.8 (≈115.7%): the 44 CSS px band is ≈50.9 DIPs tall, centre ≈25.5.
+  const zoom = 1.2 ** 0.8
+  const { y } = windowButtonPosition(PORTAL_TITLEBAR_HEIGHT, zoom)
+
+  assert.equal(y, 18)
+  assert.ok(Math.abs(y + 7 - (PORTAL_TITLEBAR_HEIGHT / 2) * zoom) <= 0.5)
+  assert.deepEqual(windowButtonPosition(PORTAL_TITLEBAR_HEIGHT, Number.NaN), windowButtonPosition(PORTAL_TITLEBAR_HEIGHT))
+  assert.deepEqual(windowButtonPosition(PORTAL_TITLEBAR_HEIGHT, 0), windowButtonPosition(PORTAL_TITLEBAR_HEIGHT))
 })

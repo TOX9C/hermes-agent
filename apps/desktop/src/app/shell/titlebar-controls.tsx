@@ -7,6 +7,7 @@ import { hudTargetSessionId } from '@/app/hud/handoff'
 import { $widthClass } from '@/app/redesign/breakpoints'
 import { $developerToolShown, toggleDeveloperToolPanel } from '@/app/redesign/developer-tool-panel'
 import { PortalBandAgentSettings } from '@/app/redesign/portal-agent-settings'
+import { PortalRail } from '@/app/redesign/portal-rail'
 import { togglePaneReveal } from '@/components/pane-shell'
 import { toggleLayoutEditMode } from '@/components/pane-shell/edit-mode'
 import { $narrowOverlayPaneIds } from '@/components/pane-shell/narrow-overlay-state'
@@ -66,6 +67,7 @@ import {
   useMouseHistoryButtons,
   useTrackHistoryPosition
 } from './history-position'
+import { PortalTitlebar } from './portal-titlebar'
 import { $openSheet, toggleShellSheet } from './shell-sheet'
 import { ShellSheetScrim } from './shell-sheet-view'
 import {
@@ -357,6 +359,8 @@ function PortalParkedBand({ leftTools = [], tools = [] }: Pick<TitlebarControlsP
 
   return (
     <>
+      <PortalTitlebar />
+      <PortalRail />
       <div aria-label={t.shell.windowControls} data-titlebar-cluster="left" {...PARKED_CLUSTER}>
         {visibleLeftTools.map(tool => (
           <TitlebarToolButton key={tool.id} navigate={navigate} portal tool={tool} />

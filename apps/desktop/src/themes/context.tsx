@@ -477,7 +477,16 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark', chatFontFamily 
   applyChosenFont(root, chatFontFamily)
   applyTypographyKnobs(root, typo)
 
-  const chromeBg = chromeBackground(c.background, isDark)
+  const portalDefault = !customSkin && $portalShell.get()
+  const chromeBg = portalDefault ? (isDark ? '#080808' : '#f2f2f2') : chromeBackground(c.background, isDark)
+  const bootBg = portalDefault ? (isDark ? '#111111' : '#ffffff') : chromeBg
+
+  if ('hermesBootPaint' in root.dataset) {
+    root.style.backgroundColor = bootBg
+    root.style.setProperty('--hermes-boot-background', bootBg)
+    root.style.setProperty('--hermes-boot-foreground', isDark ? '#f5f5f5' : '#111111')
+    root.dataset.hermesBootScheme = rendered
+  }
 
   window.hermesDesktop?.setTitleBarTheme?.({
     background: chromeBg,
@@ -488,7 +497,7 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark', chatFontFamily 
   // they let a brand-new window paint the themed background on its very first
   // frame, before this module has even loaded.
   try {
-    window.localStorage.setItem('hermes-boot-background', chromeBg)
+    window.localStorage.setItem('hermes-boot-background', bootBg)
     window.localStorage.setItem('hermes-boot-color-scheme', rendered)
   } catch {
     // Storage may be unavailable (private mode / quota); the inline script
@@ -496,7 +505,7 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark', chatFontFamily 
   }
 
   writeBootPalette({
-    background: chromeBg,
+    background: bootBg,
     foreground: c.foreground,
     accent: midground,
     accentForeground: palette['--dt-midground-foreground']

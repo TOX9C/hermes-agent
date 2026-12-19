@@ -19,6 +19,7 @@ import { OverflowTip } from '@/components/ui/tooltip'
 import type { CronJob, MessagingPlatformsResponse } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { isDesktopToolsetVisible } from '@/lib/desktop-toolsets'
+import { AlertTriangle } from '@/lib/icons'
 import { platformStatusTone } from '@/lib/platform-status'
 import { withTimeout } from '@/lib/with-timeout'
 import { useBots } from '@/plugins/hermes-bots/i18n'
@@ -204,6 +205,7 @@ export function AgentOverview({ onClose, onOpenChat, owner, profile }: AgentOver
 
   const agentName = settingsScopeLabel(profile ?? { name: owner.profile })
   const isDefault = useIsDefaultAgent(owner, profile)
+  const isLocal = agentMachine(owner.connectionId) === 'local'
 
   // Offline, a row is its label alone and opens nothing; a row whose own read failed reads
   // Couldn't load with its Retry while the rest of the page keeps working.
@@ -235,13 +237,16 @@ export function AgentOverview({ onClose, onOpenChat, owner, profile }: AgentOver
             <AgentOverviewActions owner={owner} profile={profile} />
           </>
         }
+        backToChats
         badge={
-          <OverflowTip label={gateway}>
-            <span className="agent-management-machine" data-connected={connected} tabIndex={0}>
-              {gateway}
-              <span className="sr-only">{connected ? c.connected : c.disconnected}</span>
-            </span>
-          </OverflowTip>
+          !isLocal ? (
+            <OverflowTip label={gateway}>
+              <span className="agent-management-machine" data-connected={connected} tabIndex={0}>
+                {gateway}
+                <span className="sr-only">{connected ? c.connected : c.disconnected}</span>
+              </span>
+            </OverflowTip>
+          ) : undefined
         }
         breadcrumb={
           <PageBreadcrumb
@@ -674,7 +679,12 @@ function attentionRows({
       description: copy.attentionNoProvider,
       id: 'provider',
       onClick: onFixProviders,
-      status: <StatusLabel tone="warn">{copy.fix}</StatusLabel>,
+      status: (
+        <StatusLabel className="agent-overview-status" tone="neutral">
+          <AlertTriangle aria-hidden className="agent-overview-status-icon" />
+          {copy.fix}
+        </StatusLabel>
+      ),
       title: copy.providers
     })
   }
@@ -689,7 +699,12 @@ function attentionRows({
         description: copy.attentionChatApp(platform.name),
         id: `chat-app:${platform.id}`,
         onClick: onOpenMessaging,
-        status: <StatusLabel tone="error">{disconnected}</StatusLabel>,
+        status: (
+          <StatusLabel className="agent-overview-status" tone="neutral">
+            <AlertTriangle aria-hidden className="agent-overview-status-icon" />
+            {disconnected}
+          </StatusLabel>
+        ),
         title: platform.name
       })
     }
@@ -704,7 +719,12 @@ function attentionRows({
       description: copy.attentionRoutine(job.name || job.id),
       id: `routine:${job.id}`,
       onClick: () => onOpenRoutine(job),
-      status: <StatusLabel tone="error">{copy.failed}</StatusLabel>,
+      status: (
+        <StatusLabel className="agent-overview-status" tone="neutral">
+          <AlertTriangle aria-hidden className="agent-overview-status-icon" />
+          {copy.failed}
+        </StatusLabel>
+      ),
       title: job.name || job.id
     })
   }

@@ -11,6 +11,7 @@ import { __resetElapsedTimerRegistryForTests } from '@/components/chat/activity-
 import type { ChatMessage } from '@/lib/chat-messages'
 import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
 import { $activeSessionId, $busy, $messages, $turnStartedAt } from '@/store/session'
+import { $shellChoice } from '@/store/shell-variant'
 
 import { stubThreadEnvironment, ThreadRuntime, userMessage } from '../test-utils'
 
@@ -70,6 +71,8 @@ describe('the turn timer covers the gaps, not just the streaming', () => {
     $messages.set([])
     $turnStartedAt.set(Date.now())
     $busy.set(true)
+    // The ticking timer is a classic-shell affordance; the portal wait row shows none.
+    $shellChoice.set(false)
   })
 
   afterEach(() => {
@@ -77,6 +80,7 @@ describe('the turn timer covers the gaps, not just the streaming', () => {
     $activeSessionId.set(null)
     $turnStartedAt.set(null)
     $busy.set(false)
+    $shellChoice.set(null)
     __resetElapsedTimerRegistryForTests()
     vi.restoreAllMocks()
     vi.useRealTimers()

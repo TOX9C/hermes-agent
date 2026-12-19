@@ -47,7 +47,7 @@ function leave(how: Exclude<FirstTimeSplashClose, 'nav'>, reopened: boolean) {
   })
 }
 
-/** Each place's glyph: the rail's own (Pixelarticons in the redesign), Connections the Capabilities
+/** Each place's glyph: the rail's own vector icon, Connections the Capabilities
  *  blocks the rail draws (simplified-global-nav.tsx). */
 function PlaceGlyph({ place }: { place: FirstTimeSplashPlace }) {
   const name = { chats: 'comment-discussion', agents: 'robot', connections: 'symbol-misc', routines: 'clock' }[place]

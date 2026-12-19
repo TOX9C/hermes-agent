@@ -1,7 +1,9 @@
 import { useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
-import { type FC, type ReactNode, useEffect, useMemo, useState } from 'react'
+import { type CSSProperties, type FC, type ReactNode, useEffect, useMemo, useState } from 'react'
 
+import { useComposerScope } from '@/app/chat/composer/scope'
+import { $composerWorkingSessions, useAgentWorkingAccent } from '@/app/chat/composer/status-stack/working-row'
 import { useSessionView } from '@/app/chat/session-view'
 import {
   activitySignature,
@@ -15,9 +17,9 @@ import { toolPresentVerb } from '@/components/assistant-ui/tool/run-summary'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { SCAFFOLD_LABEL_CLASS } from '@/components/chat/scaffold-row'
+import { AgentOrb } from '@/components/ui/agent-orb'
 import { Codicon } from '@/components/ui/codicon'
 import { Loader } from '@/components/ui/loader'
-import { PortalStatusGlyph } from '@/components/ui/portal-status-glyph'
 import { StatusPulse } from '@/components/ui/status-pulse'
 import { getLocalModelsStatus } from '@/hermes'
 import { useI18n } from '@/i18n'
@@ -62,14 +64,35 @@ const StatusRow: FC<{ children: ReactNode; label: string } & React.ComponentProp
 // Fixed label while auto-compaction runs — decoupled from backend status text.
 const COMPACTION_LABEL = 'Summarizing thread'
 
+/** The redesign names a wait the way the reference does: what the agent is doing, or simply that it
+ *  is thinking. The model name and the first-token phase are engine detail the transcript never
+ *  showed there (the composer already names the model). */
+function portalWaitLabel(copy: { stillThinking: string; thinking: string }, prolonged: boolean): string {
+  return prolonged ? copy.stillThinking : copy.thinking
+}
+
 const HintText: FC<{ children: ReactNode }> = ({ children }) => (
   <span className={cn(SCAFFOLD_LABEL_CLASS, 'aui-wait-label min-w-0 truncate')}>{children}</span>
 )
 
-const WaitGlyph: FC<{ portal: boolean; prolonged: boolean }> = ({ portal, prolonged }) =>
-  portal ? (
-    <span aria-hidden="true" className="aui-wait-glyph-cell" data-slot="aui_wait-glyph">
-      <PortalStatusGlyph className="aui-wait-glyph" state={prolonged ? 'delegating' : 'working'} />
+const WaitGlyph: FC<{ portal: boolean; prolonged: boolean }> = ({ portal }) => {
+  const scope = useComposerScope()
+  const accent = useAgentWorkingAccent(scope.profile || undefined, scope.connectionId)
+  const style = portal ? ({ ['--working-accent' as string]: accent } as CSSProperties) : undefined
+
+  return portal ? (
+    <span aria-hidden="true" className="aui-wait-glyph-cell" data-slot="aui_wait-glyph" style={style}>
+      <AgentOrb
+        className="aui-wait-avatar"
+        connectionId={scope.connectionId}
+        profile={scope.profile || undefined}
+        size={22}
+      />
+      <span className="aui-wait-dots" data-slot="aui_wait-dots">
+        <span className="aui-wait-dot aui-wait-dot-left" />
+        <span className="aui-wait-dot aui-wait-dot-center" />
+        <span className="aui-wait-dot aui-wait-dot-right" />
+      </span>
     </span>
   ) : (
     <StatusPulse
@@ -78,6 +101,7 @@ const WaitGlyph: FC<{ portal: boolean; prolonged: boolean }> = ({ portal, prolon
       kind="opacity"
     />
   )
+}
 
 function useSessionModelName(): string {
   const view = useSessionView()
@@ -212,6 +236,7 @@ function useThreadSessionStatus() {
     compacting,
     drafting,
     providerWait,
+    sessionId,
     // Epoch ms this surface's turn began, or undefined between turns. The
     // origin for anything measuring the WHOLE turn rather than one phase of
     // it — including the first seconds of a brand-new chat, where the value is
@@ -280,7 +305,9 @@ export const ResponseLoadingIndicator: FC<{ thinking?: boolean }> = ({ thinking 
   const { t } = useI18n()
   const portal = usePortalShell()
   const modelName = useSessionModelName()
-  const { compacting, drafting, providerWait, turnStartedAt } = useThreadSessionStatus()
+  const composerWorking = useStore($composerWorkingSessions)
+  const { compacting, drafting, providerWait, sessionId, turnStartedAt } = useThreadSessionStatus()
+  const ownedByComposer = portal && Boolean(sessionId && composerWorking.has(sessionId))
   const elapsed = useElapsedSeconds(true, undefined, turnStartedAt)
   // Track when hidden reasoning started separately from turnStartedAt so a long
   // pre-first-token wait does not immediately label fresh reasoning "Still thinking".
@@ -299,18 +326,23 @@ export const ResponseLoadingIndicator: FC<{ thinking?: boolean }> = ({ thinking 
   // can't narrate (gateway still initializing, or an auxiliary call — not
   // the main request — triggered the autoload). A real wait frame wins.
   const localLoad = useLocalModelLoad(!hint)
-  const waitStatus = resolveWaitStatus({
+  const resolved = resolveWaitStatus({
     copy: t.assistant.thread,
     elapsed: thinking ? thinkingElapsed : elapsed,
     kind: thinking ? 'hidden-thinking' : 'ttft',
     modelName
   })
+  const waitStatus = portal ? { ...resolved, label: portalWaitLabel(t.assistant.thread, resolved.prolonged) } : resolved
+
+  if (ownedByComposer) {
+    return null
+  }
 
   return (
     <StatusRow
       data-prolonged={waitStatus.prolonged ? 'true' : undefined}
       data-slot="aui_response-loading"
-      label={hint || waitStatus.label}
+      label={hint || (portal ? waitStatus.label : resolved.label)}
     >
       <WaitGlyph portal={portal} prolonged={!hint && !localLoad && waitStatus.prolonged} />
       {hint ? (
@@ -326,7 +358,7 @@ export const ResponseLoadingIndicator: FC<{ thinking?: boolean }> = ({ thinking 
           {waitStatus.label}
         </span>
       )}
-      <ActivityTimerText aria-hidden={true} seconds={elapsed} />
+      {!portal && <ActivityTimerText aria-hidden={true} seconds={elapsed} />}
     </StatusRow>
   )
 }
@@ -385,12 +417,17 @@ interface TurnActivityRowProps {
 const TurnActivityRow: FC<TurnActivityRowProps> = ({ active, elapsed, hint, localLoad, modelName, waitKind }) => {
   const { t } = useI18n()
   const portal = usePortalShell()
-  const waitStatus = resolveWaitStatus({
+  const resolved = resolveWaitStatus({
     copy: t.assistant.thread,
     elapsed,
     kind: waitKind,
     modelName
   })
+  const waitStatus = portal ? { ...resolved, label: portalWaitLabel(t.assistant.thread, resolved.prolonged) } : resolved
+
+  if (ownedByComposer) {
+    return null
+  }
 
   return (
     <StatusRow
@@ -398,7 +435,7 @@ const TurnActivityRow: FC<TurnActivityRowProps> = ({ active, elapsed, hint, loca
       data-prolonged={active && !hint && !localLoad && waitStatus.prolonged ? 'true' : undefined}
       data-slot="aui_turn-activity"
       data-state={active ? 'active' : 'idle'}
-      label={active ? hint || waitStatus.label : ''}
+      label={active ? hint || (portal ? waitStatus.label : resolved.label) : ''}
     >
       {active && (
         <>
@@ -416,7 +453,7 @@ const TurnActivityRow: FC<TurnActivityRowProps> = ({ active, elapsed, hint, loca
               {waitStatus.label}
             </span>
           )}
-          <ActivityTimerText aria-hidden={true} seconds={elapsed} />
+          {!portal && <ActivityTimerText aria-hidden={true} seconds={elapsed} />}
         </>
       )}
     </StatusRow>
@@ -449,7 +486,10 @@ export const TurnActivityIndicator: FC<{ thinking?: boolean }> = ({ thinking = f
   // timer read "quiet for 12s" rather than the age of this component, which is
   // the whole turn so far.
   const [quietSince, setQuietSince] = useState<number | undefined>(undefined)
-  const { awaitingInput, busy, compacting, drafting, providerWait, turnStartedAt } = useThreadSessionStatus()
+  const portal = usePortalShell()
+  const composerWorking = useStore($composerWorkingSessions)
+  const { awaitingInput, busy, compacting, drafting, providerWait, sessionId, turnStartedAt } = useThreadSessionStatus()
+  const ownedByComposer = portal && Boolean(sessionId && composerWorking.has(sessionId))
   const hint = useStatusHint(compacting, drafting, providerWait)
 
   // A tool run at the tail already narrates the wait — its summary counts the
@@ -491,7 +531,11 @@ export const TurnActivityIndicator: FC<{ thinking?: boolean }> = ({ thinking = f
   // A live local-model load is a named wait too — it must not wait out the
   // quiet window (the load IS the story from second one).
   const active =
-    working && !awaitingInput && !toolNarrating && (Boolean(hint) || localLoad !== null || quietSince !== undefined)
+    !ownedByComposer &&
+    working &&
+    !awaitingInput &&
+    !toolNarrating &&
+    (Boolean(hint) || localLoad !== null || quietSince !== undefined)
 
   // Compaction owns the whole turn, so it keeps counting from the turn's start;
   // anything else counts from the moment the turn last produced something — the

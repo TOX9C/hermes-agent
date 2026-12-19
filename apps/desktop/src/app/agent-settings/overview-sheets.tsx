@@ -420,7 +420,21 @@ export function NameColorSheet({
     setError(false)
 
     try {
-      await persistPortalAgentAppearance(owner, { color }, { throwOnFailure: true })
+      const currentResolved = resolvePortalAgentAvatar(
+        owner.profile,
+        $portalAgentAvatars.get(),
+        $profileColors.get(),
+        undefined,
+        owner.connectionId
+      )
+      await persistPortalAgentAppearance(
+        owner,
+        {
+          color,
+          ...(currentResolved.grokbot ? { grokbot: { ...currentResolved.grokbot, color } } : {})
+        },
+        { throwOnFailure: true }
+      )
     } catch {
       setSelected(previous)
       setPending(id)
@@ -477,7 +491,7 @@ export function NameColorSheet({
         </div>
       </section>
       <div className="agent-sheet-card agent-name-color-card">
-        <PortalAvatarRow label={copy.nameColor} owner={owner} />
+        <PortalAvatarRow defaultPicker="grokbot" hideArtworkColors label={copy.nameColor} owner={owner} />
       </div>
       {dialogs}
     </SheetFrame>

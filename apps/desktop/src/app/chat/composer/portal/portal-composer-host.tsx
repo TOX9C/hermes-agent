@@ -8,6 +8,7 @@ import type { ConversationStatus } from '../hooks/use-voice-conversation'
 import type { ChatBarState, VoiceActivityState, VoiceStatus } from '../types'
 
 import { PortalComposer } from './portal-composer'
+import type { PortalComposerLayoutState } from './types'
 
 /** The ChatBar → Portal boundary. Keeping the two grouped objects (conversation / dictation) here
  *  stops the already-long ChatBar from growing with the redesign's prop plumbing. */
@@ -43,6 +44,7 @@ interface PortalComposerHostProps {
   model: ChatBarState['model']
   onEndConversation: () => void
   onInsertText: (text: string) => void
+  onLayoutStateChange?: (state: PortalComposerLayoutState) => void
   onOpenUrlDialog: () => void
   onPickFiles?: () => void
   onPickFilesOrPhotos?: () => void
@@ -102,6 +104,7 @@ export function PortalComposerHost(props: PortalComposerHostProps) {
       model={props.model}
       onDictate={props.dictate}
       onInsertText={props.onInsertText}
+      onLayoutStateChange={props.onLayoutStateChange}
       onOpenUrlDialog={props.onOpenUrlDialog}
       onPickFiles={props.onPickFiles}
       onPickFilesOrPhotos={props.onPickFilesOrPhotos}

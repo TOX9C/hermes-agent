@@ -824,9 +824,9 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
 
   return (
     <OverlayView
-      // The redesign trades classic's corner close for a Back arrow at the top-start corner: it
-      // returns to the page Settings was opened from (HADESK-717), as Escape does.
-      back={simplified}
+      // Portal pages render their canonical Back to chats control in PageHeader. Escape still
+      // dismisses the overlay through OverlayView's global handler.
+      back={false}
       closeLabel={t.settings.closeSettings}
       edgeBadge={simplified ? undefined : <SettingsSearchPill />}
       hideClose={simplified}

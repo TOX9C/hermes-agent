@@ -9,7 +9,7 @@ import { StableNavigateProvider } from '@/app/stable-navigate'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { en } from '@/i18n/en'
-import { $sidebarShowArchived } from '@/store/layout'
+import { $sidebarShowArchived, SESSION_SEARCH_FOCUS_EVENT } from '@/store/layout'
 import { $profiles } from '@/store/profile'
 import { $sessions, $sessionsLoading } from '@/store/session'
 import { setPortalPreferred } from '@/store/shell-variant'
@@ -54,7 +54,7 @@ function mount() {
 }
 
 function searchFor(value: string) {
-  fireEvent.click(screen.getByRole('button', { name: en.sidebar.searchAria }))
+  fireEvent(window, new Event(SESSION_SEARCH_FOCUS_EVENT))
   fireEvent.change(screen.getByRole('textbox', { name: en.sidebar.searchAria }), { target: { value } })
 }
 

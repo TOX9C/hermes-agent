@@ -6,11 +6,10 @@
   --portal-raw-blue: #0000f2;
   /* The blue lightened to AA for thin marks (rings, links, counts) on navy. */
   --portal-raw-blue-ink-dark: #8585ff;
-  /* The loading screen's subtitle (HADESK-464): a cool slate, one step off the ink ladder so the
-     brand headline keeps the eye. The light mode's slate is ~6:1 on #f2f2f2. */
-  --portal-raw-loading-subtitle-light: #565883;
-  /* The dark mode's slate: ~7.9:1 on the navy (#07071a). */
-  --portal-raw-loading-subtitle-dark: #9ea0c7;
+  /* The loading screen's subtitle (HADESK-464): neutral muted gray in both modes so the chrome stays
+     monochrome without a purple/blue tint. Light is ~6.4:1 on #f2f2f2; dark is ~7.5:1 on #111. */
+  --portal-raw-loading-subtitle-light: #595959;
+  --portal-raw-loading-subtitle-dark: #a3a3a3;
   /* "Make it yours" (Onboarding 18695:18059): the seven other colours the brand gesture can wear, in
      the swatches' order. Each is a fill, the ink on it, the brand ink on light and the brand ink on
      navy. Deep fills (violet, pink, red, orange) take white ink and are their own light ink; bright
@@ -138,9 +137,8 @@
   /* The Talk to Hermes avatar's halo (HADESK-378): the prototype's pink, at .28, blurred under the
      face. The one literal the composer needed. */
   --portal-raw-voice-halo: rgb(214 40 110 / 0.28);
-  /* Brand tints, in the accent: row selection 8, info banner 10, light brand selection 12, dark brand
-     selection 25, info banner stroke 60. */
-  --portal-raw-brand-8: color-mix(in srgb, var(--portal-raw-accent) 8%, transparent);
+  /* Brand tints, in the accent: info banner 10, light brand selection 12, dark brand selection 25,
+     info banner stroke 60. */
   --portal-raw-brand-10: color-mix(in srgb, var(--portal-raw-accent) 10%, transparent);
   --portal-raw-brand-12: color-mix(in srgb, var(--portal-raw-accent) 12%, transparent);
   --portal-raw-brand-25: color-mix(in srgb, var(--portal-raw-accent) 25%, transparent);

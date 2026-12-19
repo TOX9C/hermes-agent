@@ -189,7 +189,7 @@
 }
 
 .library-table th {
-  padding: 0.75rem 0.375rem 0.5rem;
+  padding: 0.75rem 0.625rem 0.5rem;
   color: var(--portal-text-quaternary);
   font-family: var(--portal-font-body);
   font-size: var(--portal-type-caption-size);
@@ -200,7 +200,7 @@
 }
 
 .library-table td {
-  padding: var(--portal-settings-row-pad) 0.375rem;
+  padding: var(--portal-settings-row-pad) 0.625rem;
   border-top: 1px solid var(--portal-stroke-divider);
   vertical-align: middle;
 }
@@ -221,11 +221,12 @@
 }
 
 .library-col-name {
-  width: 30%;
+  width: 28%;
 }
 
 .library-col-location {
-  width: 38%;
+  width: 39%;
+  padding-inline-end: 1.25rem;
 }
 
 .library-tag {

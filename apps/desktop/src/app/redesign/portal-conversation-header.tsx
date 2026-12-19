@@ -1,10 +1,11 @@
 import { useStore } from '@nanostores/react'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { hudTargetSessionId } from '@/app/hud/handoff'
 import { toggleTerminalPane } from '@/app/right-sidebar/terminal/reveal-focus'
-import { $workspaceIsPage, appViewForPath, isOverlayView, SETTINGS_ROUTE } from '@/app/routes'
+import { $workspaceIsPage, appViewForPath, CRON_ROUTE, isOverlayView, SETTINGS_ROUTE } from '@/app/routes'
+import { openRoutineSheet } from '@/app/routines/routines-store'
 import { $openSheet, toggleShellSheet } from '@/app/shell/shell-sheet'
 import { useSidebarEdges } from '@/app/shell/titlebar-controls'
 import { TitlebarIcon } from '@/app/shell/titlebar-icon'
@@ -21,6 +22,7 @@ import {
   activateTreePane,
   closeTabPane
 } from '@/components/pane-shell/tree/store'
+import { AgentOrb } from '@/components/ui/agent-orb'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import {
@@ -31,22 +33,30 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
+import { resolveProfileColor } from '@/lib/profile-color'
 import {
   publishSimpleChatChipHost,
   SIMPLE_CHAT_CHIP_HOST_SLOT,
   simpleChatChipHostId
 } from '@/lib/simple-chat-chip-host'
+import { $focusedBotOwner } from '@/plugins/hermes-bots/bot-state'
 import { canUseHud, toggleHud } from '@/store/hud'
 import { $showsAdvancedChrome } from '@/store/interface-mode'
 import { $sidebarOpen, CHAT_SIDEBAR_PANE_ID, toggleSidebarOpen } from '@/store/layout'
-import { OVERVIEW_PANE_ID } from '@/store/overview-pane'
+import { openOverviewPane, OVERVIEW_PANE_ID } from '@/store/overview-pane'
+import { $activeProfile, $profileColors, normalizeProfileKey } from '@/store/profile'
+import { $activeSessionId, $selectedStoredSessionId, $sessions, sessionMatchesStoredId } from '@/store/session'
 import { usePortalShell } from '@/store/shell-variant'
 import { $tabStripDefault } from '@/store/tabstrip-prefs'
 
+import { useAgentName } from '../chat/composer/portal/portal-voice-strip'
+
 import { $widthClass } from './breakpoints'
 import { $pageHasNavToggle } from './page-header'
+import { useConversationAgent } from './portal-agent-settings'
 import {
   type OverflowTabEntry,
   PortalPanelAddToolMenu,
@@ -345,6 +355,163 @@ function simplePageTabChrome(zone: {
       }
 }
 
+/** A compact, contextual details surface for the active bot chat. The permanent rails stay focused
+ * on navigation and sessions, while connection, workspace, and run metadata appear only when the
+ * user asks for it, matching the reference's details-panel behavior. */
+export function PortalChatDetailsButton() {
+  const [open, setOpen] = useState(false)
+  const [tab, setTab] = useState<'details' | 'library'>('details')
+  const navigate = useNavigate()
+  const { right } = useSidebarEdges()
+  const selectedStoredSessionId = useStore($selectedStoredSessionId)
+  const activeSessionId = useStore($activeSessionId)
+  const sessions = useStore($sessions)
+  const profileColors = useStore($profileColors)
+  const focusedOwner = useStore($focusedBotOwner as never) as { connectionId?: string; profile?: string } | string | null
+  const session =
+    ((selectedStoredSessionId || activeSessionId) &&
+      sessions.find(row => sessionMatchesStoredId(row, selectedStoredSessionId || activeSessionId || ''))) ||
+    null
+
+  const ownerProfile = typeof focusedOwner === 'string' ? focusedOwner : focusedOwner?.profile
+  const profileKey = normalizeProfileKey(ownerProfile || session?.profile || 'default')
+  const connectionId = typeof focusedOwner === 'string' ? undefined : focusedOwner?.connectionId
+  const profileName = useAgentName(profileKey, connectionId)
+  const status = session?.is_active ? 'Active now' : session?.ended_at ? 'Finished' : 'Ready'
+  const workspace = session?.cwd || 'This device'
+  const model = session?.model || 'Auto'
+  const cost = session?.actual_cost_usd ?? session?.estimated_cost_usd
+  const messageCount = session?.message_count ?? 0
+
+  const handleCreateRoutine = () => {
+    setOpen(false)
+    openRoutineSheet({ mode: 'create', profile: profileKey })
+    void navigate(CRON_ROUTE)
+  }
+
+  const handleOpenInspector = () => {
+    setOpen(false)
+    openOverviewPane()
+
+    if (!right.open) {
+      right.toggle()
+    }
+  }
+
+  return (
+    <Popover onOpenChange={setOpen} open={open}>
+      <PopoverTrigger asChild>
+        <Button
+          aria-label="Open chat details"
+          className="portal-chat-details-trigger"
+          data-slot="chat-details-trigger"
+          size="icon-titlebar"
+          type="button"
+          variant="ghost"
+        >
+          <Codicon name="info" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="portal-chat-details-panel" side="bottom" sideOffset={10}>
+        <button
+          aria-label="Close chat details"
+          className="portal-chat-details-close"
+          onClick={() => setOpen(false)}
+          type="button"
+        >
+          <Codicon name="close" />
+        </button>
+        <div className="portal-chat-details-identity">
+          <div
+            className="portal-chat-details-avatar"
+            style={{ backgroundColor: resolveProfileColor(profileKey, profileColors) ?? 'var(--portal-surface-brand)' }}
+          >
+            {profileName.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="portal-chat-details-heading">
+            <strong>{session?.title || 'New conversation'}</strong>
+            <span>{profileName}</span>
+          </div>
+          <span className="portal-chat-details-status" data-status={session?.is_active ? 'active' : 'idle'}>
+            {status}
+          </span>
+        </div>
+        <div className="portal-chat-details-tabs" role="tablist">
+          {(['details', 'library'] as const).map(value => (
+            <button
+              aria-selected={tab === value}
+              className="portal-chat-details-tab"
+              data-active={tab === value ? 'true' : undefined}
+              key={value}
+              onClick={() => setTab(value)}
+              role="tab"
+              type="button"
+            >
+              {value === 'details' ? 'Details' : 'Library'}
+            </button>
+          ))}
+        </div>
+        {tab === 'details' ? (
+          <>
+            <div className="portal-chat-details-section">
+              <span className="portal-chat-details-section-label">Actions</span>
+              <div className="portal-chat-details-action-list">
+                <button className="portal-chat-details-action" onClick={handleCreateRoutine} type="button">
+                  <span>Create a routine</span>
+                  <Codicon name="chevron-right" />
+                </button>
+                <button className="portal-chat-details-action" onClick={handleOpenInspector} type="button">
+                  <span>Open full inspector</span>
+                  <Codicon name="chevron-right" />
+                </button>
+              </div>
+            </div>
+            <div className="portal-chat-details-section">
+              <span className="portal-chat-details-section-label">Workspace</span>
+              <div className="portal-chat-details-card">
+                <div>
+                  <strong>{session?.connection_id ? 'Connected gateway' : 'Local gateway'}</strong>
+                  <span title={workspace}>{workspace}</span>
+                </div>
+                <span
+                  className="portal-chat-details-device-dot"
+                  data-active={session?.is_active ? 'true' : undefined}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="portal-chat-details-library">
+            <span className="portal-chat-details-section-label">Conversation library</span>
+            <div className="portal-chat-details-card">
+              <div>
+                <strong>
+                  {messageCount} {messageCount === 1 ? 'message' : 'messages'} in this chat
+                </strong>
+                <span title={workspace}>Saved in {workspace}</span>
+              </div>
+            </div>
+          </div>
+        )}
+        <div className="portal-chat-details-grid">
+          <div>
+            <span>Model</span>
+            <strong>{model}</strong>
+          </div>
+          <div>
+            <span>Spend</span>
+            <strong>{cost == null ? '—' : `$${cost.toFixed(2)}`}</strong>
+          </div>
+        </div>
+        <div className="portal-chat-details-footer">
+          <span>{session?.connection_id ? 'Connected gateway' : 'Local gateway'}</span>
+          <span>{session?.source || 'desktop'}</span>
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
 /** Simple mode's floating header strip: the chat list's own show/hide control (always present, so
  *  the list can be folded and restored without the rail), the agent chip host, and the 32px
  *  right-sidebar toggle at the trailing edge (Figma M0/J1/N1). Below wide the chat list is a sheet;
@@ -372,6 +539,7 @@ function PortalSimpleFloatingToggle({ groupId, paneId }: { groupId: string; pane
         ref={publishHost}
       />
       <PortalChatsToggle variant="simple" />
+      <PortalChatDetailsButton />
       <PortalSimplePanelToggle />
     </div>
   )
@@ -414,6 +582,7 @@ function PortalSimpleStackedTools({ paneId }: { paneId: string }) {
   return (
     <div className="portal-chat-bar-tools" data-slot="portal-simple-stacked-tools">
       <PortalChatsToggle />
+      <PortalChatDetailsButton />
       <PortalSidePanelToggle />
     </div>
   )
@@ -424,7 +593,26 @@ function PortalSimpleStackedTools({ paneId }: { paneId: string }) {
  *  or folded), right side-panel toggle, and compact ⌄ View menu (bottom status bar stays intact). */
 export function PortalConversationHeader({ paneId }: { paneId: string }) {
   const { pathname } = useLocation()
+  const { t } = useI18n()
   const page = useStore($workspaceIsPage)
+  const selectedStoredSessionId = useStore($selectedStoredSessionId)
+  const activeSessionId = useStore($activeSessionId)
+  const sessions = useStore($sessions)
+  const focusedOwner = useStore($focusedBotOwner as never) as { connectionId?: string; profile?: string } | string | null
+  const activeProfile = useStore($activeProfile)
+  const { right } = useSidebarEdges()
+  const { open: openAgentSettings } = useConversationAgent(paneId)
+
+  const session =
+    ((selectedStoredSessionId || activeSessionId) &&
+      sessions.find(row => sessionMatchesStoredId(row, selectedStoredSessionId || activeSessionId || ''))) ||
+    null
+  const ownerProfile = typeof focusedOwner === 'string' ? focusedOwner : focusedOwner?.profile
+  const profileKey = normalizeProfileKey(ownerProfile || session?.profile || activeProfile || 'default')
+  const connectionId = typeof focusedOwner === 'string' ? undefined : focusedOwner?.connectionId
+  const rawAgentName = useAgentName(profileKey, connectionId)
+  const displayName = rawAgentName.trim() || profileKey
+  const panelLabel = right.open ? 'Hide agent info' : 'Show agent info'
 
   if (isOverlayView(appViewForPath(pathname)) || (paneId === 'workspace' && page)) {
     return null
@@ -432,9 +620,59 @@ export function PortalConversationHeader({ paneId }: { paneId: string }) {
 
   return (
     <div className="portal-chat-bar-tools" data-slot="portal-chat-bar-tools">
+      <button
+        aria-label={`${displayName} agent info`}
+        className="portal-conversation-identity portal-conversation-hero [-webkit-app-region:no-drag]"
+        data-slot="portal-conversation-identity"
+        onClick={() => right.toggle()}
+        onPointerDown={event => event.stopPropagation()}
+        type="button"
+      >
+        <AgentOrb
+          className="portal-conversation-identity-avatar"
+          connectionId={connectionId}
+          profile={profileKey}
+          size={64}
+        />
+        <span className="portal-conversation-identity-name">{displayName}</span>
+      </button>
       <PortalChatsToggle />
-      <PortalSidePanelToggle />
-      <PortalViewMenu />
+      <PortalChatDetailsButton />
+      <div className="portal-conversation-cluster [-webkit-app-region:no-drag]" data-slot="portal-conversation-cluster">
+        <Tip label={t.simplifiedAgents.settings} placement="toolbar">
+          <Button
+            aria-label={t.simplifiedAgents.settings}
+            className="portal-chrome-button portal-cluster-button"
+            data-slot="portal-agent-settings"
+            disabled={!openAgentSettings}
+            onClick={() => openAgentSettings?.()}
+            onPointerDown={event => event.stopPropagation()}
+            size="icon-titlebar"
+            type="button"
+            variant="ghost"
+          >
+            <Codicon name="settings-gear" />
+          </Button>
+        </Tip>
+        <PortalViewMenu />
+        <Tip label={panelLabel} placement="toolbar">
+          <Button
+            aria-expanded={right.expanded}
+            aria-label={panelLabel}
+            aria-pressed={right.open}
+            className="portal-chrome-button portal-cluster-button portal-agent-info-toggle"
+            data-active={right.open || undefined}
+            data-slot="portal-agent-info-toggle"
+            onClick={() => right.toggle()}
+            onPointerDown={event => event.stopPropagation()}
+            size="icon-titlebar"
+            type="button"
+            variant="ghost"
+          >
+            <TitlebarIcon name="layout-sidebar-right" />
+          </Button>
+        </Tip>
+      </div>
     </div>
   )
 }
@@ -529,9 +767,7 @@ export function PortalChatsToggle({ variant = 'chrome' }: { variant?: 'chrome' |
     }
   }
 
-  const icon = (
-    <TitlebarIcon name={compact ? 'menu' : open ? 'layout-sidebar-left' : 'layout-sidebar-left-off'} />
-  )
+  const icon = <TitlebarIcon name={compact ? 'menu' : open ? 'layout-sidebar-left' : 'layout-sidebar-left-off'} />
 
   if (variant === 'simple') {
     return (
@@ -614,13 +850,13 @@ function PortalViewMenu() {
       <Tip label={t.keybinds.categories.view} placement="toolbar">
         <DropdownMenuTrigger asChild>
           <Button
-            aria-label={t.keybinds.categories.view}
+            aria-label="Open view menu"
             className="portal-chat-view portal-chrome-button [-webkit-app-region:no-drag]"
             size="icon-titlebar"
             type="button"
             variant="ghost"
           >
-            <TitlebarIcon name="chevron-down" />
+            <Codicon name="ellipsis" />
           </Button>
         </DropdownMenuTrigger>
       </Tip>

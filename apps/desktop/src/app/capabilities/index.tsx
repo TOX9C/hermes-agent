@@ -310,6 +310,7 @@ export function CapabilitiesView({
   } = capabilitiesHeaderActions(presentation, mode, scope, agentControls)
 
   const shellProps: React.ComponentProps<typeof PageSearchShell> & { 'data-capabilities-v2'?: true } = {
+    backToChats: redesign,
     ...props,
     activeTab: mode,
     'data-capabilities-v2': presentation.pageFrame || undefined,

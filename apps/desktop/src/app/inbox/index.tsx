@@ -115,11 +115,15 @@ export function InboxView(props: InboxViewProps) {
     <Tip label={refreshing ? copy.refreshing : copy.refresh}>
       <Button
         aria-label={refreshing ? copy.refreshing : copy.refresh}
-        className="text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground"
+        className={
+          portal
+            ? 'inbox-refresh'
+            : 'text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+        }
         disabled={refreshing}
         onClick={() => void refresh()}
-        size="icon-titlebar"
-        variant="ghost"
+        size={portal ? 'icon' : 'icon-titlebar'}
+        variant={portal ? 'secondary' : 'ghost'}
       >
         {refreshing ? <TitlebarIcon name="loading" spinning /> : <TitlebarIcon name="refresh" />}
       </Button>
@@ -205,6 +209,7 @@ export function InboxView(props: InboxViewProps) {
         <div className="inbox-stage page-stage">
           <PageHeader
             actions={refreshControl}
+            backToChats
             description={items.length === 0 ? undefined : copy.emptyDesc}
             title={copy.title}
           />

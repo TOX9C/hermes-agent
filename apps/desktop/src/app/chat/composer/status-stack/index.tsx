@@ -30,6 +30,7 @@ import {
 import { $freeTierRoute, $freeTierStatus, freeTierStripPending } from '@/store/free-tier'
 import { $interfaceMode, shownInMode, type Tiered } from '@/store/interface-mode'
 import { $previewStatusBySession, dismissPreviewArtifact } from '@/store/preview-status'
+import { sessionAwaitingInput } from '@/store/prompts'
 import { $sessionControlBySession, refreshSessionControl } from '@/store/session-control'
 import { $sessionSubagentSummaryById } from '@/store/session-subagent-summary'
 import { usePortalShell } from '@/store/shell-variant'
@@ -48,6 +49,7 @@ import { SeededSubagentSection } from './subagent-section'
 import { insertTasksLine, useSimpleTasks } from './tasks-running-line'
 import { useBackgroundProcessSync } from './use-background-process-sync'
 import { useSubagentSnapshot } from './use-subagent-snapshot'
+import { ComposerWorkingRow } from './working-row'
 
 // A localhost/loopback preview is only meaningful while its dev server is up, so
 // we tie it to a live background process rather than persisting dismissals or
@@ -142,6 +144,8 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   const subagentSummary = useStoreSelector($sessionSubagentSummaryById, map => (durableId ? map[durableId] : undefined))
   const retainedTodos = useSessionSlice($retainedTodosBySession, sessionId)
   const busy = useStore(view.$busy)
+  const portal = usePortalShell()
+  const awaitingInput = useStore(useMemo(() => sessionAwaitingInput(sessionId), [sessionId]))
   const previews = useSessionSlice($previewStatusBySession, sessionId)
   const controlEntry = useSessionValue($sessionControlBySession, sessionId)
 
@@ -360,6 +364,22 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
     sections.push({ key: 'preview', node: <div className="status-artifacts">{previewRows}</div> })
   }
 
+  const showWorking = portal && busy && !awaitingInput
+  const activeTodoTitle = useMemo(
+    () =>
+      allGroups
+        .find(group => group.type === 'todo')
+        ?.items.find(item => item.todoStatus === 'in_progress')?.title,
+    [allGroups]
+  )
+
+  if (showWorking) {
+    sections.push({
+      key: 'working',
+      node: <ComposerWorkingRow activeTodoTitle={activeTodoTitle} sessionId={sessionId} />
+    })
+  }
+
   // Micro actions are the TOP-MOST thing in the whole overlay lane — above the
   // status card, above the billing wall, above everything. They're the only
   // rows up here you press instead of read, so nothing may ever stack on top
@@ -369,7 +389,12 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   // so the dock's own measurement (--composer-measured-height) already covers
   // it and the thread clears both with one number.
   return (
-    <StatusTray outputs={previewRows.length > 0} scrolledUp={scrolledUp} sections={sections} sessionId={sessionId} />
+    <StatusTray
+      outputs={previewRows.length > 0 || showWorking}
+      scrolledUp={scrolledUp}
+      sections={sections}
+      sessionId={sessionId}
+    />
   )
 }
 

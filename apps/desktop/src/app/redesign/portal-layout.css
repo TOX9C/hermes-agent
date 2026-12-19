@@ -115,3 +115,9 @@
     padding-top: var(--portal-page-top);
   }
 }
+
+/* Reference windows have no trailing or bottom chrome gutters. */
+:root[data-shell='portal'] {
+  --portal-workspace-inset-end: 0px !important;
+  --portal-workspace-inset-bottom: 0px !important;
+}

@@ -33,6 +33,10 @@ export interface SimplifiedAgent {
   targetProfile?: string
 }
 
+export function shortAgentName(label: string): string {
+  return label.split(' · ', 1)[0]?.trim() || label.trim()
+}
+
 /** The backend-reported identity a row may carry: its Bot Mode title and core
  *  profile display name. Both are presentation-only; `profile` stays the id. */
 interface AgentNameSource {

@@ -1613,11 +1613,8 @@
   color: var(--portal-text-brand);
 }
 
-:root[data-shell='portal']
-  :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'])
-  .aui-wait-label {
-  animation: aui-wait-label-enter var(--portal-motion-base) var(--portal-ease) both;
-}
+/* The working line's label motion lives in app/redesign/conversation-parity.css (dots, avatar,
+   sweep), which owns the whole indicator. */
 
 :root[data-shell='portal']
   :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'])
@@ -1628,13 +1625,6 @@
   color: var(--portal-text-brand);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  :root[data-shell='portal']
-    :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'])
-    .aui-wait-label {
-    animation: none;
-  }
-}
 /* Approval and clarify cards (card language of 491:42439): an opaque 6px
    plate on the full column. */
 :root[data-shell='portal'] [data-slot='aui_thread-content'] [data-slot='tool-approval-stack'] {

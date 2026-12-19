@@ -19,6 +19,8 @@ import { AgentOrbPicker } from '@/components/ui/agent-orb-picker'
 import { Button } from '@/components/ui/button'
 import { CopyButton } from '@/components/ui/copy-button'
 import { ErrorState } from '@/components/ui/error-state'
+import { defaultGrokbotFor } from '@/components/ui/grokbot-avatar-model'
+import { GrokbotAvatarStudio } from '@/components/ui/grokbot-avatar-studio'
 import { PathText } from '@/components/ui/path-text'
 import { Switch } from '@/components/ui/switch'
 import { getProfileSoul, updateProfileSoul } from '@/hermes'
@@ -32,7 +34,7 @@ import {
   type PortalAgentAppearancePatch,
   syncProfileAvatarFromGateway
 } from '@/store/portal-agent-avatar-sync'
-import { $profileColors, setProfileColor } from '@/store/profile'
+import { $profileColors, $profiles, setProfileColor } from '@/store/profile'
 import { usePortalShell } from '@/store/shell-variant'
 
 import { PageCard, PageSection } from '../redesign/page-section'
@@ -341,6 +343,8 @@ interface AgentColorSwatchesProps {
 interface PortalAppearanceProps {
   owner: AgentRouteOwner
   label: string
+  defaultPicker?: 'artwork' | 'grokbot' | 'pet' | null
+  hideArtworkColors?: boolean
 }
 
 const MAX_AVATAR_BYTES = 15_000_000
@@ -414,15 +418,21 @@ function PortalColorSwatches({ owner, label }: PortalAppearanceProps) {
   )
 }
 
-/** Redesign artwork orb selector inside Agent Settings → General → Identity (HADESK-232), with the
- *  classic Pet tab's pets as a photo source (HADESK-273). */
-export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
+/** Redesign avatar selector inside Agent Settings → Name & color / Identity (HADESK-232/273):
+ *  supports animated Grokbot characters, 256 cyanotype artworks, classic pets, and custom photo uploads. */
+export function PortalAvatarRow({
+  defaultPicker = null,
+  hideArtworkColors = false,
+  label,
+  owner
+}: PortalAppearanceProps) {
   const { t } = useI18n()
   const { connectionId, profile } = owner
   const storedAvatars = useStore($portalAgentAvatars)
-  useStore($portalAgentPhotos)
+  const storedPhotos = useStore($portalAgentPhotos)
   const colors = useStore($profileColors)
-  const [picker, setPicker] = useState<'artwork' | 'pet' | null>(null)
+  const profiles = useStore($profiles)
+  const [picker, setPicker] = useState<'artwork' | 'grokbot' | 'pet' | null>(defaultPicker)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const resolved = resolvePortalAgentAvatar(profile, storedAvatars, colors, undefined, connectionId)
@@ -433,7 +443,38 @@ export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
   const applyAppearance = (patch: PortalAgentAppearancePatch) =>
     persistPortalAgentAppearance({ connectionId, profile }, patch)
 
-  const togglePicker = (next: 'artwork' | 'pet') => setPicker(open => (open === next ? null : next))
+  const togglePicker = (next: 'artwork' | 'grokbot' | 'pet') => setPicker(open => (open === next ? null : next))
+
+  const applyGrokbotToAllAgents = async () => {
+    const names = new Set<string>([profile])
+
+    for (const item of profiles) {
+      if (item.name) {
+        names.add(item.name)
+      }
+    }
+
+    const tasks: Array<Promise<void>> = []
+
+    for (const name of names) {
+      const current = resolvePortalAgentAvatar(name, $portalAgentAvatars.get(), $profileColors.get(), undefined, connectionId)
+
+      // Keep custom uploaded photos untouched so we never overwrite a user's photo (e.g. pet/custom art).
+      if (current.image && name !== profile) {
+        continue
+      }
+
+      const preset = name === profile && resolved.grokbot ? resolved.grokbot : defaultGrokbotFor(name)
+      tasks.push(
+        persistPortalAgentAppearance(
+          { connectionId, profile: name },
+          { color: preset.color, grokbot: preset, image: null }
+        )
+      )
+    }
+
+    await Promise.allSettled(tasks)
+  }
 
   const uploadPhoto = async (file: File | undefined) => {
     if (!file || uploading) {
@@ -456,6 +497,8 @@ export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
     }
   }
 
+  const hasCustomPhoto = Boolean(resolved.image || storedPhotos[profile])
+
   return (
     <div className="agent-avatar-setting" data-photo={resolved.image ? '' : undefined}>
       <ListRow
@@ -463,11 +506,20 @@ export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
           <div className="agent-avatar-setting-actions">
             <AgentOrb connectionId={connectionId} profile={profile} size={36} />
             <Button
+              aria-expanded={picker === 'grokbot'}
+              onClick={() => togglePicker('grokbot')}
+              size="sm"
+              type="button"
+              variant={picker === 'grokbot' ? 'default' : 'secondary'}
+            >
+              {picker === 'grokbot' ? 'Done' : 'Bot avatar'}
+            </Button>
+            <Button
               aria-expanded={picker === 'artwork'}
               onClick={() => togglePicker('artwork')}
               size="sm"
               type="button"
-              variant="secondary"
+              variant={picker === 'artwork' ? 'default' : 'secondary'}
             >
               {picker === 'artwork' ? 'Done' : 'Choose artwork'}
             </Button>
@@ -476,7 +528,7 @@ export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
               onClick={() => togglePicker('pet')}
               size="sm"
               type="button"
-              variant="secondary"
+              variant={picker === 'pet' ? 'default' : 'secondary'}
             >
               {picker === 'pet' ? 'Done' : t.settings.appearance.pet.chooseTitle}
             </Button>
@@ -510,19 +562,33 @@ export function PortalAvatarRow({ owner, label }: PortalAppearanceProps) {
             />
           </div>
         }
-        description="Pick one of 256 cyanotype artworks and mask mode for this agent."
-        title="Artwork"
+        description="Create an animated bot avatar, choose cyanotype artwork, or upload a photo."
+        title="Avatar"
       />
+      {picker === 'grokbot' ? (
+        <div className="agent-avatar-picker-panel">
+          <GrokbotAvatarStudio
+            active={Boolean(resolved.grokbot && !resolved.image)}
+            onApplyAll={profiles.length > 0 || hasCustomPhoto ? applyGrokbotToAllAgents : undefined}
+            onChange={grokbot => void applyAppearance({ color: grokbot.color, grokbot, image: null })}
+            profile={profile}
+            value={resolved.grokbot}
+          />
+        </div>
+      ) : null}
       {picker === 'artwork' ? (
         <div className="agent-avatar-picker-panel">
           <AgentOrbPicker
             color={resolved.mask.hue}
             colorLabel={label}
+            hideColors={hideArtworkColors}
             index={resolved.index}
             inverted={resolved.inverted}
             onColor={hue => void applyAppearance({ color: hue })}
-            onIndex={index => void applyAppearance({ image: null, index, inverted: resolved.inverted })}
-            onInverted={inverted => void applyAppearance({ image: null, index: resolved.index, inverted })}
+            onIndex={index => void applyAppearance({ grokbot: null, image: null, index, inverted: resolved.inverted })}
+            onInverted={inverted =>
+              void applyAppearance({ grokbot: null, image: null, index: resolved.index, inverted })
+            }
           />
         </div>
       ) : null}

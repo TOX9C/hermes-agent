@@ -19,7 +19,8 @@ import {
   type ActiveGroupOverview,
   publishGroupOverview
 } from '@/plugins/hermes-bots/canonical-group-overview'
-import { $lastRoster } from '@/plugins/hermes-bots/data'
+import type * as BotsData from '@/plugins/hermes-bots/data'
+import { $botMeta, $lastRoster } from '@/plugins/hermes-bots/data'
 import { botsText } from '@/plugins/hermes-bots/i18n'
 import type * as ScreenConnection from '@/plugins/hermes-bots/screen-connection'
 import { $artifactRegistry, upsertArtifact } from '@/store/artifacts'
@@ -94,6 +95,22 @@ vi.mock('@/plugins/hermes-bots/screen-open', async original => ({
   ...(await original<object>()),
   openBotScreen: screenPlugin.open
 }))
+const botMetaSaves = vi.hoisted(() => ({ calls: [] as Array<{ owner: unknown; patch: Record<string, unknown> }> }))
+
+// The label saves through Bot Mode's metadata save; record it and apply its local write for real.
+vi.mock('@/plugins/hermes-bots/data', async original => {
+  const actual = await original<typeof BotsData>()
+
+  return {
+    ...actual,
+    saveBotMeta: vi.fn(async (owner: Parameters<typeof actual.saveBotMeta>[0], patch: Record<string, unknown>) => {
+      botMetaSaves.calls.push({ owner, patch })
+      await actual.setLocalBotMeta(owner, patch)
+
+      return { serverOutcome: 'persisted', serverPersisted: true }
+    })
+  }
+})
 vi.mock('@/plugins/hermes-bots/screen-connection', async original => ({
   ...(await original<typeof ScreenConnection>()),
   displayRequest: screenPlugin.frames
@@ -155,6 +172,8 @@ afterEach(() => {
   invalidateCronJobsRequests()
   setActiveSessionId(null)
   $lastRoster.set([])
+  $botMeta.set({})
+  botMetaSaves.calls.length = 0
   $groupOverviews.set({})
   $overviewContributions.set({})
   $lastApprovalContentPane.set(null)
@@ -429,6 +448,49 @@ describe('OverviewPane', () => {
 
     expect(await screen.findByRole('heading', { name: 'Atlas' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Hermes' })).toBeNull()
+  })
+
+  it('adds a label inline under the name: click to type, Enter saves it into the agent title, Escape cancels', async () => {
+    $profiles.set([{ display_name: 'Atlas', is_default: true, name: 'default' } as ProfileInfo])
+    setSessions([row('quiet', 'Small talk')])
+    setSelectedStoredSessionId('quiet')
+
+    renderPane()
+
+    expect(await screen.findByRole('heading', { name: 'Atlas' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Add a label' }))
+
+    const field = screen.getByRole('textbox', { name: 'Agent label' }) as HTMLInputElement
+    expect(document.activeElement).toBe(field)
+    fireEvent.change(field, { target: { value: '  Research   lead ' } })
+    fireEvent.keyDown(field, { key: 'Enter' })
+
+    expect(botMetaSaves.calls).toHaveLength(1)
+    expect(botMetaSaves.calls[0].patch).toEqual({ title: 'Atlas · Research lead' })
+    expect(botMetaSaves.calls[0].owner).toMatchObject({ name: 'default' })
+
+    // The saved label reads under the name; the name itself stays the short name.
+    const saved = await screen.findByRole('button', { name: 'Label: Research lead. Edit label' })
+    expect(saved.textContent).toBe('Research lead')
+    expect(screen.getByRole('heading', { name: 'Atlas' })).toBeTruthy()
+
+    // Escape cancels an edit without saving.
+    fireEvent.click(saved)
+    const again = screen.getByRole('textbox', { name: 'Agent label' }) as HTMLInputElement
+    expect(again.value).toBe('Research lead')
+    fireEvent.change(again, { target: { value: 'Something else' } })
+    fireEvent.keyDown(again, { key: 'Escape' })
+    expect(screen.queryByRole('textbox', { name: 'Agent label' })).toBeNull()
+    expect(botMetaSaves.calls).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Label: Research lead. Edit label' })).toBeTruthy()
+
+    // Leaving the field saves; clearing it drops the label and keeps the bare name.
+    fireEvent.click(screen.getByRole('button', { name: 'Label: Research lead. Edit label' }))
+    const clear = screen.getByRole('textbox', { name: 'Agent label' })
+    fireEvent.change(clear, { target: { value: '' } })
+    fireEvent.blur(clear)
+    expect(botMetaSaves.calls[1].patch).toEqual({ title: 'Atlas' })
+    expect(await screen.findByRole('button', { name: 'Add a label' })).toBeTruthy()
   })
 
   it('reads a remote default agent’s Bot Mode title and stored artwork from its own machine', async () => {

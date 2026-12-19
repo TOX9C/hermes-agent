@@ -26,6 +26,8 @@ describe('ResponseLoadingIndicator timer', () => {
     // background-sync backstop tests).
     vi.spyOn(globalThis.document, 'hasFocus').mockReturnValue(true)
     __resetElapsedTimerRegistryForTests()
+    // The ticking timer is a classic-shell affordance; the portal wait row shows none.
+    $shellChoice.set(false)
   })
 
   afterEach(() => {
@@ -33,6 +35,7 @@ describe('ResponseLoadingIndicator timer', () => {
     $activeSessionId.set(null)
     $turnStartedAt.set(null)
     $providerWaitSessions.set({})
+    $shellChoice.set(null)
     __resetElapsedTimerRegistryForTests()
     vi.restoreAllMocks()
     vi.useRealTimers()
@@ -86,25 +89,29 @@ describe('ResponseLoadingIndicator timer', () => {
     expect(timer).toBeDefined()
   })
 
-  it('surfaces dynamic truthful TTFT phases with model name and Portal spinner', () => {
+  it('shows the portal wait as Thinking with no timer and exposes the visible label to screen readers', () => {
     $shellChoice.set(true)
     $activeSessionId.set('session-a')
     $currentModel.set('anthropic/claude-opus-4.6')
     $turnStartedAt.set(Date.now())
 
     const { container } = renderIndicator()
-    expect(screen.getByText('Waiting for Opus 4.6')).toBeTruthy()
+    const label = () => container.querySelector('[data-slot="aui_wait-label"]')?.textContent
+    expect(label()).toBe('Thinking')
+    expect(screen.getByRole('status', { name: 'Thinking' })).toBeTruthy()
     expect(container.querySelector('[data-slot="aui_wait-glyph"]')).not.toBeNull()
     expect(container.querySelector('.dither')).toBeNull()
 
     void act(() => vi.advanceTimersByTime(10_000))
-    expect(screen.getByText('Waiting for Opus 4.6 · first token')).toBeTruthy()
+    expect(label()).toBe('Thinking')
+    expect(screen.getByRole('status', { name: 'Thinking' })).toBeTruthy()
+    expect(screen.queryAllByText((_, node) => node?.textContent === '10s')).toHaveLength(0)
 
     void act(() => vi.advanceTimersByTime(35_000))
-    expect(screen.getByText('Waiting for Opus 4.6 · taking longer than usual')).toBeTruthy()
+    expect(label()).toBe('Still thinking')
+    expect(screen.getByRole('status', { name: 'Still thinking' })).toBeTruthy()
     expect(container.querySelector('[data-slot="aui_response-loading"]')?.getAttribute('data-prolonged')).toBe('true')
     $currentModel.set('')
-    $shellChoice.set(null)
   })
 
   it('starts hidden-thinking copy from when thinking began, not earlier TTFT wait', () => {

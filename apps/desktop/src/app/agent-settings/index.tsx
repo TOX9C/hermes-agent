@@ -326,6 +326,7 @@ function AgentSettingsContent({
           <>
             <PageHero art="tide" />
             <PageHeader
+              backToChats
               breadcrumb={<PageBreadcrumb items={breadcrumbItems} label={t.simplifiedAgents.agents} />}
               description={subpage?.description}
               title={subpage?.label ?? agentName}

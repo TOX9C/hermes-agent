@@ -9,12 +9,15 @@
  * from a real uploaded photo.
  */
 
+import type { GrokbotAvatarConfig } from '@/components/ui/grokbot-avatar-model'
 import { requestGatewayForAgent, requestGatewayForProfile } from '@/store/gateway'
 
 import {
   $portalAgentAvatars,
+  formatGrokbotShape,
   formatOrbShape,
   isSafeAvatarDataUrl,
+  parseGrokbotShape,
   parseOrbShape,
   portalAgentAvatarKey,
   type ResolvedPortalAgentAvatar,
@@ -30,6 +33,8 @@ export interface PortalAgentOwner {
 
 export interface PortalAgentAppearancePatch {
   color?: null | string
+  /** Optional animated Grokbot character; `null` switches back to cyanotype artwork orb. */
+  grokbot?: GrokbotAvatarConfig | null
   /** `null` explicitly removes the custom photo. */
   image?: null | string
   index?: number
@@ -209,7 +214,13 @@ async function applyServerRowToLocal(
     connectionId
   )
 
-  const patch: { color?: null | string; image?: null | string; index?: number; inverted?: boolean } = {}
+  const patch: {
+    color?: null | string
+    grokbot?: GrokbotAvatarConfig | null
+    image?: null | string
+    index?: number
+    inverted?: boolean
+  } = {}
 
   if ('color' in meta) {
     const nextColor = typeof meta.color === 'string' && meta.color.trim() ? meta.color.trim() : null
@@ -220,9 +231,14 @@ async function applyServerRowToLocal(
     }
   }
 
-  const orb = parseOrbShape(typeof meta.shape === 'string' ? meta.shape : null)
+  const shapeStr = typeof meta.shape === 'string' ? meta.shape : null
+  const orb = parseOrbShape(shapeStr)
+  const grokbot = parseGrokbotShape(shapeStr)
 
-  if (orb) {
+  if (grokbot) {
+    patch.grokbot = grokbot
+  } else if (orb) {
+    patch.grokbot = null
     patch.index = orb.index
     patch.inverted = orb.inverted
   }
@@ -237,7 +253,13 @@ async function applyServerRowToLocal(
     return
   }
 
-  if (patch.index !== undefined || patch.inverted !== undefined || patch.image !== undefined || 'color' in patch) {
+  if (
+    patch.index !== undefined ||
+    patch.inverted !== undefined ||
+    patch.image !== undefined ||
+    'color' in patch ||
+    'grokbot' in patch
+  ) {
     setPortalAgentAvatar(profile, patch, connectionId)
   }
 }
@@ -342,14 +364,20 @@ function applyLocalAppearance(
     setProfileColor(profile, patch.color ?? null)
   }
 
-  const appearanceChanged = 'index' in patch || 'inverted' in patch
+  const appearanceChanged = 'index' in patch || 'inverted' in patch || 'grokbot' in patch
   const imageChanged = 'image' in patch
 
   if (!appearanceChanged && !imageChanged && !colorChanged) {
     return { appearanceChanged, imageChanged }
   }
 
-  const localPatch: { color?: null | string; image?: null | string; index?: number; inverted?: boolean } = {}
+  const localPatch: {
+    color?: null | string
+    grokbot?: GrokbotAvatarConfig | null
+    image?: null | string
+    index?: number
+    inverted?: boolean
+  } = {}
 
   if (colorChanged) {
     localPatch.color = patch.color ?? null
@@ -363,6 +391,10 @@ function applyLocalAppearance(
     localPatch.inverted = patch.inverted
   }
 
+  if ('grokbot' in patch) {
+    localPatch.grokbot = patch.grokbot ?? null
+  }
+
   if (imageChanged) {
     localPatch.image = patch.image ?? null
   }
@@ -374,7 +406,7 @@ function applyLocalAppearance(
 
 function buildServerAppearanceFields(
   patch: PortalAgentAppearancePatch,
-  before: Pick<ResolvedPortalAgentAvatar, 'image' | 'index' | 'inverted'>,
+  before: Pick<ResolvedPortalAgentAvatar, 'grokbot' | 'image' | 'index' | 'inverted'>,
   { appearanceChanged, imageChanged }: LocalAppearanceFlags
 ): Record<string, unknown> {
   const fields: Record<string, unknown> = {}
@@ -384,7 +416,10 @@ function buildServerAppearanceFields(
   }
 
   if (appearanceChanged) {
-    fields.shape = formatOrbShape(patch.index ?? before.index, patch.inverted ?? before.inverted)
+    const nextGrokbot = 'grokbot' in patch ? patch.grokbot : before.grokbot
+    fields.shape = nextGrokbot
+      ? formatGrokbotShape(nextGrokbot)
+      : formatOrbShape(patch.index ?? before.index, patch.inverted ?? before.inverted)
   }
 
   if (imageChanged) {

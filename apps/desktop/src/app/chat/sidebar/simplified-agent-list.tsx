@@ -44,6 +44,8 @@ interface SimplifiedAgentListProps {
   expanded: Record<string, boolean>
   /** Chats shown in Pinned, omitted from resting agent lists so all-pinned agents show no dead fold. */
   pinnedKeys?: ReadonlySet<string>
+  /** Pinned chats whose agent has no visible group in the list, rendered right under the tiles. */
+  pinnedUnderTiles?: ReactNode
   /** The header's own action, ahead of New agent: New group chat while an empty Group chats stands
    *  down (HADESK-132). */
   headerAction?: ReactNode

@@ -12,8 +12,9 @@ import { PORTAL_SHELL_RELEASE_ENABLED } from '../../shared/src/portal-shell-flag
 export const SHELL_CHOICE_KEY = 'hermes.desktop.agentShell.v1'
 /** Classic: Electron's compact band. */
 export const CLASSIC_TITLEBAR_HEIGHT = 34
-/** Redesign: Figma's 60px header (906:19463). */
-export const PORTAL_TITLEBAR_HEIGHT = 60
+/** Redesign: the 44px portal titlebar (`--portal-titlebar-height`, src/app/redesign/portal-rail.css)
+ *  holding the sidebar toggle, back/forward and tabs. */
+export const PORTAL_TITLEBAR_HEIGHT = 44
 /** Native traffic-light cluster height on macOS. */
 export const MACOS_TRAFFIC_LIGHTS_HEIGHT = 14
 
@@ -33,12 +34,18 @@ export function windowTitlebarHeight({ kind, portal }: { kind: WindowChromeKind;
   return portal && kind === 'chat' ? PORTAL_TITLEBAR_HEIGHT : CLASSIC_TITLEBAR_HEIGHT
 }
 
-/** Traffic lights vertically centred in the band, and horizontally centred
- *  inside the 80px global rail (58px macOS cluster at x = 11 leaves 11px on
- *  both sides, aligned with the 48px rail buttons centred at x = 40). */
-export function windowButtonPosition(titlebarHeight: number): { x: number; y: number } {
+/** Traffic lights vertically centred on the band's centre line, and 11px in
+ *  from the window edge (the portal titlebar starts its controls at
+ *  `--window-native-start`, past the 58px cluster plus a gap).
+ *
+ *  The band is drawn in CSS px, which page zoom scales, while the traffic
+ *  lights sit in window DIPs, which it does not: at zoom z the band's centre
+ *  line is at `height / 2 * z` DIPs, so the lights move down with it. */
+export function windowButtonPosition(titlebarHeight: number, zoomFactor: number = 1): { x: number; y: number } {
+  const zoom = Number.isFinite(zoomFactor) && zoomFactor > 0 ? zoomFactor : 1
+
   return {
     x: titlebarHeight === PORTAL_TITLEBAR_HEIGHT ? 11 : 12,
-    y: Math.round(titlebarHeight / 2 - MACOS_TRAFFIC_LIGHTS_HEIGHT / 2)
+    y: Math.round((titlebarHeight * zoom - MACOS_TRAFFIC_LIGHTS_HEIGHT) / 2)
   }
 }

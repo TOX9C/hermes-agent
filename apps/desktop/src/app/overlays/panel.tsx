@@ -98,6 +98,7 @@ export function PanelHeader({ actions, meta, subtitle, title, simplifiedTitle, h
             </>
           )
         }
+        backToChats
         description={subtitle}
         title={simplifiedTitle ?? title}
       />

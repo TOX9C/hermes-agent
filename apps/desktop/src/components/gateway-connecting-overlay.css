@@ -14,11 +14,13 @@
 
 .portal-connecting-wing {
   /* Capped so a short window never crowds the copy: min(640px, 92vw, the width whose 16:9 height is
-     44svh). */
+     44svh). Crop the empty canvas bands above and below the centred wing symmetrically so the stack
+     sits at true vertical centre while the wing particles still have full 16:9 headroom to drift. */
   --connecting-wing-width: min(640px, 92vw, calc(44svh * 16 / 9));
   width: var(--connecting-wing-width);
   aspect-ratio: 16 / 9;
-  margin-bottom: calc(-0.165 * var(--connecting-wing-width));
+  margin-top: calc(-0.155 * var(--connecting-wing-width));
+  margin-bottom: calc(-0.155 * var(--connecting-wing-width));
 }
 
 .portal-connecting-canvas {

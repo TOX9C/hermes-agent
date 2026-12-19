@@ -292,7 +292,7 @@ it('switches between Simple and Engineer bar controls without remounting the zon
     expect(window.document.querySelector('[data-slot="portal-simple-panel-toggle"]')).not.toBeNull()
     act(() => setInterfaceMode('advanced'))
     expect(window.document.querySelector('[data-slot="portal-chat-bar-tools"]')).not.toBeNull()
-    expect(window.document.querySelector('[data-slot="portal-side-panel-toggle"]')).not.toBeNull()
+    expect(window.document.querySelector('[data-slot="portal-agent-info-toggle"]')).not.toBeNull()
   } finally {
     dispose()
   }
@@ -418,7 +418,7 @@ it('Engineer mode at compact: leading left Menu button replaces trailing sidebar
     act(() => $narrowOverlayPaneIds.set(new Set()))
 
     // Compact View menu hides desktop-only Layout editor.
-    const viewTrigger = screen.getByRole('button', { name: en.keybinds.categories.view })
+    const viewTrigger = screen.getByRole('button', { name: 'Open view menu' })
     fireEvent.pointerDown(viewTrigger, { button: 0, ctrlKey: false, pointerType: 'mouse' })
     expect(screen.queryByRole('menuitem', { name: en.titlebar.layoutEditor })).toBeNull()
 

@@ -7,7 +7,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef
+  useRef,
+  useState
 } from 'react'
 
 import { useTourMarker } from '@/app/chat/tour-marker'
@@ -105,6 +106,7 @@ import { ClassicComposerBody } from './portal/classic-composer-body'
 import { usePortalAnnouncer } from './portal/portal-announcer'
 import { PortalComposerBelowCard, portalShellClass } from './portal/portal-composer-below-card'
 import { PortalComposerHost } from './portal/portal-composer-host'
+import type { PortalComposerLayoutState } from './portal/types'
 import { PreparedImageRecovery } from './prepared-image-recovery'
 import { PromptSuggestionHint } from './prompt-suggestion-hint'
 import { renderComposerQueueSlot, useComposerQueueScopeKey } from './queue-slot'
@@ -134,8 +136,6 @@ import {
   selectionLinkLabel
 } from './url-refs'
 import { VoiceActivity, VoicePlaybackActivity } from './voice-activity'
-
-
 
 /** The Portal/Classic surface split (body, input a11y label, classic-only dictation banner), kept
  *  out of ChatBar's own branch count. `portal` is the simplified composer, not the HUD. */
@@ -401,7 +401,12 @@ function canBrowseForwardHistory(sessionLoading: boolean, sessionId: null | stri
   return !sessionLoading && isBrowsingHistory(sessionId)
 }
 
-function isEnterBlocked(sessionLoading: boolean, disabled: boolean, replyPaused: boolean, blockPendingPaste: () => boolean): boolean {
+function isEnterBlocked(
+  sessionLoading: boolean,
+  disabled: boolean,
+  replyPaused: boolean,
+  blockPendingPaste: () => boolean
+): boolean {
   return sessionLoading || enterLocked(disabled, replyPaused) || blockPendingPaste()
 }
 
@@ -711,13 +716,20 @@ export function ChatBar({
   })
 
   const drop = useComposerDrop({
-    cwd, inputDisabled, insertInlineRefs, onAttachDroppedItems, recordUndoPoint, requestMainFocus, sessionId,
+    cwd,
+    inputDisabled,
+    insertInlineRefs,
+    onAttachDroppedItems,
+    recordUndoPoint,
+    requestMainFocus,
+    sessionId,
     queueEntryId: queueEdit?.entryId,
     sessionKey: activeQueueSessionKey
   })
   const { dragActive, handleDragEnter, handleDragLeave, handleDragOver, handleDrop } = drop
   const { blockPendingPaste, handleFilePaste, handleInputDragOver, handleInputDrop } = drop
-  const exitQueuedEdit = (action: 'cancel' | 'save') => (action === 'cancel' || !blockPendingPaste()) && exitEdit(action)
+  const exitQueuedEdit = (action: 'cancel' | 'save') =>
+    (action === 'cancel' || !blockPendingPaste()) && exitEdit(action)
 
   // The submit engine — the orchestration seam where draft + queue meet. Owns
   // the submit decision tree, the send-with-restore primitive, and steer.
@@ -1508,7 +1520,11 @@ export function ChatBar({
     <ComposerControls
       autoSpeak={autoSpeak}
       busy={busy}
-      {...pausedReplyControls(activePausedReply(replyPaused, sessionLoading), busyAction, canSteer ? () => steerDraft('steer') : undefined)}
+      {...pausedReplyControls(
+        activePausedReply(replyPaused, sessionLoading),
+        busyAction,
+        canSteer ? () => steerDraft('steer') : undefined
+      )}
       canSubmit={canSubmit}
       cardWaiting={cardWaiting}
       compactModelPill={poppedOut || compactPill}
@@ -1543,6 +1559,11 @@ export function ChatBar({
   const surfaceMode = composerSurfaceMode(redesigned, hudMode, {
     classic: t.composer.message,
     hermes: t.composer.messageHermes
+  })
+  const [portalComposerLayout, setPortalComposerLayout] = useState<PortalComposerLayoutState>({
+    dictating: false,
+    expanded: false,
+    voiceActive: false
   })
   const inputWidthClass = composerInputWidthClassFor(redesigned, stacked)
   const blurCompositionHandlers = useEditorBlurComposition({
@@ -1690,6 +1711,9 @@ export function ChatBar({
               // Ctrl+primary-button drag. pt-4 is the carved-out grab band.
               hudNativeDrag && 'hud-native-drag pt-4 [-webkit-app-region:drag]'
             )}
+            data-composer-dictating={portalComposerLayout.dictating ? '' : undefined}
+            data-composer-expanded={portalComposerLayout.expanded ? '' : undefined}
+            data-composer-voice-active={portalComposerLayout.voiceActive ? '' : undefined}
             data-drag-active={dragActive ? '' : undefined}
             data-hud-grabbing={hudGrabbing ? '' : undefined}
             data-popped-out={poppedOut ? '' : undefined}
@@ -1842,6 +1866,7 @@ export function ChatBar({
                       model={state.model}
                       onEndConversation={endConversation}
                       onInsertText={insertText}
+                      onLayoutStateChange={setPortalComposerLayout}
                       onOpenUrlDialog={openUrlDialog}
                       onPickFiles={onPickFiles}
                       onPickFilesOrPhotos={onPickFilesOrPhotos}
@@ -1879,7 +1904,10 @@ export function ChatBar({
                       draftRef={draftRef}
                       guidedChat={guidedChat}
                       input={input}
-                      inputRowClass={cn('composer-input-row grid w-full', controlRowGridClass(singleColumn, redesigned || stacked))}
+                      inputRowClass={cn(
+                        'composer-input-row grid w-full',
+                        controlRowGridClass(singleColumn, redesigned || stacked)
+                      )}
                       model={state.model}
                       onChangeCwd={onChangeCwd}
                       onRemoveAttachment={onRemoveAttachment}

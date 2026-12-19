@@ -58,16 +58,48 @@ function restingSubtitle(
   return appearance === 'card' ? description || fallbackSummary : undefined
 }
 
+/** Open an agent's conversation the same way clicking its sidebar row does:
+ *  in Bot Mode, open the bot's canonical chat (most recent or new); otherwise start a new session. */
+export function openSimplifiedAgentChat(
+  agent: SimplifiedAgent,
+  options: { botMode: boolean; roster: ReturnType<typeof $lastRoster.get> }
+): void {
+  recordIaAction('ia.session.opened_agent')
+
+  if (options.botMode) {
+    const bot = hydrateRosterBot(
+      {
+        name: agent.profile,
+        connectionId: agent.connectionId ?? undefined,
+        connectionKind: agent.connectionKind,
+        connectionLabel: agent.gateway,
+        targetProfile: agent.targetProfile || agent.profile,
+        sourceScoped: Boolean(agent.connectionId)
+      },
+      options.roster
+    )
+
+    // The toast names the agent as this row does, never by another name the roster holds.
+    void openRosterBot(bot, { label: agent.label })
+  } else {
+    startSimplifiedAgentSession(agent)
+  }
+}
+
 interface SimplifiedBotChatRowProps {
   agent: SimplifiedAgent
   appearance?: 'card' | 'hidden'
   ariaLabel?: string
   summary?: ReactNode
+  /** Latest chat title or preview line shown muted beneath the agent name when available. */
+  preview?: string
   /** The card's second line when the roster has no description for the agent. */
   fallbackSummary?: ReactNode
   /** Slim and rows (store/portal-sidebar-style.ts): the bare chat count shown in place of the second
    *  line ('' when there are none); `fallbackSummary` stays what a screen reader hears. */
   count?: string
+  /** True when one of this agent's chats is actively running a turn. */
+  working?: boolean
   onOpen?: () => void
 }
 
@@ -76,8 +108,10 @@ export function SimplifiedBotChatRow({
   appearance = 'card',
   ariaLabel,
   summary,
+  preview,
   fallbackSummary,
   count,
+  working = false,
   onOpen
 }: SimplifiedBotChatRowProps) {
   const pending = useStore($pendingBotOpen)
@@ -129,15 +163,11 @@ export function SimplifiedBotChatRow({
         data-appearance={appearance}
         disabled={loading}
         onClick={() => {
-          recordIaAction('ia.session.opened_agent')
-
           if (onOpen) {
+            recordIaAction('ia.session.opened_agent')
             onOpen()
-          } else if (botMode) {
-            // The toast names the agent as this row does, never by another name the roster holds.
-            void openRosterBot(bot, { label: agent.label })
           } else {
-            startSimplifiedAgentSession(agent)
+            openSimplifiedAgentChat(agent, { botMode, roster })
           }
         }}
       >
@@ -147,7 +177,12 @@ export function SimplifiedBotChatRow({
               <Codicon className="animate-spin" name="loading" />
             </span>
           ) : (
-            <AgentOrb className="portal-agent-avatar" connectionId={agent.connectionId} profile={agent.profile} />
+            <AgentOrb
+              className="portal-agent-avatar"
+              connectionId={agent.connectionId}
+              mood={working ? 'working' : 'idle'}
+              profile={agent.profile}
+            />
           ))}
         <span className="portal-agent-text">
           <OverflowTip label={appearance === 'hidden' ? undefined : agent.label}>
@@ -155,8 +190,17 @@ export function SimplifiedBotChatRow({
               {agent.label}
             </span>
           </OverflowTip>
+          {preview && !summary && appearance !== 'hidden' && (
+            <span className="portal-agent-preview" data-slot="agent-preview">
+              {preview}
+            </span>
+          )}
           {subtitle && (
-            <span className="portal-agent-subtitle" id={subtitleId}>
+            <span
+              className="portal-agent-subtitle"
+              data-fallback={preview ? 'true' : undefined}
+              id={subtitleId}
+            >
               {subtitle}
             </span>
           )}

@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { Wrench } from '@/lib/icons'
@@ -20,13 +21,15 @@ it('shares the V2 destination title while retaining breadcrumb and toolbar actio
   const child = { ...group, id: 'kanban', label: 'Kanban', onSelect: openChild }
   const grandchild = { ...child, id: 'board', label: 'Board' }
   const { container } = render(
-    <OverlayBreadcrumbHeader
-      child={child}
-      grandchild={grandchild}
-      group={group}
-      rootLabel="Settings"
-      trailing={<button onClick={refresh}>Refresh</button>}
-    />
+    <MemoryRouter>
+      <OverlayBreadcrumbHeader
+        child={child}
+        grandchild={grandchild}
+        group={group}
+        rootLabel="Settings"
+        trailing={<button onClick={refresh}>Refresh</button>}
+      />
+    </MemoryRouter>
   )
   expect(screen.getByRole('heading', { level: 1, name: 'Board' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
@@ -57,12 +60,14 @@ it('shows Settings › Section › Page with the current page as plain text in t
   const child = { ...group, id: 'main', label: 'Main model', onSelect: openChild }
 
   render(
-    <OverlayBreadcrumbHeader
-      child={child}
-      group={group}
-      onRootClick={vi.fn()}
-      rootLabel="Settings"
-    />
+    <MemoryRouter>
+      <OverlayBreadcrumbHeader
+        child={child}
+        group={group}
+        onRootClick={vi.fn()}
+        rootLabel="Settings"
+      />
+    </MemoryRouter>
   )
 
   const breadcrumb = screen.getByRole('navigation', { name: 'Settings' })
@@ -84,7 +89,11 @@ it('draws no trail on a top-level Settings section opened from the menu', () => 
   $shellChoice.set(true)
   const group = { id: 'providers', label: 'Providers', active: true, icon: Wrench, onSelect: vi.fn() }
 
-  render(<OverlayBreadcrumbHeader group={group} rootLabel="Settings" />)
+  render(
+    <MemoryRouter>
+      <OverlayBreadcrumbHeader group={group} rootLabel="Settings" />
+    </MemoryRouter>
+  )
 
   expect(screen.getByRole('heading', { level: 1, name: 'Providers' })).toBeTruthy()
   expect(screen.queryByRole('navigation')).toBeNull()
@@ -98,13 +107,15 @@ it('renders a non-navigable middle crumb as plain text in both Portal and Classi
   const child = { ...group, id: 'config:model:main', label: 'Main model', onSelect: vi.fn() }
 
   const { container } = render(
-    <OverlayBreadcrumbHeader
-      child={child}
-      group={group}
-      groupNavigable={false}
-      onRootClick={openRoot}
-      rootLabel="Settings"
-    />
+    <MemoryRouter>
+      <OverlayBreadcrumbHeader
+        child={child}
+        group={group}
+        groupNavigable={false}
+        onRootClick={openRoot}
+        rootLabel="Settings"
+      />
+    </MemoryRouter>
   )
 
   const portalNav = screen.getByRole('navigation', { name: 'Settings' })
@@ -120,4 +131,38 @@ it('renders a non-navigable middle crumb as plain text in both Portal and Classi
   expect(screen.getByText('Model').tagName).toBe('SPAN')
   expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Main model')
   expect(openGroup).not.toHaveBeenCalled()
+})
+
+it('lets the Settings trail carry the way back on a subpage and a quiet Chats link on a top-level page', () => {
+  $shellChoice.set(true)
+  const openRoot = vi.fn()
+  const group = { id: 'config:model', label: 'Model', active: true, icon: Wrench, onSelect: vi.fn() }
+  const child = { ...group, id: 'config:model:main', label: 'Main model', onSelect: vi.fn() }
+
+  const { unmount } = render(
+    <MemoryRouter>
+      <OverlayBreadcrumbHeader child={child} group={group} onRootClick={openRoot} rootLabel="Settings" />
+    </MemoryRouter>
+  )
+
+  const heading = screen.getByRole('heading', { level: 1, name: 'Main model' })
+  // One line above the H1: the trail, whose first link is the way back. No round button beside the H1.
+  expect(heading.closest('header')?.getAttribute('data-back')).toBe('trail')
+  expect(screen.queryByRole('button', { name: /^Back to/ })).toBeNull()
+  expect(heading.closest('.portal-page-header-title')?.querySelector('button')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+  expect(openRoot).toHaveBeenCalledOnce()
+  unmount()
+
+  render(
+    <MemoryRouter>
+      <OverlayBreadcrumbHeader group={group} onRootClick={openRoot} rootLabel="Settings" />
+    </MemoryRouter>
+  )
+
+  const back = screen.getByRole('button', { name: 'Back to chats' })
+  expect(back.textContent).toBe('Chats')
+  expect(screen.getByRole('heading', { level: 1, name: 'Model' }).closest('.portal-page-header-title')?.contains(back)).toBe(
+    false
+  )
 })

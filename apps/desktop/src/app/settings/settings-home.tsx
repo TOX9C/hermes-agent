@@ -323,6 +323,7 @@ export function SettingsHome() {
     <>
       <PageHeader
         actions={<SettingsHomeSearch />}
+        backToChats
         data-slot="settings-home-heading"
         description={description}
         title={t.commandCenter.settings}

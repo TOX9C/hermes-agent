@@ -17,9 +17,16 @@ import { cn } from '@/lib/utils'
 import { usePortalShell } from '@/store/shell-variant'
 
 import { $pageHasSidebar } from './page-sidebar'
+/** Route-tile ownership for pages mounted beside chat. The page can close its containing tile
+ *  without navigating the primary workspace route. */
+export interface RouteTileContextValue {
+  close: () => void
+  path: string
+}
+
 /** True when an OverlayView-backed page (Routines, Agents, Settings) is mounted inside a split
  *  route tile rather than covering the full viewport. */
-export const RouteTileContext = createContext(false)
+export const RouteTileContext = createContext<RouteTileContextValue | null>(null)
 
 // Shared top clearance for overlay content that sits *beside* the floating
 // close button (which is absolute at `0.1875rem + titlebar/2`, -translate-y-1/2,
@@ -253,7 +260,7 @@ export function OverlayView({
   titlebarActions
 }: OverlayViewProps) {
   const page = usePortalShell()
-  const inTile = useContext(RouteTileContext)
+  const inTile = useContext(RouteTileContext) !== null
   const titlebarHeight = useTitlebarHeight()
   const surfaceRef = usePageOverlayFocus(page && !inTile)
   // The shell publishes the native caption buttons' footprint only to its own subtree, and an

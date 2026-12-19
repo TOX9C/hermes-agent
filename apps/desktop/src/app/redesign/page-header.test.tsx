@@ -1,9 +1,13 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import { stubMenuDomApis } from '@/test/jsdom'
 
+import { RouteTileContext } from '../overlays/overlay-view'
+
+import { PageBreadcrumb } from './page-breadcrumb'
 import {
   PageHeader,
   PageHeaderSentinel,
@@ -240,4 +244,116 @@ it('leaves the bar unpinned at rest in a pane too short to show the sentinel', (
   // Once it does scroll past the stick line, the bar pins as before.
   act(() => observer.emit(-50))
   expect(bar().getAttribute('data-pinned')).toBe('')
+})
+
+
+it('returns to chats from the back button and Escape when the page is not editing text', () => {
+  function Location() {
+    return <output aria-label="location">{useLocation().pathname}</output>
+  }
+
+  cleanup()
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <PageHeader backToChats title="Settings" />
+      <Location />
+    </MemoryRouter>
+  )
+
+  expect(screen.getByRole('button', { name: 'Back to chats' })).toBeTruthy()
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.getByLabelText('location').textContent).toBe('/')
+
+  cleanup()
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <PageHeader backToChats title="Settings" />
+      <Location />
+    </MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Back to chats' }))
+  expect(screen.getByLabelText('location').textContent).toBe('/')
+})
+
+it('closes the containing route tile instead of navigating the workspace', () => {
+  const close = vi.fn()
+
+  function Location() {
+    return <output aria-label="location">{useLocation().pathname}</output>
+  }
+
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <RouteTileContext.Provider value={{ close, path: '/settings' }}>
+        <PageHeader backToChats title="Settings" />
+        <Location />
+      </RouteTileContext.Provider>
+    </MemoryRouter>
+  )
+
+  fireEvent.click(screen.getByRole('button', { name: 'Back to chats' }))
+  expect(close).toHaveBeenCalledOnce()
+  expect(screen.getByLabelText('location').textContent).toBe('/settings')
+})
+
+it('puts the way back on its own quiet line above the H1, never as a control in the title row', () => {
+  render(
+    <MemoryRouter initialEntries={['/settings']}>
+      <PageHeader backToChats description="How Hermes works for you." title="Settings" />
+    </MemoryRouter>
+  )
+
+  const back = screen.getByRole('button', { name: 'Back to chats' })
+  const heading = screen.getByRole('heading', { level: 1, name: 'Settings' })
+  const title = heading.closest('.portal-page-header-title')!
+
+  // A text link reading "Chats", not an icon-only circle.
+  expect(back.textContent).toBe('Chats')
+  expect(back.className).toBe('portal-page-header-back')
+  // Its own line: a sibling of the title block, before it, so the H1 keeps the column's left edge.
+  expect(title.contains(back)).toBe(false)
+  expect(back.parentElement).toBe(title.parentElement)
+  expect(back.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(title.hasAttribute('data-back')).toBe(false)
+  expect(heading.closest('header')?.getAttribute('data-back')).toBe('link')
+})
+
+it('reads the level it leads up to and runs its own handler', () => {
+  const onBack = vi.fn()
+
+  render(<PageHeader backLabel="Back to Settings" backToChats onBack={onBack} title="Appearance" />)
+
+  const back = screen.getByRole('button', { name: 'Back to Settings' })
+  expect(back.textContent).toBe('Settings')
+  fireEvent.click(back)
+  expect(onBack).toHaveBeenCalledOnce()
+})
+
+it('lets a page trail carry the way back instead of drawing a second line, and keeps Escape', () => {
+  function Location() {
+    return <output aria-label="location">{useLocation().pathname}</output>
+  }
+
+  const openAgents = vi.fn()
+
+  render(
+    <MemoryRouter initialEntries={['/profiles/poteto']}>
+      <PageHeader
+        backToChats
+        breadcrumb={
+          <PageBreadcrumb items={[{ label: 'Agents', onClick: openAgents }, { label: 'Poteto' }]} label="Agents" />
+        }
+        title="Poteto"
+      />
+      <Location />
+    </MemoryRouter>
+  )
+
+  expect(screen.queryByRole('button', { name: 'Back to chats' })).toBeNull()
+  expect(screen.getByRole('heading', { level: 1 }).closest('header')?.getAttribute('data-back')).toBe('trail')
+  fireEvent.click(screen.getByRole('button', { name: 'Agents' }))
+  expect(openAgents).toHaveBeenCalledOnce()
+
+  fireEvent.keyDown(window, { key: 'Escape' })
+  expect(screen.getByLabelText('location').textContent).toBe('/')
 })

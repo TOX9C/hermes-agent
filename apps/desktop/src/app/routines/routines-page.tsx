@@ -158,7 +158,7 @@ function RoutinesStage({ actions, onCreate, onOpenSession, shown, source }: Rout
 
     return (
       <div className="routines-detail">
-        <PageHeader title={t.cron.title} />
+        <PageHeader backToChats title={t.cron.title} />
         <EmptyState
           action={
             <Button disabled={retryingHere !== null} onClick={() => void retryLoad(authFailed)}>
@@ -175,7 +175,7 @@ function RoutinesStage({ actions, onCreate, onOpenSession, shown, source }: Rout
   if (!source.loading && source.jobs.length === 0) {
     return (
       <div className="routines-detail">
-        <PageHeader title={t.cron.title} />
+        <PageHeader backToChats title={t.cron.title} />
         <EmptyState action={newRoutine} description={copy.emptyDescription} title={t.cron.emptyTitleNew} />
       </div>
     )
@@ -183,7 +183,7 @@ function RoutinesStage({ actions, onCreate, onOpenSession, shown, source }: Rout
 
   return (
     <div className="routines-detail">
-      <PageHeader actions={newRoutine} description={copy.emptyDescription} title={t.cron.title} />
+      <PageHeader actions={newRoutine} backToChats description={copy.emptyDescription} title={t.cron.title} />
       <RoutineGroups actions={actions} shown={null} source={source} />
     </div>
   )

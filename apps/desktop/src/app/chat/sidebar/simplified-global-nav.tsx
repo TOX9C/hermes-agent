@@ -17,6 +17,14 @@ import catalogWingRetro from '@/assets/catalog-wing-retro.svg'
 import figmaRobot from '@/assets/figma-rail-robot.svg'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Tip, TipKeybindLabel } from '@/components/ui/tooltip'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { useI18n } from '@/i18n'
@@ -974,6 +982,11 @@ export function SimplifiedGlobalNav({ onNavigate, footer }: SimplifiedGlobalNavP
     </RailButton>
   )
 
+  const selectDestination = (item: (typeof items)[number]) => {
+    RAIL_LANDINGS[item.area]?.()
+    onNavigate(item)
+  }
+
   return (
     <nav
       aria-label={t.updates.appName}
@@ -991,6 +1004,48 @@ export function SimplifiedGlobalNav({ onNavigate, footer }: SimplifiedGlobalNavP
       <div className="portal-nav-header" data-slot="global-nav-header" data-window-drag="">
         <GlobalNavWingBadge collapsed={collapsed} compact={compact} navId={navId} onToggle={toggleNav} />
         <span className="portal-nav-brand">Hermes Agent</span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              aria-label="Open workspace menu"
+              className="portal-nav-menu-trigger"
+              data-slot="workspace-menu-trigger"
+              size="icon"
+              type="button"
+              variant="ghost"
+            >
+              <Codicon name="menu" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="portal-nav-menu" side="right" sideOffset={10}>
+            <DropdownMenuLabel>{t.updates.appName}</DropdownMenuLabel>
+            {primaryItems.map(item => (
+              <DropdownMenuItem
+                className="portal-nav-menu-item"
+                data-active={item.active ? 'true' : undefined}
+                key={item.id}
+                onSelect={() => selectDestination(item)}
+              >
+                <item.icon />
+                <span>{item.label}</span>
+                {item.active && <Codicon aria-hidden className="portal-nav-menu-check" name="check" />}
+              </DropdownMenuItem>
+            ))}
+            {pluginItems.length > 0 && <DropdownMenuSeparator />}
+            {pluginItems.map(item => (
+              <DropdownMenuItem
+                className="portal-nav-menu-item"
+                data-active={item.active ? 'true' : undefined}
+                key={item.id}
+                onSelect={() => selectDestination(item)}
+              >
+                <item.icon />
+                <span>{item.label}</span>
+                {item.active && <Codicon aria-hidden className="portal-nav-menu-check" name="check" />}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Tip label={t.titlebar.search}>
           <Button
             aria-hidden={progress < 1 ? true : undefined}

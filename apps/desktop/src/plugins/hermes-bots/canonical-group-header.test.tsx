@@ -119,7 +119,7 @@ describe('CanonicalGroupHeader (Portal Figma 3170:10891)', () => {
     expect(titleBtn.getAttribute('aria-expanded')).toBe('false')
     expect(titleBtn.getAttribute('data-active')).toBeNull()
     expect(titleBtn.querySelector('.portal-group-header-name')?.textContent).toBe('Design team')
-    expect(titleBtn.querySelector('[data-pixel-icon="chevron-down"]')).not.toBeNull()
+    expect(titleBtn.querySelector('svg.tabler-icon-chevron-down')).not.toBeNull()
 
     // Up to 4 orbs, reversed in DOM so the first orb ('ma') renders leftmost and paints highest.
     const orbs = [...titleBtn.querySelectorAll('.portal-group-header-orb [data-bot-face]')]
@@ -140,7 +140,7 @@ describe('CanonicalGroupHeader (Portal Figma 3170:10891)', () => {
 
     expect(titleBtn.getAttribute('aria-expanded')).toBe('true')
     expect(titleBtn.getAttribute('data-active')).toBe('true')
-    expect(titleBtn.querySelector('[data-pixel-icon="chevron-up"]')).not.toBeNull()
+    expect(titleBtn.querySelector('svg.tabler-icon-chevron-up')).not.toBeNull()
   })
 
   it('shows conditional non-idle status pill and Stop button while working, and hides both when idle', () => {

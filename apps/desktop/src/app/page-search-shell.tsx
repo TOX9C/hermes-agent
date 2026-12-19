@@ -9,6 +9,7 @@ import { isEditableTarget } from '@/lib/keybinds/combo'
 import { cn } from '@/lib/utils'
 import { usePortalShell } from '@/store/shell-variant'
 
+import { RouteTileContext } from './overlays/overlay-view'
 import { PageHeader, PageHeaderSentinel, PageStickyBar, PageTabs, usePageStickyTitle } from './redesign/page-header'
 
 /**
@@ -152,6 +153,7 @@ interface PageSearchShellProps extends React.ComponentProps<'section'> {
    *  row, above the tab row, so they visibly govern every tab. Only the redesigned single-scroller
    *  reads this; classic and embedded surfaces keep their header actions in `searchTrailingAction`. */
   pageActions?: ReactNode
+  backToChats?: boolean
   /** A second row under the tab row for the current tab's own tools (HADESK-336). Passing it is
    *  what mounts the row; the tab portals its controls into it with `PageStickySecondaryControls`. */
   secondaryAction?: ReactNode
@@ -221,6 +223,7 @@ interface ShellHeaderProps {
   pageDescription?: ReactNode
   /** The redesigned header's own actions (HADESK-624). */
   pageActions?: ReactNode
+  backToChats?: boolean
   search: React.ReactNode
   searchHidden: boolean
   searchTrailingAction?: React.ReactNode
@@ -236,6 +239,7 @@ function ShellHeader({
   pageTitle,
   pageDescription,
   pageActions,
+  backToChats,
   search,
   searchHidden,
   searchTrailingAction,
@@ -274,6 +278,7 @@ function ShellHeader({
                 </>
               )
         }
+        backToChats={backToChats}
         className="page-header"
         description={pageDescription}
         tabs={singleScroll ? undefined : tabStrip}
@@ -301,6 +306,7 @@ export function PageSearchShell({
   headerless = false,
   pageDescription,
   pageActions,
+  backToChats,
   tabs,
   activeTab,
   onTabChange,
@@ -315,6 +321,8 @@ export function PageSearchShell({
   searchTrailingAction,
   ...props
 }: PageSearchShellProps) {
+  const routeTile = useContext(RouteTileContext)
+  const effectiveBackToChats = backToChats ?? routeTile !== null
   const redesigned =
     usePortalShell() && [Boolean(pageTitle), hideHeader, headerless].some(Boolean)
   const search = !searchHidden && onSearchChange && (
@@ -428,6 +436,7 @@ export function PageSearchShell({
       {singleScroll ? (
         <div className="page-scroll" data-slot="page-scroll" ref={setScrollNode}>
           <ShellHeader
+            backToChats={effectiveBackToChats}
             headerless={headerless}
             hideHeader={hideHeader}
             pageActions={pageActions}

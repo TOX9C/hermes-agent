@@ -25,6 +25,8 @@ import { tabMetaContent } from '@/components/ui/tab-dropdown'
 import { useI18n } from '@/i18n'
 import { ChevronDown } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+
+import { useBackToChats } from './use-back-to-chats'
 // The redesign's one page header (DESIGN.md › Page header): every routed page with a title and/or
 // tabs renders it, so the H1, its description, the actions and the tab bar sit at the same place on
 // every page. Geometry is token-driven (tokens/space.css `--portal-page-*`); the page's own column
@@ -44,34 +46,118 @@ interface PageHeaderProps extends Omit<ComponentProps<'header'>, 'title'> {
   badge?: ReactNode
   /** Controls at the end of the H1 row. */
   actions?: ReactNode
+  /** Adds a route-aware way back to chats: a quiet `‹ Chats` link on its own line above the H1, at
+   *  the H1's left edge, plus Escape. A page with a breadcrumb gets the `‹` on its trail's first
+   *  link instead (the trail is already the line above the H1), so there is never a second row. */
+  backToChats?: boolean
+  /** The back link's accessible name when it leads up a level (e.g. "Back to Settings"); its visible
+   *  text drops the "Back to" (`‹ Settings`). */
+  backLabel?: string
+  /** Optional click handler overriding the default back-to-chats action. */
+  onBack?: () => void
   /** A `PageTabs` row. With tabs the title block always reserves its full height, so the tab bar
    *  lands at one y whether or not a page has a description. */
   tabs?: ReactNode
 }
 
+/** `Back to Settings` → `Settings`; the default reads `Chats`. */
+function backLinkText(backLabel: string, visibleLabel?: string): string {
+  return visibleLabel ?? (backLabel.replace(/^back to\s+/i, '') || backLabel)
+}
+
+/** The page's quiet back link: a small neutral `‹ Chats` line above the H1, sharing its left edge,
+ *  that turns foreground under the pointer (portal-page-header.css). It sits in the page top band
+ *  where a breadcrumb would, so the H1 lands at the same y with or without it. */
+function BackLinkView({
+  backLabel,
+  onClick,
+  visibleLabel
+}: {
+  backLabel: string
+  onClick: () => void
+  visibleLabel?: string
+}) {
+  return (
+    <button
+      aria-label={backLabel}
+      className="portal-page-header-back"
+      data-slot="back-to-chats"
+      onClick={onClick}
+      type="button"
+    >
+      <span className="portal-page-header-back-text">{backLinkText(backLabel, visibleLabel)}</span>
+    </button>
+  )
+}
+
+function RouterBackToChatsLink({ backLabel, visibleLabel }: { backLabel: string; visibleLabel?: string }) {
+  const navigateBack = useBackToChats()
+
+  return <BackLinkView backLabel={backLabel} onClick={navigateBack} visibleLabel={visibleLabel} />
+}
+
+function BackToChatsLink({
+  backLabel,
+  onBack,
+  visibleLabel
+}: {
+  backLabel: string
+  onBack?: () => void
+  visibleLabel?: string
+}) {
+  if (onBack) {
+    return <BackLinkView backLabel={backLabel} onClick={onBack} visibleLabel={visibleLabel} />
+  }
+
+  return <RouterBackToChatsLink backLabel={backLabel} visibleLabel={visibleLabel} />
+}
+
+/** Escape still returns to chats on a page whose back affordance is its breadcrumb. */
+function EscapeToChats() {
+  useBackToChats()
+
+  return null
+}
+
 export function PageHeader({
   actions,
+  backLabel,
+  backToChats = false,
   badge,
   breadcrumb,
   className,
   description,
   eyebrow,
   leading,
+  onBack,
   tabs,
   title,
   ...props
 }: PageHeaderProps) {
+  const { t } = useI18n()
+  const defaultBackLabel = `${t.common.back} to ${t.simplifiedAgents.chats.toLocaleLowerCase()}`
   const heading = <h1>{title}</h1>
+  // With a trail, the trail is the line above the H1 and its first link carries the `‹`.
+  const backOnTrail = backToChats && Boolean(breadcrumb)
 
   return (
     <header
       className={cn('portal-page-header', className)}
+      data-back={backToChats ? (backOnTrail ? 'trail' : 'link') : undefined}
       data-breadcrumb={breadcrumb ? '' : undefined}
       data-tabs={tabs ? '' : undefined}
       {...props}
     >
+      {backOnTrail && !onBack && <EscapeToChats />}
       <div className="portal-page-header-block">
         {breadcrumb}
+        {backToChats && !breadcrumb && (
+          <BackToChatsLink
+            backLabel={backLabel ?? defaultBackLabel}
+            onBack={onBack}
+            visibleLabel={backLabel ? undefined : t.simplifiedAgents.chats}
+          />
+        )}
         <div
           className="portal-page-header-title"
           data-eyebrow={eyebrow ? '' : undefined}
@@ -182,10 +268,7 @@ export function PageStickyBar({
         {children ? <div className="portal-page-sticky-controls">{children}</div> : null}
       </div>
       {secondary !== undefined && (
-        <div
-          className="portal-page-sticky-row portal-page-sticky-row-secondary"
-          data-slot="page-sticky-row-secondary"
-        >
+        <div className="portal-page-sticky-row portal-page-sticky-row-secondary" data-slot="page-sticky-row-secondary">
           {secondary}
         </div>
       )}
@@ -326,7 +409,10 @@ function partitionVisibleTabs(
   }
 
   const budget = Math.max(0, availableWidth - MORE_RESERVE_PX)
-  const selectedIndex = Math.max(0, tabs.findIndex(tab => tab.id === selectedId))
+  const selectedIndex = Math.max(
+    0,
+    tabs.findIndex(tab => tab.id === selectedId)
+  )
   const chosen = new Set<number>([selectedIndex])
   let used = widths[selectedIndex] ?? 0
 
@@ -479,7 +565,9 @@ export function PageTabs({ label, onChange, tabs, value, variant = 'underline' }
     const nextTab = tabs[next]
     onChange(nextTab.id)
     const focusNext = () =>
-      listRef.current?.querySelector<HTMLButtonElement>(`[role="tab"][data-tab-id="${CSS.escape(nextTab.id)}"]`)?.focus()
+      listRef.current
+        ?.querySelector<HTMLButtonElement>(`[role="tab"][data-tab-id="${CSS.escape(nextTab.id)}"]`)
+        ?.focus()
 
     if (visible.some(tab => tab.id === nextTab.id)) {
       focusNext()
@@ -493,7 +581,8 @@ export function PageTabs({ label, onChange, tabs, value, variant = 'underline' }
       <div aria-label={label} className="portal-page-tabs-list" onKeyDown={onKeyDown} ref={listRef} role="tablist">
         {visible.map(tab => {
           const selected = tab.id === value
-          const countLabel = typeof tab.meta === 'number' || typeof tab.meta === 'string' ? `${tab.label}, ${tab.meta}` : undefined
+          const countLabel =
+            typeof tab.meta === 'number' || typeof tab.meta === 'string' ? `${tab.label}, ${tab.meta}` : undefined
 
           return (
             <button
@@ -526,7 +615,12 @@ export function PageTabs({ label, onChange, tabs, value, variant = 'underline' }
             aria-hidden
             className="portal-page-tabs-indicator"
             data-slot="page-tabs-indicator"
-            style={{ '--tab-indicator-left': `${indicator.left}px`, '--tab-indicator-width': `${indicator.width}px` } as CSSProperties}
+            style={
+              {
+                '--tab-indicator-left': `${indicator.left}px`,
+                '--tab-indicator-width': `${indicator.width}px`
+              } as CSSProperties
+            }
           />
         )}
       </div>
@@ -554,7 +648,9 @@ export function PageTabs({ label, onChange, tabs, value, variant = 'underline' }
                 }}
               >
                 <span>{tab.label}</span>
-                {tab.meta !== undefined && <span className="ms-auto portal-page-tab-count">{tabMetaContent(tab.meta)}</span>}
+                {tab.meta !== undefined && (
+                  <span className="ms-auto portal-page-tab-count">{tabMetaContent(tab.meta)}</span>
+                )}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

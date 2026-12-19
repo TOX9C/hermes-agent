@@ -13,9 +13,8 @@ export interface CodiconProps extends React.HTMLAttributes<HTMLElement> {
   spinning?: boolean
 }
 
-/** A codicon font glyph — or, under the portal shell, its Pixelarticons twin. The pixel SVG keeps
- *  the `codicon codicon-<name>` classes and a 1em box, so every rule that sizes, colours or spins a
- *  codicon by font-size and class applies to it unchanged. */
+/** A codicon font glyph, or a smooth vector equivalent in the portal shell. The vector keeps the
+ *  `codicon codicon-<name>` classes and a 1em box, so existing sizing and state rules still apply. */
 export function Codicon({ className, name, size, spinning, style, ...props }: CodiconProps) {
   const pixel = pixelForCodicon(name)
   const portal = usePortalPresentation()

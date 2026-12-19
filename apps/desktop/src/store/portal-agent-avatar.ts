@@ -1,5 +1,13 @@
 import { atom } from 'nanostores'
 
+import {
+  formatGrokbotShape,
+  type GrokbotAvatarConfig,
+  isGrokbotExpression,
+  isGrokbotShape,
+  normalizeGrokbotHex,
+  parseGrokbotShape
+} from '@/components/ui/grokbot-avatar-model'
 import { Codecs, persistentAtom } from '@/lib/persisted'
 import { portalAgentSwatch, type PortalAgentSwatch } from '@/lib/portal-profile-color'
 import { resolveProfileColor } from '@/lib/profile-color'
@@ -19,6 +27,8 @@ export interface PortalAgentAvatarConfig {
   color?: null | string
   /** Optional custom uploaded/generated photo data URL (kept in memory, never duplicated in localStorage). */
   image?: null | string
+  /** Optional animated Grokbot character avatar; `null` clears back to cyanotype orb. */
+  grokbot?: GrokbotAvatarConfig | null
 }
 export interface ParsedOrbShape {
   index: number
@@ -85,6 +95,33 @@ export function defaultAvatarIndexFor(profile: null | string | undefined): numbe
   return (hash >>> 0) % PORTAL_AVATAR_COUNT
 }
 
+function sanitizeGrokbotConfig(value: unknown): GrokbotAvatarConfig | null {
+  if (typeof value === 'string') {
+    return parseGrokbotShape(value)
+  }
+
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null
+  }
+
+  const raw = value as Record<string, unknown>
+
+  if (!isGrokbotShape(typeof raw.shape === 'string' ? raw.shape : null)) {
+    return null
+  }
+
+  const expression = isGrokbotExpression(typeof raw.expression === 'string' ? raw.expression : null)
+    ? (raw.expression as GrokbotAvatarConfig['expression'])
+    : 'calm'
+
+  return {
+    shape: raw.shape as GrokbotAvatarConfig['shape'],
+    expression,
+    color: normalizeGrokbotHex(typeof raw.color === 'string' ? raw.color : null),
+    glow: raw.glow !== false
+  }
+}
+
 function sanitizePersistedAvatarConfig(value: unknown): Omit<PortalAgentAvatarConfig, 'image'> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null
@@ -103,6 +140,12 @@ function sanitizePersistedAvatarConfig(value: unknown): Omit<PortalAgentAvatarCo
 
   if (typeof raw.color === 'string' && raw.color.trim()) {
     out.color = raw.color.trim()
+  }
+
+  const grokbot = sanitizeGrokbotConfig(raw.grokbot)
+
+  if (grokbot) {
+    out.grokbot = grokbot
   }
 
   return Object.keys(out).length > 0 ? out : null
@@ -184,7 +227,12 @@ export function setPortalAgentAvatar(
     setPortalPhotoKey(key, patch.image)
   }
 
-  if (patch.index === undefined && patch.inverted === undefined && !('color' in patch)) {
+  if (
+    patch.index === undefined &&
+    patch.inverted === undefined &&
+    !('color' in patch) &&
+    !('grokbot' in patch)
+  ) {
     return
   }
 
@@ -194,7 +242,8 @@ export function setPortalAgentAvatar(
   const merged: Omit<PortalAgentAvatarConfig, 'image'> = {
     ...(prev.index !== undefined ? { index: prev.index } : {}),
     ...(prev.inverted !== undefined ? { inverted: prev.inverted } : {}),
-    ...(prev.color ? { color: prev.color } : {})
+    ...(prev.color ? { color: prev.color } : {}),
+    ...(prev.grokbot ? { grokbot: prev.grokbot } : {})
   }
 
   if (patch.index !== undefined) {
@@ -210,6 +259,16 @@ export function setPortalAgentAvatar(
       merged.color = patch.color.trim()
     } else {
       delete merged.color
+    }
+  }
+
+  if ('grokbot' in patch) {
+    const nextGrokbot = sanitizeGrokbotConfig(patch.grokbot)
+
+    if (nextGrokbot) {
+      merged.grokbot = nextGrokbot
+    } else {
+      delete merged.grokbot
     }
   }
 
@@ -254,7 +313,10 @@ export function dropPortalAgentAvatar(profile: string, connectionId?: null | str
   rekeyPortalAgentAvatar(profile, undefined, connectionId)
 }
 
+export { formatGrokbotShape, parseGrokbotShape }
+
 export interface ResolvedPortalAgentAvatar {
+  grokbot: GrokbotAvatarConfig | null
   index: number
   inverted: boolean
   image: null | string
@@ -292,6 +354,7 @@ export function resolvePortalAgentAvatar(
   profileColors: Readonly<Record<string, string>>,
   overrides?: {
     color?: null | string
+    grokbot?: GrokbotAvatarConfig | null
     image?: null | string
     index?: number
     inverted?: boolean
@@ -303,16 +366,25 @@ export function resolvePortalAgentAvatar(
   const isRemote = portalAgentAvatarKey(key, connectionId) !== key
   const stored = storedAvatarFor(storedAvatars, key, connectionId)
   const parsedShape = parseOrbShape(overrides?.shape)
+  const parsedGrokbot = parseGrokbotShape(overrides?.shape)
   const index = clampAvatarIndex(
     overrides?.index ?? parsedShape?.index ?? stored?.index ?? defaultAvatarIndexFor(key)
   )
   const inverted = overrides?.inverted ?? parsedShape?.inverted ?? stored?.inverted ?? false
   const image = overrides && 'image' in overrides ? (overrides.image ?? null) : (stored?.image ?? null)
+  const grokbot =
+    overrides && 'grokbot' in overrides
+      ? (overrides.grokbot ?? null)
+      : overrides?.index !== undefined || parsedShape !== null
+        ? null
+        : (parsedGrokbot ?? stored?.grokbot ?? null)
   const resolvedColor =
     overrides?.color !== undefined && overrides.color !== null
       ? overrides.color
-      : (stored?.color ?? (isRemote ? resolveProfileColor(key, {}) : (profileColors[key] ?? resolveProfileColor(key, profileColors))))
+      : (grokbot?.color ??
+        stored?.color ??
+        (isRemote ? resolveProfileColor(key, {}) : (profileColors[key] ?? resolveProfileColor(key, profileColors))))
   const mask = portalAgentSwatch(resolvedColor)
 
-  return { image, index, inverted, mask }
+  return { grokbot, image, index, inverted, mask }
 }

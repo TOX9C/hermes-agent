@@ -27,6 +27,7 @@ export interface PortalComposerProps {
   input: ReactNode
   model: ChatBarState['model']
   onDictate: () => void
+  onLayoutStateChange?: (state: PortalComposerLayoutState) => void
   onInsertText: (text: string) => void
   onOpenUrlDialog: () => void
   onPickFiles?: () => void
@@ -49,6 +50,12 @@ export interface PortalComposerProps {
   /** Resets the cycling placeholder for a fresh draft / another chat. */
   scopeKey: string
   hideModelPill?: boolean
+}
+
+export interface PortalComposerLayoutState {
+  dictating: boolean
+  expanded: boolean
+  voiceActive: boolean
 }
 
 export interface PortalConversation {

@@ -1,3 +1,11 @@
 {
-  "files": {}
+  "files": {
+    "app/redesign/conversation-parity.css": 73,
+    "app/redesign/grokball-overrides.css": 321,
+    "app/redesign/overview-pane.css": 5,
+    "app/redesign/portal-layout.css": 2,
+    "app/redesign/portal-rail.css": 26,
+    "app/redesign/sidebar-list.css": 34,
+    "app/redesign/sidebar-parity.css": 217
+  }
 }

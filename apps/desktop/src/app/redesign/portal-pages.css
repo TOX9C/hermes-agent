@@ -179,6 +179,20 @@
   line-height: var(--portal-settings-section-line);
 }
 
+/* Routed page links use the same neutral foreground as surrounding copy. Keep the affordance in
+   the interaction state so blue browser/theme defaults never leak into the portal shell. */
+:where(:root[data-shell='portal']) [data-page-surface] a,
+:where(:root[data-shell='portal']) [data-page-surface] .agent-directory-settings-link {
+  color: var(--portal-text-primary);
+  text-decoration: none;
+}
+
+:where(:root[data-shell='portal']) [data-page-surface] a:hover,
+:where(:root[data-shell='portal']) [data-page-surface] .agent-directory-settings-link:hover {
+  color: var(--portal-text-primary);
+  text-decoration: underline;
+}
+
 /* ── Page sidebar panel (856:2740 Settings, 895:8991 Agents) ──
    The chat sidebar's panel on every page that has secondary navigation: the same veil over the
    artwork (portal-artwork.css), the same 9px outer top corner, a hairline to the stage, and a title

@@ -1,35 +1,406 @@
 import './pixel-icon.css'
 
+import {
+  IconActivity,
+  IconAlertSquare,
+  IconAlertTriangle,
+  IconAppWindow,
+  IconArchive,
+  IconArrowBarToDown,
+  IconArrowBarToLeft,
+  IconArrowBarToRight,
+  IconArrowBarToUp,
+  IconArrowDown,
+  IconArrowLeft,
+  IconArrowRight,
+  IconArrowsHorizontal,
+  IconArrowsMove,
+  IconArrowsSort,
+  IconArrowUp,
+  IconArrowUpRight,
+  IconArrowUpSquare,
+  IconArticle,
+  IconAt,
+  IconBell,
+  IconBellOff,
+  IconBellRinging,
+  IconBlocks,
+  IconBolt,
+  IconBoltFilled,
+  IconBook,
+  IconBookmark,
+  IconBookmarkFilled,
+  IconBox,
+  IconBraces,
+  IconBug,
+  IconCalendar,
+  IconCalendarTime,
+  IconCamera,
+  IconCancel,
+  IconChartDots3,
+  IconChartLine,
+  IconCheck,
+  IconCheckbox,
+  IconChecks,
+  IconChevronDown,
+  IconChevronLeft,
+  IconChevronRight,
+  IconChevronUp,
+  IconCircle,
+  IconCircleLetterA,
+  IconCircleSquare,
+  IconClipboard,
+  IconClock,
+  IconCloud,
+  IconCode,
+  IconCoins,
+  IconCompass,
+  IconContrast,
+  IconCopy,
+  IconCopyX,
+  IconCornerDownLeft,
+  IconCornerDownRight,
+  IconCornerUpLeft,
+  IconCpu,
+  IconCreditCard,
+  IconDatabase,
+  IconDeviceDesktop,
+  IconDeviceFloppy,
+  IconDeviceGamepad2,
+  IconDeviceMobile,
+  IconDeviceTv,
+  IconDog,
+  IconDots,
+  IconDotsVertical,
+  IconDownload,
+  IconExternalLink,
+  IconEye,
+  IconEyeOff,
+  IconFile,
+  IconFileText,
+  IconFilter,
+  IconFlag,
+  IconFlame,
+  IconFolder,
+  IconFolderPlus,
+  IconGitBranch,
+  IconGitCommit,
+  IconGitMerge,
+  IconGitPullRequest,
+  IconGlobe,
+  IconGrid3x3,
+  IconHash,
+  IconHeadphones,
+  IconHeart,
+  IconHelpCircle,
+  IconHome,
+  IconInbox,
+  IconInfoCircle,
+  IconKey,
+  IconKeyboard,
+  IconLayout,
+  IconLayoutBottombar,
+  IconLayoutDashboard,
+  IconLayoutSidebarRight,
+  IconLibrary,
+  IconLink,
+  IconList,
+  IconListDetails,
+  IconLoader2,
+  IconLock,
+  IconLockOpen,
+  IconLogin,
+  IconMail,
+  IconMailOpened,
+  IconMapPin,
+  IconMenu2,
+  IconMessage,
+  IconMessage2,
+  IconMessagePlus,
+  IconMicrophone,
+  IconMicrophoneOff,
+  IconMinus,
+  IconMoon,
+  IconNetwork,
+  IconNote,
+  IconNotebook,
+  IconPackage,
+  IconPalette,
+  IconPaperclip,
+  IconPencil,
+  IconPhoto,
+  IconPlayerPause,
+  IconPlayerPlay,
+  IconPlayerStop,
+  IconPlayerStopFilled,
+  IconPlug,
+  IconPlus,
+  IconPower,
+  IconQrcode,
+  IconRadio,
+  IconRefresh,
+  IconResize,
+  IconRobot,
+  IconSearch,
+  IconSection,
+  IconServer,
+  IconSettings,
+  IconSettings2,
+  IconShare,
+  IconShield,
+  IconSparkles,
+  IconSquare,
+  IconStar,
+  IconStarFilled,
+  IconSun,
+  IconTarget,
+  IconTerminal2,
+  IconTestPipe,
+  IconTextWrap,
+  IconTool,
+  IconTrash,
+  IconUnlink,
+  IconUpload,
+  IconUser,
+  IconUserMinus,
+  IconUserPlus,
+  IconUsers,
+  IconVolume2,
+  IconVolumeOff,
+  IconWaveSine,
+  IconX,
+  IconZoomIn,
+  IconZoomOut,
+  type Icon as TablerIcon
+} from '@tabler/icons-react'
 import { forwardRef } from 'react'
 import type * as React from 'react'
 
-import { PIXEL_ICONS, type PixelIconName } from '@/lib/pixel-icon-registry'
-import { KEEP_CLASSIC, RTL_MIRRORED, TABLER_PIXEL, type TablerAlias } from '@/lib/pixel-icons'
-import { usePortalPresentation } from '@/store/shell-presentation'
+import type { PixelIconName } from '@/lib/pixel-icon-registry'
 
 export interface PixelIconProps extends React.SVGProps<SVGSVGElement> {
   name: PixelIconName
 }
 
-/** A Pixelarticons glyph: `currentColor` fill on the set's 24-unit grid. Rendered with the
- *  browser's default anti-aliasing, as Figma draws these at 12–20px: `crispEdges` snaps the
- *  2-unit strokes to uneven 1/2px widths at every size that is not a multiple of 24. */
-export function PixelIcon({ name, ...props }: PixelIconProps) {
-  const Glyph = PIXEL_ICONS[name]
+/** Vector compatibility glyph for the redesign's legacy icon names. */
+const VECTOR_ICONS: Partial<Record<PixelIconName, TablerIcon>> = {
+  'a-arrow-up': IconAt,
+  algorithm: IconChartDots3,
+  'app-windows': IconAppWindow,
+  archive: IconArchive,
+  'arrow-bar-down': IconArrowBarToDown,
+  'arrow-bar-left': IconArrowBarToLeft,
+  'arrow-bar-right': IconArrowBarToRight,
+  'arrow-bar-up': IconArrowBarToUp,
+  'arrow-down': IconArrowDown,
+  'arrow-left': IconArrowLeft,
+  'arrow-right': IconArrowRight,
+  'arrow-right-box': IconArrowRight,
+  'arrow-up': IconArrowUp,
+  'arrow-up-box': IconArrowUpSquare,
+  'arrows-horizontal': IconArrowsHorizontal,
+  article: IconArticle,
+  'at-sign': IconAt,
+  attachment: IconPaperclip,
+  'audio-waveform': IconWaveSine,
+  bell: IconBell,
+  'bell-off': IconBellOff,
+  'bell-ring': IconBellRinging,
+  blocks: IconBlocks,
+  'book-open': IconBook,
+  bookmark: IconBookmark,
+  'bookmark-filled': IconBookmarkFilled,
+  box: IconBox,
+  braces: IconBraces,
+  bug: IconBug,
+  bulletlist: IconList,
+  calendar: IconCalendar,
+  camera: IconCamera,
+  cancel: IconCancel,
+  'chart-line': IconChartLine,
+  check: IconCheck,
+  'check-double': IconChecks,
+  'checkbox-on': IconCheckbox,
+  'chevron-down': IconChevronDown,
+  'chevron-left': IconChevronLeft,
+  'chevron-right': IconChevronRight,
+  'chevron-up': IconChevronUp,
+  circle: IconCircle,
+  'circle-info': IconInfoCircle,
+  'circle-question': IconHelpCircle,
+  'circle-square': IconCircleSquare,
+  clipboard: IconClipboard,
+  clock: IconClock,
+  close: IconX,
+  cloud: IconCloud,
+  'cloud-server': IconServer,
+  code: IconCode,
+  coins: IconCoins,
+  collapse: IconResize,
+  'colors-swatch': IconPalette,
+  comment: IconMessage,
+  'comment-text': IconMessage2,
+  compass: IconCompass,
+  computer: IconDeviceDesktop,
+  copy: IconCopy,
+  'copy-x': IconCopyX,
+  'corner-down-left': IconCornerDownLeft,
+  'corner-down-right': IconCornerDownRight,
+  'corner-up-left': IconCornerUpLeft,
+  cpu: IconCpu,
+  'credit-card': IconCreditCard,
+  database: IconDatabase,
+  'date-time': IconCalendarTime,
+  debug: IconBug,
+  delete: IconTrash,
+  dock: IconLayoutBottombar,
+  dog: IconDog,
+  download: IconDownload,
+  'external-link': IconExternalLink,
+  eye: IconEye,
+  'eye-off': IconEyeOff,
+  file: IconFile,
+  'file-text': IconFileText,
+  filter: IconFilter,
+  fire: IconFlame,
+  flag: IconFlag,
+  folder: IconFolder,
+  'folder-plus': IconFolderPlus,
+  forward: IconArrowUpRight,
+  gear: IconSettings,
+  gift: IconHeart,
+  'git-branch': IconGitBranch,
+  'git-commit': IconGitCommit,
+  'git-merge': IconGitMerge,
+  'git-pull-request': IconGitPullRequest,
+  github: IconGitPullRequest,
+  globe: IconGlobe,
+  'grid-2x2-2': IconLayoutDashboard,
+  'grid-3x3': IconGrid3x3,
+  hash: IconHash,
+  headphone: IconHeadphones,
+  heart: IconHeart,
+  home: IconHome,
+  'icon-category': IconListDetails,
+  image: IconPhoto,
+  inbox: IconInbox,
+  invert: IconContrast,
+  joystick: IconDeviceGamepad2,
+  key: IconKey,
+  keyboard: IconKeyboard,
+  layout: IconLayout,
+  'letter-a-circle': IconCircleLetterA,
+  library: IconLibrary,
+  lightbulb: IconActivity,
+  link: IconLink,
+  'list-box': IconListDetails,
+  loader: IconLoader2,
+  lock: IconLock,
+  login: IconLogin,
+  mail: IconMail,
+  'mail-open': IconMailOpened,
+  'map-pin': IconMapPin,
+  menu: IconMenu2,
+  message: IconMessage,
+  'message-plus': IconMessagePlus,
+  'message-text': IconMessage2,
+  mic: IconMicrophone,
+  'mic-off': IconMicrophoneOff,
+  minus: IconMinus,
+  'minus-box': IconMinus,
+  modem: IconNetwork,
+  monitor: IconDeviceDesktop,
+  moon: IconMoon,
+  'more-horizontal': IconDots,
+  'more-vertical': IconDotsVertical,
+  move: IconArrowsMove,
+  note: IconNote,
+  notebook: IconNotebook,
+  package: IconPackage,
+  pause: IconPlayerPause,
+  'pen-square': IconPencil,
+  pencil: IconPencil,
+  play: IconPlayerPlay,
+  plug: IconPlug,
+  plus: IconPlus,
+  'plus-box': IconPlus,
+  power: IconPower,
+  proportions: IconResize,
+  'qr-code': IconQrcode,
+  radio: IconRadio,
+  redo: IconArrowUpRight,
+  refresh: IconRefresh,
+  robot: IconRobot,
+  save: IconDeviceFloppy,
+  scale: IconResize,
+  script: IconFileText,
+  search: IconSearch,
+  section: IconSection,
+  'section-copy': IconSection,
+  send: IconShare,
+  server: IconServer,
+  'settings-2': IconSettings2,
+  'settings-cog': IconSettings,
+  share: IconShare,
+  shield: IconShield,
+  'sidebar-right': IconLayoutSidebarRight,
+  'sliders-horizontal': IconSettings2,
+  smartphone: IconDeviceMobile,
+  smile: IconCircle,
+  'sort-horizontal': IconArrowsSort,
+  sparkle: IconSparkles,
+  square: IconSquare,
+  'square-alert': IconAlertSquare,
+  'square-cursor': IconSquare,
+  star: IconStar,
+  'star-filled': IconStarFilled,
+  stop: IconPlayerStop,
+  'stop-solid': IconPlayerStopFilled,
+  sun: IconSun,
+  target: IconTarget,
+  terminal: IconTerminal2,
+  'test-tube': IconTestPipe,
+  'text-colums': IconTextWrap,
+  tools: IconTool,
+  trash: IconTrash,
+  tv: IconDeviceTv,
+  undo: IconArrowUpRight,
+  unlink: IconUnlink,
+  unlock: IconLockOpen,
+  upload: IconUpload,
+  user: IconUser,
+  'user-minus': IconUserMinus,
+  'user-plus': IconUserPlus,
+  users: IconUsers,
+  'volume-2': IconVolume2,
+  'volume-x': IconVolumeOff,
+  'warning-diamond': IconAlertTriangle,
+  'window-frame': IconAppWindow,
+  zap: IconBolt,
+  'zap-filled': IconBoltFilled,
+  'zoom-in': IconZoomIn,
+  'zoom-out': IconZoomOut
+}
+
+const FALLBACK_ICON = IconCircle
+
+export const PixelIcon = forwardRef<SVGSVGElement, PixelIconProps>(function PixelIcon({ name, ...props }, ref) {
+  const Glyph = VECTOR_ICONS[name] ?? FALLBACK_ICON
 
   return (
     <Glyph
       aria-hidden="true"
-      data-icon-set="pixel"
-      data-pixel-icon={name}
-      data-rtl-mirror={RTL_MIRRORED.has(name) ? '' : undefined}
+      data-icon-set="vector"
+      data-vector-icon={name}
       focusable="false"
+      ref={ref}
+      strokeWidth={1.8}
       {...props}
     />
   )
-}
+})
 
-/** The props a classic icon component (Tabler, lucide) shares with the pixel glyph. */
+/** The props a classic icon component (Tabler, lucide) shares with the vector glyph. */
 interface ClassicIconProps extends Omit<React.SVGProps<SVGSVGElement>, 'ref' | 'stroke'> {
   size?: number | string
   stroke?: number | string
@@ -38,40 +409,8 @@ interface ClassicIconProps extends Omit<React.SVGProps<SVGSVGElement>, 'ref' | '
 
 type ClassicIcon<P> = React.ForwardRefExoticComponent<P & React.RefAttributes<SVGSVGElement>>
 
-/** An icon that draws its classic glyph in the classic shell and its Pixelarticons twin in the
- *  portal shell, flipping live with the shell toggle. `stroke` and `title` are Tabler's own API and
- *  have no pixel meaning; `size` and `color` carry over. */
-export function shellIcon<P extends ClassicIconProps>(classic: ClassicIcon<P>, alias: TablerAlias): ClassicIcon<P> {
-  const mapped = TABLER_PIXEL[alias]
-
-  if (mapped === KEEP_CLASSIC) {
-    return classic
-  }
-
-  const Classic = classic as ClassicIcon<ClassicIconProps>
-
-  const ShellIcon = forwardRef<SVGSVGElement, ClassicIconProps>(function ShellIcon(props, ref) {
-    const portal = usePortalPresentation()
-
-    if (!portal) {
-      return <Classic ref={ref} {...props} />
-    }
-
-    const { color, size = 24, stroke: _stroke, style, title: _title, ...rest } = props
-
-    return (
-      <PixelIcon
-        height={size}
-        ref={ref}
-        width={size}
-        {...rest}
-        name={mapped}
-        style={color === undefined ? style : { color, ...style }}
-      />
-    )
-  })
-
-  ShellIcon.displayName = `ShellIcon(${alias})`
-
-  return ShellIcon as ClassicIcon<P>
+/** Keep the existing shell icon API while using the same smooth vector glyphs in every shell. */
+export function shellIcon<P extends ClassicIconProps>(classic: ClassicIcon<P>, alias: string): ClassicIcon<P> {
+  void alias
+  return classic
 }

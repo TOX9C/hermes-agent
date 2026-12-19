@@ -1,8 +1,6 @@
 /**
- * The redesign's icon vocabulary: every legacy glyph the app draws (Tabler alias or codicon name)
- * resolved to its Pixelarticons twin, the brand set the Figma frames are drawn with. The classic
- * shell never reads this module; `src/lib/icons.ts` and `Codicon` consult it only under the portal
- * shell.
+ * Legacy icon-name vocabulary used by Codicon and compatibility call sites. The mapping remains
+ * available for semantic lookup, while rendering is handled by smooth vector components.
  *
  * Where a Figma frame draws a control, the entry uses that frame's icon (node ids in comments);
  * elsewhere it is the closest semantic match in the free set. `KEEP_CLASSIC` is a deliberate

@@ -118,7 +118,9 @@ describe('the portal favorite star', () => {
   it('marks an unstarred row as revealed-on-demand without moving the name', async () => {
     renderMenu()
 
-    const row = (await screen.findByText('Gemini 3.1 Pro')).closest('[data-slot="dropdown-menu-sub-trigger"]') as HTMLElement
+    const row = (await screen.findByText('Gemini 3.1 Pro')).closest(
+      '[data-slot="dropdown-menu-sub-trigger"]'
+    ) as HTMLElement
     const star = within(row).getByRole('button', { name: 'Add to favorites' })
 
     expect(star.dataset.favorite).toBe('false')
@@ -137,8 +139,8 @@ describe('the portal favorite star', () => {
 
     expect(favorite.dataset.favorite).toBe('true')
     expect(favorite.getAttribute('aria-pressed')).toBe('true')
-    expect(favorite.querySelector('svg')?.dataset.pixelIcon).toBe('star-filled')
-    expect(plain.querySelector('svg')?.dataset.pixelIcon).toBe('star')
+    expect(favorite.querySelector('svg')?.classList.contains('tabler-icon')).toBe(true)
+    expect(plain.querySelector('svg')?.classList.contains('tabler-icon')).toBe(true)
 
     // Filled, not merely re-classed: the solid twin is its own geometry.
     const solid = favorite.querySelector('path')?.getAttribute('d')
@@ -151,7 +153,9 @@ describe('the portal favorite star', () => {
   it('toggles the favorite and the star’s accessible state on click', async () => {
     renderMenu()
 
-    const row = (await screen.findByText('Gemini 3.1 Pro')).closest('[data-slot="dropdown-menu-sub-trigger"]') as HTMLElement
+    const row = (await screen.findByText('Gemini 3.1 Pro')).closest(
+      '[data-slot="dropdown-menu-sub-trigger"]'
+    ) as HTMLElement
     const star = within(row).getByRole('button', { name: 'Add to favorites' })
 
     fireEvent.click(star)
@@ -164,6 +168,6 @@ describe('the portal favorite star', () => {
 
     expect(starred.dataset.favorite).toBe('true')
     expect(starred.getAttribute('aria-pressed')).toBe('true')
-    expect(starred.querySelector('svg')?.dataset.pixelIcon).toBe('star-filled')
+    expect(starred.querySelector('svg')?.classList.contains('tabler-icon')).toBe(true)
   })
 })

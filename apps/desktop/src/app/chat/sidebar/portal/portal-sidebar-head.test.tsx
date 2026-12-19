@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 
 import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { en } from '@/i18n/en'
-import { setSidebarShowArchived } from '@/store/layout'
+import { SESSION_SEARCH_FOCUS_EVENT, setSidebarShowArchived } from '@/store/layout'
 import { setPortalSidebarStyle } from '@/store/portal-sidebar-style'
 import { resetSidebarMessagingStateForTests } from '@/store/sidebar-messaging'
 import { stubMenuDomApis } from '@/test/jsdom'
@@ -47,10 +47,12 @@ it('folds the filter into search on slim and rows, and keeps a narrowed list fil
   act(() => setPortalSidebarStyle('slim'))
   expect(filterButtons()).toHaveLength(0)
 
-  fireEvent.click(screen.getByRole('button', { name: en.sidebar.searchAria }))
+  act(() => {
+    window.dispatchEvent(new Event(SESSION_SEARCH_FOCUS_EVENT))
+  })
   expect(filterButtons().map(inSearchField)).toEqual([true])
 
-  fireEvent.click(screen.getByRole('button', { name: en.sidebar.searchAria }))
+  fireEvent.keyDown(screen.getByRole('textbox', { name: en.sidebar.searchAria }), { key: 'Escape' })
   act(() => setSidebarShowArchived(true))
   expect(filterButtons().map(inSearchField)).toEqual([false])
 })

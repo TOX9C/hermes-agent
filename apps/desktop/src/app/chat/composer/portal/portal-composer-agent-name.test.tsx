@@ -125,7 +125,7 @@ describe('Portal composer agent name (HADESK-586)', () => {
 
     const view = renderComposer({}, 'profile1')
 
-    expect(placeholderText(view.container)).toBe('Ask Profile One anything')
+    expect(placeholderText(view.container)).toBe('Message Profile One')
 
     view.rerender(
       <ComposerHarness
@@ -134,7 +134,7 @@ describe('Portal composer agent name (HADESK-586)', () => {
       />
     )
 
-    expect(placeholderText(view.container)).toBe('Ask Profile Two anything')
+    expect(placeholderText(view.container)).toBe('Message Profile Two')
   })
 
   it('names the in-place Bot chat from its composer scope, not the active profile', () => {
@@ -145,7 +145,7 @@ describe('Portal composer agent name (HADESK-586)', () => {
 
     const view = renderComposer({ connectionId: 'local', profile: 'research' }, 'default')
 
-    expect(placeholderText(view.container)).toBe('Ask Research anything')
+    expect(placeholderText(view.container)).toBe('Message Research')
   })
 
   it('shows a Portal-renamed agent title held in $botMeta', () => {
@@ -153,7 +153,7 @@ describe('Portal composer agent name (HADESK-586)', () => {
 
     const view = renderComposer({}, 'default')
 
-    expect(placeholderText(view.container)).toBe('Ask Nova anything')
+    expect(placeholderText(view.container)).toBe('Message Nova')
   })
 
   it('prefers the profile bot_title over its display name', () => {
@@ -163,7 +163,7 @@ describe('Portal composer agent name (HADESK-586)', () => {
 
     const view = renderComposer({}, 'default')
 
-    expect(placeholderText(view.container)).toBe('Ask Aria anything')
+    expect(placeholderText(view.container)).toBe('Message Aria')
   })
 
   it('names a cross-connection split tile from the fleet roster', () => {
@@ -185,6 +185,6 @@ describe('Portal composer agent name (HADESK-586)', () => {
 
     const view = renderComposer({ connectionId: 'remote-1', profile: 'research' }, 'default')
 
-    expect(placeholderText(view.container)).toBe('Ask Remote Research anything')
+    expect(placeholderText(view.container)).toBe('Message Remote Research')
   })
 })

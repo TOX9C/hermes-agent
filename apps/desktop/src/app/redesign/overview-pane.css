@@ -24,6 +24,93 @@
   scrollbar-width: thin;
 }
 
+.portal-overview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  min-height: 2rem;
+  margin: -0.75rem -0.25rem 0;
+}
+
+.portal-overview-toolbar-button {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  color: var(--portal-text-secondary);
+}
+
+.portal-overview-toolbar-button:hover {
+  background: var(--portal-surface-control);
+  color: var(--portal-text-primary);
+}
+
+.portal-overview-close-glyph {
+  font-size: 1.35rem;
+  font-weight: 300;
+  line-height: 1;
+}
+
+/* The agent’s label under its name: “Add a label” in tertiary ink until one is saved, then the label
+   itself in secondary ink. Either one turns foreground under the pointer and opens the inline field. */
+.portal-overview-label-button,
+.portal-overview-label-input {
+  max-width: 100%;
+  height: 1.25rem;
+  margin: 0;
+  padding: 0 0.375rem;
+  border: 1px solid transparent;
+  border-radius: var(--portal-radius-control);
+  background: transparent;
+  font-family: var(--portal-font-body);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  text-align: center;
+}
+
+.portal-overview-label-button {
+  overflow: hidden;
+  color: var(--portal-text-secondary);
+  cursor: pointer;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-overview-label-button[data-empty] {
+  color: var(--portal-text-tertiary);
+}
+
+.portal-overview-label-button:hover,
+.portal-overview-label-button:focus-visible {
+  color: var(--portal-text-primary);
+}
+
+.portal-overview-label-button:focus-visible {
+  outline: var(--portal-focus-ring-width) solid var(--portal-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.portal-overview-label-input {
+  min-width: 8rem;
+  border-color: var(--portal-stroke-hairline);
+  color: var(--portal-text-primary);
+  outline: none;
+}
+
+.portal-overview-label-input::placeholder {
+  color: var(--portal-text-tertiary);
+}
+
+/* A neutral selection, never the theme's tinted one (the field opens with its text selected). */
+.portal-overview-label-input::selection {
+  background: color-mix(in srgb, var(--portal-text-primary) 22%, transparent);
+  color: var(--portal-text-primary);
+}
+
+.portal-overview-label-input:focus {
+  border-color: var(--portal-stroke-strong, var(--portal-stroke-hairline));
+}
+
 /* Simple mode's overview-only side panel has no zone header, so the top of the pane is the window's
    top band. Scope this to a top-edge, headerless zone on the desktop canvas: sheets, splits below the
    window edge, and panes under a tab strip keep their own drag handling (an unclipped scroll-container
@@ -222,6 +309,22 @@
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: portal-overview-shimmer var(--overview-shimmer-duration) linear infinite;
+}
+
+/* Inspector tabs stay visually quiet while retaining a clear keyboard target. The active pill
+   carries the same hierarchy as the reference inspector without adding another panel border. */
+.portal-overview-tab:focus-visible {
+  outline: var(--portal-focus-ring-width) solid var(--portal-focus-ring-color);
+  outline-offset: 2px;
+}
+
+.portal-overview-tabs {
+  margin-block: -0.25rem 0.25rem;
+}
+
+.portal-overview-agent + .portal-overview-tabs {
+  border-top: 1px solid color-mix(in srgb, var(--portal-stroke-divider) 72%, transparent);
+  padding-top: 0.5rem;
 }
 
 /* ── Sections: labels and links share the row content's x axis ─────────────────────────────── */

@@ -561,14 +561,15 @@ describe('titlebar app-action cluster', () => {
   })
 })
 
-it('keeps settings only in the global rail when simplified mode is enabled', () => {
+it('moves settings to the portal icon rail when simplified mode is enabled', () => {
   $shellChoice.set(false)
   renderControls('/')
   expect(screen.getByRole('button', { name: 'Open settings' })).toBeTruthy()
   act(() => $shellChoice.set(true))
-  expect(screen.queryByRole('button', { name: 'Open settings' })).toBeNull()
+  const railSettings = screen.getByRole('button', { name: 'Open settings' })
+  expect(railSettings.getAttribute('data-rail-item')).toBe('settings')
   act(() => $shellChoice.set(false))
-  expect(screen.getByRole('button', { name: 'Open settings' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Open settings' }).getAttribute('data-rail-item')).toBeNull()
   cleanup()
   $shellChoice.set(null)
 })
@@ -596,7 +597,9 @@ it('brings a hidden sidebar back in Simple mode from its own header button, not 
   setSidebarOpen(false)
   renderControls('/')
 
-  expect(screen.queryByRole('button', { name: 'Show sidebar' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Show sidebar' }).getAttribute('data-titlebar-action')).toBe(
+    'toggle-sidebar'
+  )
   const reveal = screen.getByRole('button', { name: 'Show chats' })
   expect(reveal.getAttribute('data-slot')).toBe('portal-chats-toggle')
   fireEvent.click(reveal)

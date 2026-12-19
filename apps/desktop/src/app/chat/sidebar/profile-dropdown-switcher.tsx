@@ -3,6 +3,7 @@ import { useStore } from '@nanostores/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import { AgentOrb } from '@/components/ui/agent-orb'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import {
@@ -14,7 +15,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { ProfileGlyph } from '@/components/ui/profile-glyph'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
 import { hostHas } from '@/lib/host-capabilities'
@@ -70,29 +70,9 @@ import { useProfileRailRefreshOnActive } from './use-profile-rail-refresh-on-act
  * for people who run profiles as bots and don't want a strip of them.
  */
 export function ProfileSwitcher({ compact = false }: { compact?: boolean }) {
-  const { t } = useI18n()
-  const p = t.profiles
-  const navigate = useNavigate()
-  const profiles = useStore($profiles)
-  const order = useStore($profileOrder)
-  const colors = useStore($profileColors)
-  const gatewayProfile = useStore($activeGatewayProfile)
-  const showAll = useStore($showAllProfiles)
-  const multipleConnections = useStore($hasMultipleConnections)
-  const registry = useStore($connectionsRegistry)
-  const activeConnectionId = useStore($activeConnectionId)
-  const roster = useStore($fleetRoster)
+  const model = useProfileSwitcherModel()
+  const { p, pendingRoute, profiles, triggerLabel, avatarProfile } = model
   const [createOpen, setCreateOpen] = useState(false)
-  const [pendingRoute, setPendingRoute] = useState<null | string>(null)
-  const { request: requestLocalDevice } = useLocalDeviceSwitch()
-
-  useFleetRoster(multipleConnections)
-  const unserved = useUnservedProfiles(profiles)
-  // The Webapp always takes this dropdown in place of the rail's squares
-  // (profile-switcher.tsx), so there it keeps the list fresh the same way and
-  // carries the rail's right-click launch menu. Native Desktop's picker is main's.
-  const browserHost = !hostHas('profileRailSquares')
-  useProfileRailRefreshOnActive(browserHost)
 
   // The `profile.create` hotkey bumps this request atom; the rail answers it
   // while mounted, so with the rail hidden this picker owns the dialog instead.
@@ -108,6 +88,82 @@ export function ProfileSwitcher({ compact = false }: { compact?: boolean }) {
     lastCreateRef.current = createRequest
     setCreateOpen(true)
   }, [createRequest])
+
+  return (
+    <div
+      aria-busy={pendingRoute !== null}
+      aria-label={p.title}
+      className={cn('min-w-16 shrink overflow-hidden', compact ? 'h-full max-w-40' : 'max-w-72')}
+      data-slot="profile-switcher"
+      role="group"
+    >
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            aria-label={`${p.title}: ${triggerLabel}`}
+            className={cn(
+              'w-full min-w-0 justify-between overflow-hidden px-1 text-(--ui-text-secondary) data-[state=open]:bg-(--ui-control-active-background) data-[state=open]:text-foreground',
+              compact && 'h-full min-h-0 rounded-none px-1.5 text-[0.6875rem] font-normal'
+            )}
+            size="xs"
+            type="button"
+            variant="ghost"
+          >
+            <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+              {pendingRoute !== null ? (
+                <Loader2 aria-hidden="true" className="size-3 shrink-0 animate-spin" />
+              ) : (
+                <AgentOrb className="profile-switcher-avatar" profile={avatarProfile} size={28} />
+              )}
+              <span className="truncate">{triggerLabel}</span>
+            </span>
+            <Codicon aria-hidden="true" className="shrink-0 opacity-60" name="chevron-down" size="0.875rem" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="min-w-48 max-w-72" collisionPadding={8} side="top">
+          <ProfileSwitcherChoices model={model} />
+          <DropdownMenuSeparator />
+          <ProfileSwitcherActions onCreate={() => setCreateOpen(true)} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      <CreateProfileDialog
+        onClose={() => setCreateOpen(false)}
+        onCreated={async name => {
+          await refreshActiveProfile()
+          selectProfile(name)
+        }}
+        open={createOpen}
+        profiles={profiles}
+      />
+    </div>
+  )
+}
+
+/** Everything a profile/agent picker needs, shared by the statusbar dropdown and the Portal header's
+ *  Filter menu (which carries the same choices as its "Agents" submenu). */
+export function useProfileSwitcherModel() {
+  const { t } = useI18n()
+  const p = t.profiles
+  const profiles = useStore($profiles)
+  const order = useStore($profileOrder)
+  const colors = useStore($profileColors)
+  const gatewayProfile = useStore($activeGatewayProfile)
+  const showAll = useStore($showAllProfiles)
+  const multipleConnections = useStore($hasMultipleConnections)
+  const registry = useStore($connectionsRegistry)
+  const activeConnectionId = useStore($activeConnectionId)
+  const roster = useStore($fleetRoster)
+  const [pendingRoute, setPendingRoute] = useState<null | string>(null)
+  const { request: requestLocalDevice } = useLocalDeviceSwitch()
+
+  useFleetRoster(multipleConnections)
+  const unserved = useUnservedProfiles(profiles)
+  // The Webapp always takes this dropdown in place of the rail's squares
+  // (profile-switcher.tsx), so there it keeps the list fresh the same way and
+  // carries the rail's right-click launch menu. Native Desktop's picker is main's.
+  const browserHost = !hostHas('profileRailSquares')
+  useProfileRailRefreshOnActive(browserHost)
 
   const connections = registry?.connections
   const rowFacts = useMachineRowFactsOf()
@@ -134,6 +190,7 @@ export function ProfileSwitcher({ compact = false }: { compact?: boolean }) {
   const ordered = defaultProfile ? [defaultProfile, ...named] : named
   const active = showAll ? undefined : profiles.find(profile => normalizeProfileKey(profile.name) === activeKey)
   const value = showAll ? ALL_PROFILES : (active?.name ?? '')
+  const avatarProfile = active?.name ?? gatewayProfile ?? defaultProfile?.name ?? 'default'
 
   const choose = (name: string) => {
     triggerHaptic('selection')
@@ -179,118 +236,136 @@ export function ProfileSwitcher({ compact = false }: { compact?: boolean }) {
 
   const triggerLabel = showAll ? p.allProfiles : active ? profileLabel(active) : p.title
 
-  return (
-    <div
-      aria-busy={pendingRoute !== null}
-      aria-label={p.title}
-      className={cn('min-w-16 shrink overflow-hidden', compact ? 'h-full max-w-40' : 'max-w-72')}
-      data-slot="profile-switcher"
-      role="group"
-    >
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            aria-label={`${p.title}: ${triggerLabel}`}
-            className={cn(
-              'w-full min-w-0 justify-between overflow-hidden px-1 text-(--ui-text-secondary) data-[state=open]:bg-(--ui-control-active-background) data-[state=open]:text-foreground',
-              compact && 'h-full min-h-0 rounded-none px-1.5 text-[0.6875rem] font-normal'
-            )}
-            size="xs"
-            type="button"
-            variant="ghost"
-          >
-            <span className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
-              {pendingRoute !== null ? (
-                <Loader2 aria-hidden="true" className="size-3 shrink-0 animate-spin" />
-              ) : showAll || !active ? (
-                <Codicon aria-hidden="true" className="shrink-0" name="layers" size="0.75rem" />
-              ) : (
-                <ProfileGlyph
-                  aria-hidden="true"
-                  className="size-3 text-[0.4375rem]"
-                  color={resolveProfileColor(active.name, colors)}
-                  isDefault={active.is_default}
-                  name={active.name}
-                />
-              )}
-              <span className="truncate">{triggerLabel}</span>
-            </span>
-            <Codicon aria-hidden="true" className="shrink-0 opacity-60" name="chevron-down" size="0.875rem" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-48 max-w-72" collisionPadding={8} side="top">
-          <DropdownMenuRadioGroup onValueChange={choose} value={value}>
-            {ordered.map(profile => (
-              <ProfileItem
-                color={resolveProfileColor(profile.name, colors)}
-                connectionId={profile.is_default ? activeConnectionId : namedConnectionId}
-                isDefault={profile.is_default}
-                key={profile.name}
-                label={profileLabel(profile)}
-                launchMenu={browserHost}
-                name={profile.name}
-                unserved={unserved.has(normalizeProfileKey(profile.name))}
-              />
-            ))}
-            {/* Nothing to widen to with one profile: the ALL view only exists
-                once a second profile does (the rail hides its toggle then too). */}
-            {profiles.length > 1 && (
-              <DropdownMenuRadioItem className="min-w-0" value={ALL_PROFILES}>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Codicon aria-hidden="true" className="text-(--ui-text-tertiary)" name="layers" size="0.875rem" />
-                  <span className="truncate">{p.allProfiles}</span>
-                </span>
-              </DropdownMenuRadioItem>
-            )}
-          </DropdownMenuRadioGroup>
-          {restGroups.map(group => (
-            <FleetGatewayMenuGroup
-              group={group}
-              key={group.connectionId}
-              onSelect={switchToRest}
-              slot="profile-switcher-gateway"
-              wrapRow={
-                browserHost
-                  ? (row, agent, label) => (
-                      <ProfileLaunchContextMenu
-                        connectionId={agent.connectionId}
-                        key={agent.profile}
-                        label={label}
-                        profile={agent.profile}
-                      >
-                        {row}
-                      </ProfileLaunchContextMenu>
-                    )
-                  : undefined
-              }
-            />
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setCreateOpen(true)}>
-            <Codicon aria-hidden="true" name="add" size="0.875rem" />
-            <span className="truncate">{p.newProfile}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void runImportProfileFlow()}>
-            <Codicon aria-hidden="true" name="cloud-download" size="0.875rem" />
-            <span className="truncate">{p.importProfile}</span>
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => navigate(PROFILES_ROUTE)}>
-            <Codicon aria-hidden="true" name="settings-gear" size="0.875rem" />
-            <span className="truncate">{p.manageProfiles}</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+  return {
+    activeConnectionId,
+    avatarProfile,
+    browserHost,
+    choose,
+    colors,
+    namedConnectionId,
+    ordered,
+    p,
+    pendingRoute,
+    profiles,
+    restGroups,
+    switchToRest,
+    triggerLabel,
+    unserved,
+    value
+  }
+}
 
-      <CreateProfileDialog
-        onClose={() => setCreateOpen(false)}
-        onCreated={async name => {
-          await refreshActiveProfile()
-          selectProfile(name)
-        }}
-        open={createOpen}
-        profiles={profiles}
-      />
-    </div>
+type ProfileSwitcherModel = ReturnType<typeof useProfileSwitcherModel>
+
+/** The pick list: this gateway's profiles, "All agents" once there are two, and every other machine's
+ *  agents in fleet mode. Renders inside any dropdown menu content or sub content. */
+export function ProfileSwitcherChoices({ model }: { model: ProfileSwitcherModel }) {
+  const { activeConnectionId, browserHost, choose, colors, namedConnectionId, ordered, p, profiles, restGroups } = model
+
+  return (
+    <>
+      <DropdownMenuRadioGroup onValueChange={choose} value={model.value}>
+        {ordered.map(profile => (
+          <ProfileItem
+            color={resolveProfileColor(profile.name, colors)}
+            connectionId={profile.is_default ? activeConnectionId : namedConnectionId}
+            isDefault={profile.is_default}
+            key={profile.name}
+            label={profileLabel(profile)}
+            launchMenu={browserHost}
+            name={profile.name}
+            unserved={model.unserved.has(normalizeProfileKey(profile.name))}
+          />
+        ))}
+        {/* Nothing to widen to with one profile: the ALL view only exists
+            once a second profile does (the rail hides its toggle then too). */}
+        {profiles.length > 1 && (
+          <DropdownMenuRadioItem className="min-w-0" value={ALL_PROFILES}>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Codicon aria-hidden="true" className="text-(--ui-text-tertiary)" name="layers" size="0.875rem" />
+              <span className="truncate">{p.allProfiles}</span>
+            </span>
+          </DropdownMenuRadioItem>
+        )}
+      </DropdownMenuRadioGroup>
+      {restGroups.map(group => (
+        <FleetGatewayMenuGroup
+          group={group}
+          key={group.connectionId}
+          onSelect={model.switchToRest}
+          slot="profile-switcher-gateway"
+          wrapRow={
+            browserHost
+              ? (row, agent, label) => (
+                  <ProfileLaunchContextMenu
+                    connectionId={agent.connectionId}
+                    key={agent.profile}
+                    label={label}
+                    profile={agent.profile}
+                  >
+                    {row}
+                  </ProfileLaunchContextMenu>
+                )
+              : undefined
+          }
+        />
+      ))}
+    </>
+  )
+}
+
+/** New / import / manage, under the pick list. */
+export function ProfileSwitcherActions({ onCreate }: { onCreate: () => void }) {
+  const { t } = useI18n()
+  const p = t.profiles
+  const navigate = useNavigate()
+
+  return (
+    <>
+      <DropdownMenuItem onSelect={onCreate}>
+        <Codicon aria-hidden="true" name="add" size="0.875rem" />
+        <span className="truncate">{p.newProfile}</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => void runImportProfileFlow()}>
+        <Codicon aria-hidden="true" name="cloud-download" size="0.875rem" />
+        <span className="truncate">{p.importProfile}</span>
+      </DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => navigate(PROFILES_ROUTE)}>
+        <Codicon aria-hidden="true" name="settings-gear" size="0.875rem" />
+        <span className="truncate">{p.manageProfiles}</span>
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+/** The New agent dialog with no picker around it: answers the `profile.create` hotkey and the
+ *  Filter menu's "New agent…" (both bump `$profileCreateRequest`) where no statusbar picker is mounted. */
+export function ProfileCreateHost() {
+  const profiles = useStore($profiles)
+  const createRequest = useStore($profileCreateRequest)
+  const lastCreateRef = useRef(createRequest)
+  const [open, setOpen] = useState(false)
+
+  // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- legitimate non-atom ref write (see eslint rule comment)
+  useEffect(() => {
+    if (createRequest === lastCreateRef.current) {
+      return
+    }
+
+    lastCreateRef.current = createRequest
+    setOpen(true)
+  }, [createRequest])
+
+  return (
+    <CreateProfileDialog
+      onClose={() => setOpen(false)}
+      onCreated={async name => {
+        await refreshActiveProfile()
+        selectProfile(name)
+      }}
+      open={open}
+      profiles={profiles}
+    />
   )
 }
 

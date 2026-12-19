@@ -217,3 +217,8 @@
   background: var(--portal-raw-ink-4);
   color: var(--ui-text-primary);
 }
+
+/* The reference redesign carries system readouts in menus and has no visible status strip. */
+:root[data-shell='portal'] [data-slot='portal-status-bar'] {
+  display: none !important;
+}

@@ -28,7 +28,7 @@ export const ICONS: readonly GalleryEntry[] = [
   {
     title: 'Codicon',
     source: 'components/ui/codicon.tsx',
-    use: 'An icon by its codicon name; in the redesign it draws the pixel icon mapped to that name.',
+    use: 'An icon by its codicon name; in the redesign it draws the smooth vector equivalent.',
     group: 'icons',
     examples: ['add', 'search', 'settings-gear', 'ellipsis', 'loading'].map(name => ({
       label: name,

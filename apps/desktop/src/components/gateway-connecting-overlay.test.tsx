@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { en } from '@/i18n/en'
@@ -58,6 +58,9 @@ function resetStores() {
 beforeEach(resetStores)
 afterEach(() => {
   cleanup()
+  document.getElementById('hermes-boot-shell')?.remove()
+  document.documentElement.removeAttribute('data-hermes-boot-shell')
+  document.documentElement.removeAttribute('data-hermes-boot-shell-retain')
   vi.unstubAllGlobals()
 })
 
@@ -324,6 +327,28 @@ describe('loading copy by host', () => {
     expect(screen.getByText(WEBAPP_HEADLINE)).toBeTruthy()
     expect(screen.getByText(SUBTITLE)).toBeTruthy()
     expect(screen.queryByText(DESKTOP_HEADLINE)).toBeNull()
+  })
+
+  it('keeps the first-paint shell as the only loading surface during ordinary initial connection', async () => {
+    markOnboardingDecided()
+    const shell = document.createElement('div')
+    shell.id = 'hermes-boot-shell'
+    document.body.append(shell)
+    document.documentElement.dataset.hermesBootShell = ''
+
+    await showLoadingScreen()
+
+    expect(screen.queryByText(DESKTOP_HEADLINE)).toBeNull()
+    expect(document.getElementById('hermes-boot-shell')).toBeTruthy()
+    expect(document.documentElement.hasAttribute('data-hermes-boot-shell-retain')).toBe(true)
+
+    await act(async () => {
+      setGatewayState('open')
+    })
+
+    expect(document.getElementById('hermes-boot-shell')).toBeTruthy()
+    await waitFor(() => expect(document.getElementById('hermes-boot-shell')).toBeNull())
+    expect(document.documentElement.hasAttribute('data-hermes-boot-shell-retain')).toBe(false)
   })
 })
 

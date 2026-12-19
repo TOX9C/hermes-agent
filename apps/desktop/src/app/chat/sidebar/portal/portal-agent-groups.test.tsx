@@ -16,7 +16,11 @@ import { botsText } from '@/plugins/hermes-bots/i18n'
 import { rosterSectionRenderers } from '@/plugins/hermes-bots/roster-pane-sections'
 import { botWorkspaceOwnerKey } from '@/plugins/hermes-bots/routing'
 import { $botSections } from '@/plugins/hermes-bots/user-sections'
-import { $hiddenSidebarAgents, $hiddenSidebarAgentsExpanded } from '@/store/agent-sidebar-preferences'
+import {
+  $hiddenSidebarAgents,
+  $hiddenSidebarAgentsExpanded,
+  $portalPinnedAgents
+} from '@/store/agent-sidebar-preferences'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $fleetRoster } from '@/store/fleet-roster'
 import { previewInterfaceMode } from '@/store/interface-mode'
@@ -207,6 +211,7 @@ afterEach(() => {
   $sidebarShowArchived.set(false)
   $portalAgentOrderByMachine.set({})
   $portalMachineOrder.set([])
+  $portalPinnedAgents.set([])
   $hiddenSidebarAgents.set([])
   profile.$profiles.set([])
   $connection.set(null)
@@ -1130,7 +1135,7 @@ describe('Bot Mode roster sections', () => {
     }
   })
 
-  it('sorts a pinned agent to the top of its own section without leaving it', async () => {
+  it('keeps a pinned agent in its section as well as the top tiles, then returns it to one place on unpin', async () => {
     $botSections.set([{ id: 'w', name: 'Writing' }])
     $lastRoster.set([
       { connectionId: 'studio', name: 'default', sourceScoped: true },
@@ -1163,8 +1168,11 @@ describe('Bot Mode roster sections', () => {
         [expect.stringMatching(/unassigned/i), 'default · Studio']
       ])
     )
+    const tiles = document.querySelector<HTMLElement>('[data-slot="pinned-agent-tiles"]')
+    expect(tiles).not.toBeNull()
+    const tile = within(tiles!).getByRole('button', { name: 'research' })
 
-    fireEvent.contextMenu(heading)
+    fireEvent.contextMenu(tile)
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpin' }))
 
     await waitFor(() =>
@@ -1173,10 +1181,11 @@ describe('Bot Mode roster sections', () => {
         [expect.stringMatching(/unassigned/i), 'default · Studio']
       ])
     )
+    expect(document.querySelector('[data-slot="pinned-agent-tiles"]')).toBeNull()
   })
 })
 
-it.each(['ops', 'nightly'])('pins and unpins the %s roster row in its own machine group', async name => {
+it.each(['ops', 'nightly'])('duplicates the %s roster row in top tiles and its machine group', async name => {
   $lastRoster.set([
     { connectionId: 'studio', name, sourceScoped: true, targetProfile: 'ops' },
     { connectionId: 'lab', name: 'ops', sourceScoped: true }
@@ -1205,15 +1214,19 @@ it.each(['ops', 'nightly'])('pins and unpins the %s roster row in its own machin
   await waitFor(() => expect($botMeta.get()[`studio::${name}`]?.pinned).toBe(true))
 
   expect(order()).toEqual(['ops · Studio', 'default · Studio', 'default · Lab box', 'ops · Lab box'])
+  const tiles = document.querySelector<HTMLElement>('[data-slot="pinned-agent-tiles"]')
+  expect(tiles).not.toBeNull()
+  const tile = within(tiles!).getByRole('button', { name: 'ops' })
 
-  fireEvent.contextMenu(heading('Studio'))
+  fireEvent.contextMenu(tile)
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Unpin' }))
 
   await waitFor(() => expect($botMeta.get()[`studio::${name}`]?.pinned).toBe(false))
   expect(order()).toEqual(initial)
+  expect(document.querySelector('[data-slot="pinned-agent-tiles"]')).toBeNull()
 })
 
-it('keeps Move up, Move down, and drag-drop inside the pinned or unpinned run', async () => {
+it('moves pinned agents to top tiles and reorders unpinned peers within their machine list', async () => {
   const alpha = agent('studio', 'alpha', 'Studio')
   const beta = agent('studio', 'beta', 'Studio')
   const gamma = agent('studio', 'gamma', 'Studio')
@@ -1238,9 +1251,13 @@ it('keeps Move up, Move down, and drag-drop inside the pinned or unpinned run', 
       .getByRole('button', { name: /actions:/i })
       .closest('[data-slot="agent-heading"]')!
 
+  const tiles = document.querySelector<HTMLElement>('[data-slot="pinned-agent-tiles"]')
+  expect(tiles).not.toBeNull()
+  expect(within(tiles!).getByRole('button', { name: 'gamma' })).toBeTruthy()
+  expect(within(tiles!).getByRole('button', { name: 'delta' })).toBeTruthy()
   expect(order()).toEqual(['gamma · Studio', 'delta · Studio', 'alpha · Studio', 'beta · Studio'])
 
-  // First unpinned agent: Move up is disabled across the pin boundary; Move down reorders unpinned peers.
+  // Unpinned peers reorder within the machine list with Move up / Move down.
   fireEvent.contextMenu(headingOf('alpha'))
   const alphaUp = await screen.findByRole('menuitem', { name: en.sidebar.gatewayGroups.moveUp })
   const alphaDown = screen.getByRole('menuitem', { name: en.sidebar.gatewayGroups.moveDown })
@@ -1249,49 +1266,32 @@ it('keeps Move up, Move down, and drag-drop inside the pinned or unpinned run', 
   fireEvent.click(alphaDown)
   expect($portalAgentOrderByMachine.get().studio).toEqual([agentKey(beta), agentKey(alpha)])
 
-  // Last pinned agent: Move down is disabled across the pin boundary; Move up reorders pinned peers.
+  // Dragging within the unpinned run reorders it (pointer-driven: a press that travels past the
+  // threshold lifts the card, and the release lands it where the pointer is).
   $portalAgentOrderByMachine.set({})
-  fireEvent.contextMenu(headingOf('delta'))
-  const deltaUp = await screen.findByRole('menuitem', { name: en.sidebar.gatewayGroups.moveUp })
-  const deltaDown = screen.getByRole('menuitem', { name: en.sidebar.gatewayGroups.moveDown })
-  expect(deltaUp.hasAttribute('data-disabled')).toBe(false)
-  expect(deltaDown.hasAttribute('data-disabled')).toBe(true)
-  fireEvent.click(deltaUp)
-  expect($portalAgentOrderByMachine.get().studio).toEqual([agentKey(delta), agentKey(gamma)])
-
-  // Dragging across the pin boundary does nothing; dragging within a run reorders that run.
-  $portalAgentOrderByMachine.set({})
-  const makeDrag = () => ({
-    effectAllowed: 'none',
-    setData: vi.fn(),
-    types: ['application/x-hermes-portal-agent']
-  })
-  const crossDrag = makeDrag()
-  fireEvent.dragStart(headingOf('alpha'), { dataTransfer: crossDrag })
-  fireEvent.dragOver(headingOf('delta'), { dataTransfer: crossDrag })
-  expect(headingOf('delta').getAttribute('data-drop-hover')).toBeNull()
-  fireEvent.drop(headingOf('delta'), { dataTransfer: crossDrag })
-  fireEvent.dragEnd(headingOf('alpha'))
-  expect($portalAgentOrderByMachine.get()).toEqual({})
-
-  const pinnedDrag = makeDrag()
-  fireEvent.dragStart(headingOf('delta'), { dataTransfer: pinnedDrag })
-  fireEvent.dragOver(headingOf('gamma'), { dataTransfer: pinnedDrag })
-  expect(headingOf('gamma').getAttribute('data-drop-hover')).toBe('true')
-  fireEvent.drop(headingOf('gamma'), { dataTransfer: pinnedDrag })
-  fireEvent.dragEnd(headingOf('delta'))
-  expect($portalAgentOrderByMachine.get().studio).toEqual([agentKey(delta), agentKey(gamma)])
-
-  // A sole pinned agent has no movable peer in its pinned run, so Move up / Move down are omitted.
-  cleanup()
-  $portalAgentOrderByMachine.set({})
-  $botMeta.set({ 'studio::gamma': { pinned: true } })
-  mount([alpha, beta, gamma])
-
-  fireEvent.contextMenu(headingOf('gamma'))
-  await screen.findByRole('menuitem', { name: 'Unpin' })
-  expect(screen.queryByRole('menuitem', { name: en.sidebar.gatewayGroups.moveUp })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: en.sidebar.gatewayGroups.moveDown })).toBeNull()
+  const press = (type: string, target: EventTarget, clientY: number) => {
+    const event = new MouseEvent(type, { bubbles: true, button: 0, cancelable: true, clientX: 10, clientY })
+    Object.assign(event, { isPrimary: true, pointerId: 7, pointerType: 'mouse' })
+    act(() => {
+      target.dispatchEvent(event)
+    })
+  }
+  const betaGroup = screen.getByRole('group', { name: 'beta · Studio' })
+  const betaHeading = headingOf('beta')
+  const box = (top: number) => ({ bottom: top + 40, height: 40, left: 0, right: 200, top, width: 200, x: 0, y: top, toJSON: () => ({}) })
+  betaGroup.getBoundingClientRect = () => box(100) as DOMRect
+  betaHeading.getBoundingClientRect = () => box(100) as DOMRect
+  screen.getByRole('group', { name: 'alpha · Studio' }).getBoundingClientRect = () => box(50) as DOMRect
+  const previousHit = document.elementFromPoint
+  document.elementFromPoint = () => betaHeading
+  press('pointerdown', headingOf('alpha'), 60)
+  press('pointermove', window, 135)
+  expect(betaGroup.getAttribute('data-drop-indicator')).toBe('after')
+  press('pointerup', window, 135)
+  document.elementFromPoint = previousHit
+  expect($portalAgentOrderByMachine.get().studio).toEqual([agentKey(beta), agentKey(alpha)])
+  // The release disarms its swallow-the-click trap on the next tick; let it go before the next test.
+  await new Promise(resolve => setTimeout(resolve, 0))
 })
 
 it('HADESK-436: reopening a machine keeps each agent open or closed and its selected chat intact', () => {

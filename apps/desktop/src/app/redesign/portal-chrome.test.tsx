@@ -68,7 +68,6 @@ it('opens the viewed tile’s agent settings, never the ambient agent', () => {
   render(
     <MemoryRouter>
       <PortalConversationHeader paneId="session-tile:remote-chat" />
-      <PortalAgentSettingsButton paneId="session-tile:remote-chat" />
       <Location />
     </MemoryRouter>
   )
@@ -118,10 +117,12 @@ it('drops the conversation header on a page and keeps PortalBandAgentSettings as
       <Location />
     </MemoryRouter>
   )
-  expect(screen.getByRole('button', { name: 'Show right sidebar' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Agent settings' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Show agent info' })).toBeTruthy()
+  // Exactly one Agent settings control (the cluster gear); PortalBandAgentSettings adds none.
+  expect(screen.getAllByRole('button', { name: 'Agent settings' })).toHaveLength(1)
   act(() => $workspaceIsPage.set(true))
-  expect(screen.queryByRole('button', { name: 'Show right sidebar' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Show agent info' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Agent settings' })).toBeNull()
 })
 
 it('only replaces conversation chrome in Portal, leaving settings and tools alone', () => {
@@ -227,7 +228,7 @@ it('opens and closes the terminal from the View menu at phone width', () => {
     )
 
     const terminalItem = () => {
-      fireEvent.pointerDown(screen.getByRole('button', { name: en.keybinds.categories.view }), {
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Open view menu' }), {
         button: 0,
         ctrlKey: false,
         pointerType: 'mouse'
@@ -268,7 +269,7 @@ it('keeps the saved layout, preset and pins when opening the terminal at medium 
       </MemoryRouter>
     )
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: en.keybinds.categories.view }), {
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Open view menu' }), {
       button: 0,
       ctrlKey: false,
       pointerType: 'mouse'

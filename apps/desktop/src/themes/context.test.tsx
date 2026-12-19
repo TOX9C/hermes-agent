@@ -516,4 +516,22 @@ describe('ThemeProvider boot-failure palette', () => {
     expect(window.localStorage.getItem('hermes-boot-palette')).toBeNull()
     expect(window.localStorage.getItem('hermes-boot-background')).not.toBeNull()
   })
+
+  it('persists the redesigned Portal neutral dark and light boot backgrounds', () => {
+    $shellChoice.set(true)
+    let ctx: ReturnType<typeof useTheme>
+    render(
+      <ThemeProvider>
+        <ThemeProbe onReady={value => (ctx = value)} />
+      </ThemeProvider>
+    )
+
+    act(() => ctx!.setMode('dark'))
+    expect(window.localStorage.getItem('hermes-boot-background')).toBe('#111111')
+    expect(JSON.parse(window.localStorage.getItem('hermes-boot-palette')!).background).toBe('#111111')
+
+    act(() => ctx!.setMode('light'))
+    expect(window.localStorage.getItem('hermes-boot-background')).toBe('#ffffff')
+    expect(JSON.parse(window.localStorage.getItem('hermes-boot-palette')!).background).toBe('#ffffff')
+  })
 })

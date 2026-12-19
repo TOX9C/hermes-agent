@@ -2109,3 +2109,13 @@ html[data-hermes-desktop-host='browser'][data-shell='portal'][data-portal-safe-a
   line-height: 1.4;
   text-align: center;
 }
+
+/* The redesign fills the native window edge. Keep the frame flush at the trailing edge and floor. */
+:root[data-shell='portal'] [data-slot='layout-cover'] {
+  margin-inline-end: 0 !important;
+  margin-block-end: 0 !important;
+}
+
+:root[data-shell='portal'] [data-slot='layout-tree'] {
+  border-end-end-radius: 0;
+}

@@ -12,7 +12,7 @@ import { Tip } from '@/components/ui/tooltip'
 import type { SessionInfo } from '@/hermes'
 import { useResizeObserver } from '@/hooks/use-resize-observer'
 import { useI18n } from '@/i18n'
-import { ChevronDown, Message as IconMessage } from '@/lib/icons'
+import { ChevronDown, Plus } from '@/lib/icons'
 import { useStoresSelector } from '@/lib/use-session-slice'
 import { agentSidebarKey } from '@/store/agent-sidebar-preferences'
 import { $defaultProfileRoute } from '@/store/default-profile'
@@ -270,7 +270,7 @@ export function SimplifiedNewSession({
       }}
       variant="ghost"
     >
-      <IconMessage aria-hidden className="portal-new-session-icon" />
+      <Plus aria-hidden className="portal-new-session-icon" />
       <span className="portal-new-session-label">{t.sidebar.nav['new-session']}</span>
       {shortcut && <KbdCombo aria-hidden className="portal-kbd" combo={shortcut} data-slot="new-session-shortcut" />}
     </Button>

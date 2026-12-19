@@ -30,6 +30,14 @@ describe('primaryRouteSelectedSessionId', () => {
   })
 })
 
+describe('chat route ownership', () => {
+  it('keeps the new-chat route distinct from a session named chat', () => {
+    expect(NEW_CHAT_ROUTE).toBe('/')
+    expect(routeSessionId(NEW_CHAT_ROUTE)).toBeNull()
+    expect(routeSessionId('/chat')).toBe('chat')
+  })
+})
+
 describe('sessionRoute owner encoding', () => {
   it('encodes and parses remote and non-default local session route owners', () => {
     const remote = sessionRoute('session-1', { connectionId: 'dados-fly', profile: 'default' })

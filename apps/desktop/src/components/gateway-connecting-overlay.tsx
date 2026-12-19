@@ -2,7 +2,7 @@ import './gateway-connecting-overlay.css'
 
 import type { ConnectionState } from '@hermes/shared'
 import { useStore } from '@nanostores/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { useIsCloudPrimary } from '@/app/gateway/hooks/cloud-primary'
 import wingUrl from '@/assets/wing-engraved.png'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { prefersReducedMotion } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
 import { bootLoadingHeadline } from '@/lib/boot-copy'
+import { BOOT_SHELL_ID, releaseBootShellAfterPaint, removeBootShell, retainBootShell } from '@/lib/boot-shell'
 import { wakingMessage } from '@/lib/cloud-waking'
 import { cn } from '@/lib/utils'
 import type { MountedWingBreeze } from '@/lib/wing-breeze/dom'
@@ -35,7 +36,7 @@ const WING_DISSOLVE = WING.dissolve?.strengthPct ?? 0
 const WING_SETTINGS: DeepPartial<WingBreezeSettings> = {
   ...WING,
   background: null,
-  wing: { ...WING.wing, dotSize: 1, widthPct: 42, offsetXPct: 3, offsetYPct: 4 }
+  wing: { ...WING.wing, dotSize: 1, widthPct: 42, offsetXPct: 0, offsetYPct: 0 }
 }
 
 // Exit choreography (ms): the wing dissolves to nothing while the copy fades, then the screen.
@@ -201,6 +202,35 @@ export function GatewayConnectingOverlay() {
   // A Cloud primary is available asleep or waking: the app start renders the shell at once.
   const cloudPrimary = useIsCloudPrimary()
   const connecting = !cloudPrimary && isInitialConnect(boot, gatewaySwitching, gatewayState, coldBootDoneRef.current)
+  const bootShellOwnerRef = useRef(
+    !preview &&
+      connecting &&
+      !introStarting &&
+      !onExit &&
+      typeof document !== 'undefined' &&
+      document.getElementById(BOOT_SHELL_ID) !== null
+  )
+  const bootShellOwner = bootShellOwnerRef.current
+  const bootShellReady = (bootDone || gatewayState === 'open' || cloudPrimary) && !onboardingHolds
+
+  // The document shell owns ordinary initial connection. It is already painted
+  // and has no second layout to hand off, so React keeps it in place until the
+  // app is ready. Recovery, onboarding, and preview surfaces release it to the
+  // React overlay instead.
+  useLayoutEffect(() => {
+    const keepShell = bootShellOwner && !preview && !introStarting && !onExit && !boot.error
+
+    if (keepShell) {
+      retainBootShell()
+      if (bootShellReady) {
+        return releaseBootShellAfterPaint()
+      }
+
+      return
+    }
+
+    removeBootShell()
+  }, [boot.error, bootShellOwner, bootShellReady, introStarting, onExit, preview])
 
   // Latches once we've actually shown the overlay, so the brief frame where
   // gatewayState flips to "open" (connecting -> false) before the exit phase
@@ -298,6 +328,10 @@ export function GatewayConnectingOverlay() {
 
   // Real connect: once the fade finishes, get out of the way for good.
   if (phase === 'gone' && !preview) {
+    return null
+  }
+
+  if (bootShellOwner && !preview && !introStarting && !boot.error) {
     return null
   }
 

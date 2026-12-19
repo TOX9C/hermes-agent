@@ -49,6 +49,7 @@ import {
   groupRowsBySection,
   loadBotSections,
   moveBotsToSection,
+  placeBotSection,
   renameBotSection,
   resetBotSectionDeletes,
   UNASSIGNED_SECTION_KEY
@@ -83,6 +84,26 @@ beforeEach(() => {
 })
 
 describe('user sections', () => {
+  it('placing a dragged section lands it before or after the target and persists the order', () => {
+    $botSections.set([
+      { id: 'eng', name: 'Engineering' },
+      { id: 'rnd', name: 'Random' },
+      { id: 'per', name: 'Personal' }
+    ])
+
+    placeBotSection('per', 'eng', 'before')
+    expect($botSections.get().map(s => s.id)).toEqual(['per', 'eng', 'rnd'])
+
+    placeBotSection('per', 'rnd', 'after')
+    expect($botSections.get().map(s => s.id)).toEqual(['eng', 'rnd', 'per'])
+    expect(storage.get('bot-sections-v1')).toEqual($botSections.get())
+
+    const settled = $botSections.get()
+    placeBotSection('rnd', 'eng', 'after')
+    placeBotSection('ghost', 'eng', 'before')
+    expect($botSections.get()).toBe(settled)
+  })
+
   it('filing writes one sectionId per bot through saveBotMeta and survives a reload', async () => {
     const section = createBotSection('Clients', [bot('nanox'), bot('scout')])!
 

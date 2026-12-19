@@ -1,13 +1,13 @@
 import './overview-pane.css'
 
 import { useStore } from '@nanostores/react'
-import { useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { useChatItemsCopy } from '@/app/chat/items/chat-items-copy'
 import { useChatItems } from '@/app/chat/items/use-chat-items'
-import { OverviewAgentScreen } from '@/app/chat/sidebar/portal/portal-agent-screen'
-import { useSimplifiedAgents } from '@/app/chat/sidebar/use-simplified-agents'
+import { OverviewAgentScreen, useScreenBot } from '@/app/chat/sidebar/portal/portal-agent-screen'
+import { shortAgentName, useSimplifiedAgents } from '@/app/chat/sidebar/use-simplified-agents'
 import { useChatOwner } from '@/app/chat/use-chat-owner'
 import { mutateAndRefreshCronJobs, refreshCronJobs } from '@/app/cron/cron-actions'
 import { CRON_ROUTE } from '@/app/routes'
@@ -17,8 +17,11 @@ import { normalizeRoutineConnectionId } from '@/app/routines/routine-source'
 import { useAgentRoutinesState } from '@/app/routines/routines-by-agent'
 import { openRoutineSheet, refOf, selectRoutine } from '@/app/routines/routines-store'
 import { useRoutinesLoadRetry } from '@/app/routines/use-routines-load-retry'
+import { useSidebarEdges } from '@/app/shell/titlebar-controls'
 import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { AgentOrb } from '@/components/ui/agent-orb'
+import { Button } from '@/components/ui/button'
+import { Codicon } from '@/components/ui/codicon'
 import { PixelIcon } from '@/components/ui/pixel-icon'
 import { Switch } from '@/components/ui/switch'
 import { Tip } from '@/components/ui/tooltip'
@@ -30,7 +33,10 @@ import { openExternalLink } from '@/lib/external-link'
 import { Plus } from '@/lib/icons'
 import { localPreviewTarget } from '@/lib/local-preview'
 import type { PixelIconName } from '@/lib/pixel-icon-registry'
+import { queryClient } from '@/lib/query-client'
 import { useStoreSelector, useStoresSelector } from '@/lib/use-session-slice'
+import { ROSTER_KEY, saveBotMeta } from '@/plugins/hermes-bots/data'
+import type { RosterRow } from '@/plugins/hermes-bots/types'
 import { artifactPreviewTarget, type ArtifactRecord } from '@/store/artifacts'
 import { $clarifyRequests } from '@/store/clarify'
 import { $cloudDialFailures } from '@/store/cloud-dial-failure'
@@ -42,7 +48,7 @@ import { $fleetRoster } from '@/store/fleet-roster'
 import { activeGatewayConnectionId } from '@/store/gateway'
 import { $showsAdvancedChrome } from '@/store/interface-mode'
 import { machineReachable, machineRowFactsNow } from '@/store/machine-status'
-import { notifyError } from '@/store/notifications'
+import { notify, notifyError } from '@/store/notifications'
 import { $activeOverviewContribution } from '@/store/overview-contributions'
 import { machineOrderKey } from '@/store/portal-agent-order'
 import { openPreview } from '@/store/preview'
@@ -83,7 +89,12 @@ interface NeedsItem {
 }
 
 /** The review card that belongs to the active chat, when the chat has one. */
-const approvalLabel = (request: { command?: string; description?: string; risk?: string; target?: unknown }): string => {
+const approvalLabel = (request: {
+  command?: string
+  description?: string
+  risk?: string
+  target?: unknown
+}): string => {
   const target = request.target
 
   if (target && typeof target === 'object') {
@@ -155,9 +166,12 @@ function useNeedsItems(runtimeId: null | string, focusedId: null | string): Need
 function reachesAgent(roster: DesktopAgentRoster | null, connectionId: null | string | undefined): boolean {
   const target = connectionId ?? roster?.primaryConnectionId
   // The window's own machine reads its live gateway, not a pooled side socket to it (named profiles).
-  const own = target && machineOrderKey(target) === machineOrderKey($activeConnectionId.get() ?? roster?.primaryConnectionId)
+  const own =
+    target && machineOrderKey(target) === machineOrderKey($activeConnectionId.get() ?? roster?.primaryConnectionId)
 
-  return target ? machineReachable(target, roster, machineRowFactsNow(target), own ? $gatewayState.get() : undefined) : true
+  return target
+    ? machineReachable(target, roster, machineRowFactsNow(target), own ? $gatewayState.get() : undefined)
+    : true
 }
 
 function resolveSessionState(
@@ -197,7 +211,9 @@ function useAgentStatus(
     [$fleetRoster, $connectionSockets, $connectionsRegistry, $cloudDialFailures, $activeConnectionId, $gatewayState],
     () => reachesAgent($fleetRoster.get(), connectionId)
   )
-  const stateNeedsInput = useStoreSelector($sessionStates, states => Boolean(resolveSessionState(states, runtimeId, focusedId)?.needsInput))
+  const stateNeedsInput = useStoreSelector($sessionStates, states =>
+    Boolean(resolveSessionState(states, runtimeId, focusedId)?.needsInput)
+  )
 
   const stateBusy = useStoreSelector($sessionStates, states => {
     const state = resolveSessionState(states, runtimeId, focusedId)
@@ -250,10 +266,9 @@ function focusReviewTarget() {
 
   target.scrollIntoView?.({ block: 'nearest' })
 
-  const focusable =
-    target.matches('a, button, input, select, textarea, [tabindex]')
-      ? target
-      : target.querySelector<HTMLElement>('a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+  const focusable = target.matches('a, button, input, select, textarea, [tabindex]')
+    ? target
+    : target.querySelector<HTMLElement>('a, button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
 
   focusable?.focus()
 }
@@ -325,6 +340,7 @@ function OverviewPaneHost() {
 }
 
 const NO_SESSIONS: SessionInfo[] = []
+type OverviewTab = 'details' | 'library' | 'computer'
 
 /** The name and orb the sidebar row shows for this chat's agent (Bot Mode title, display name, the
  *  machine its artwork is stored under), never a hard-coded default. A draft with no pinned machine
@@ -341,6 +357,116 @@ function useOverviewAgent(connectionId: string | undefined, sessionId: null | st
   const fallback = inFront ? agentLabel(name) : defaultAgentDisplayName(name)
 
   return { name: agent?.label ?? fallback, orbConnectionId: agent?.connectionId ?? connectionId }
+}
+
+/** An agent's label is the part of its Bot Mode title after ` · ` (`Poteto · Personal assistant`):
+ *  the sidebar tiles, titlebar and composer already read the name before it (`shortAgentName`). */
+export function agentTitleLabel(title: string): string {
+  const at = title.indexOf(' · ')
+
+  return at < 0 ? '' : title.slice(at + 3).trim()
+}
+
+/** One line of label text: no line breaks, no ` · ` (it is the name/label separator). */
+function cleanLabel(value: string): string {
+  return value.replace(/\s*·\s*/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** Saves a label into the agent's own title (`name · label`, or just the name when cleared), through
+ *  the same Bot Mode metadata save Edit Profile uses: this window at once, then profile.yaml. */
+async function saveAgentLabel(bot: RosterRow, name: string, label: string) {
+  try {
+    const { serverOutcome } = await saveBotMeta(bot, { title: label ? `${name} · ${label}` : name })
+
+    if (serverOutcome === 'persisted') {
+      void queryClient.invalidateQueries({ queryKey: ROSTER_KEY })
+    } else if (serverOutcome === 'failed') {
+      notify({ kind: 'warning', message: 'Label saved on this computer only' })
+    }
+  } catch (error) {
+    notifyError(error, 'Could not save the label')
+  }
+}
+
+const LABEL_MAX = 60
+
+/** "Add a label" under the agent's name: click to type, Enter or leaving the field saves, Escape
+ *  cancels. The saved label then reads in its place and clicking it edits it again. */
+function OverviewAgentLabel({ connectionId, name, profile }: { connectionId: null | string; name: string; profile: string }) {
+  const bot = useScreenBot(connectionId, profile)
+  const shortName = shortAgentName(name)
+  const label = agentTitleLabel(name)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const settled = useRef(true)
+
+  useLayoutEffect(() => {
+    if (editing) {
+      inputRef.current?.focus()
+      inputRef.current?.select()
+    }
+  }, [editing])
+
+  const begin = () => {
+    settled.current = false
+    setDraft(label)
+    setEditing(true)
+  }
+
+  const finish = (save: boolean) => {
+    if (settled.current) {
+      return
+    }
+
+    settled.current = true
+    setEditing(false)
+    const next = cleanLabel(draft).slice(0, LABEL_MAX)
+
+    if (save && next !== label) {
+      void saveAgentLabel(bot, shortName, next)
+    }
+  }
+
+  if (editing) {
+    return (
+      <input
+        aria-label="Agent label"
+        className="portal-overview-label-input"
+        maxLength={LABEL_MAX}
+        onBlur={() => finish(true)}
+        onChange={event => setDraft(event.target.value)}
+        onKeyDown={event => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            finish(true)
+          } else if (event.key === 'Escape') {
+            event.preventDefault()
+            event.stopPropagation()
+            finish(false)
+          }
+        }}
+        placeholder="Add a label"
+        ref={inputRef}
+        size={Math.max(12, draft.length + 1)}
+        spellCheck={false}
+        type="text"
+        value={draft}
+      />
+    )
+  }
+
+  return (
+    <button
+      aria-label={label ? `Label: ${label}. Edit label` : 'Add a label'}
+      className="portal-overview-label-button"
+      data-empty={label ? undefined : ''}
+      onClick={begin}
+      type="button"
+    >
+      {label || 'Add a label'}
+    </button>
+  )
 }
 
 interface OverviewRoutinesSectionProps {
@@ -469,11 +595,13 @@ function OverviewPaneContent() {
   const { pending, toggle } = useRoutineToggle(owner.connectionId, owner.profile)
   const profile = owner.profile ?? ambientProfile
   const { name, orbConnectionId } = useOverviewAgent(owner.connectionId, focusedId, profile)
+  const { right } = useSidebarEdges()
+  const [activeTab, setActiveTab] = useState<OverviewTab>('details')
   const [itemFilter, setItemFilter] = useState<'all' | 'artifacts' | 'files' | 'links'>('all')
 
   const openRoutine = (job: (typeof routines)[number]) => {
     selectRoutine(refOf({ ...job, profile: job.profile ?? profile ?? 'default' }))
-    navigate(CRON_ROUTE)
+    void navigate(CRON_ROUTE)
   }
 
   /** The Routines page creates on this window's machine. A bot whose owner is another machine
@@ -523,7 +651,11 @@ function OverviewPaneContent() {
   ]
 
   const itemKinds = [
-    items.artifacts.length > 0 && { count: items.artifacts.length, id: 'artifacts' as const, label: copy.tabs.artifacts },
+    items.artifacts.length > 0 && {
+      count: items.artifacts.length,
+      id: 'artifacts' as const,
+      label: copy.tabs.artifacts
+    },
     items.files.length > 0 && { count: items.files.length, id: 'files' as const, label: copy.tabs.files },
     items.links.length > 0 && { count: items.links.length, id: 'links' as const, label: copy.tabs.web }
   ].filter((entry): entry is { count: number; id: 'artifacts' | 'files' | 'links'; label: string } => Boolean(entry))
@@ -531,25 +663,64 @@ function OverviewPaneContent() {
   const activeFilter = itemFilter !== 'all' && itemKinds.some(kind => kind.id === itemFilter) ? itemFilter : 'all'
   const visibleItems = activeFilter === 'all' ? itemRows : itemRows.filter(row => row.kind === activeFilter)
 
+  const copyConversationLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href)
+      notify({ kind: 'success', message: 'Conversation link copied' })
+    } catch (error) {
+      notifyError(error, 'Unable to copy conversation link')
+    }
+  }
+
   return (
     <section
       aria-label="Overview"
       className="portal-overview"
+      data-overview-tab={activeTab}
       // Simple mode draws no zone header above the overview-only side panel, so the pane gets a
       // thin drag band at its top edge; Advanced already has the strip's drag band above it.
       data-top-drag={advancedChrome ? undefined : ''}
     >
+      <div className="portal-overview-toolbar" data-slot="portal-overview-toolbar">
+        <Tip label="Copy conversation link" placement="toolbar">
+          <Button
+            aria-label="Copy conversation link"
+            className="portal-overview-toolbar-button"
+            onClick={() => void copyConversationLink()}
+            size="icon-titlebar"
+            type="button"
+            variant="ghost"
+          >
+            <Codicon name="copy" />
+          </Button>
+        </Tip>
+        <Tip label="Close agent info" placement="toolbar">
+          <Button
+            aria-label="Close agent info"
+            className="portal-overview-toolbar-button"
+            onClick={() => right.toggle()}
+            size="icon-titlebar"
+            type="button"
+            variant="ghost"
+          >
+            <span aria-hidden className="portal-overview-close-glyph">
+              ×
+            </span>
+          </Button>
+        </Tip>
+      </div>
       <div className="portal-overview-inner">
         <header className="portal-overview-agent" data-section="agent">
           <span className="portal-overview-orb">
-            <AgentOrb
-              className="portal-overview-orb-tile"
-              connectionId={orbConnectionId}
-              profile={profile}
-              size={88}
-            />
+            <AgentOrb className="portal-overview-orb-tile" connectionId={orbConnectionId} profile={profile} size={88} />
           </span>
-          <h2 className="portal-overview-name">{name}</h2>
+          <h2 className="portal-overview-name">{shortAgentName(name)}</h2>
+          <OverviewAgentLabel
+            connectionId={owner.connectionId ?? null}
+            key={`${owner.connectionId ?? ''}\u0000${profile || 'default'}`}
+            name={name}
+            profile={profile || 'default'}
+          />
           <p aria-live="polite" className="portal-overview-status">
             <span aria-hidden className="portal-overview-status-dot" data-status={status} />
             <span className="portal-overview-status-word" data-status={status}>
@@ -557,6 +728,48 @@ function OverviewPaneContent() {
             </span>
           </p>
         </header>
+
+        <nav aria-label="Agent details" className="portal-overview-tabs" role="tablist">
+          {(
+            [
+              ['details', 'Details'],
+              ['library', 'Library'],
+              ['computer', 'Computer']
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              aria-selected={activeTab === value}
+              className="portal-overview-tab"
+              data-active={activeTab === value ? 'true' : undefined}
+              id={`overview-tab-${value}`}
+              key={value}
+              onClick={() => setActiveTab(value)}
+              onKeyDown={event => {
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight' && event.key !== 'Home' && event.key !== 'End') {
+                  return
+                }
+
+                event.preventDefault()
+                const tabs = ['details', 'library', 'computer'] as const
+                const current = tabs.indexOf(value)
+                const next =
+                  event.key === 'Home'
+                    ? 0
+                    : event.key === 'End'
+                      ? tabs.length - 1
+                      : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+
+                setActiveTab(tabs[next])
+                document.getElementById(`overview-tab-${tabs[next]}`)?.focus()
+              }}
+              role="tab"
+              tabIndex={activeTab === value ? 0 : -1}
+              type="button"
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
 
         {needs.length > 0 && (
           <section className="portal-overview-section" data-section="needs">
@@ -576,6 +789,15 @@ function OverviewPaneContent() {
         )}
 
         <OverviewAgentScreen connectionId={owner.connectionId ?? null} profile={profile || 'default'} />
+
+        {activeTab === 'computer' && (
+          <section className="portal-overview-section portal-overview-computer-fallback" data-section="computer-empty">
+            <h3 className="portal-overview-section-label">Computer</h3>
+            <div className="portal-overview-card">
+              <p className="portal-overview-empty">Bot computer preview appears here when screen access is active</p>
+            </div>
+          </section>
+        )}
 
         <OverviewRoutinesSection
           authFailed={routinesAuthFailed}

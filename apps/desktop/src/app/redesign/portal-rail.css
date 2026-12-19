@@ -1,0 +1,357 @@
+/* Portal Titlebar + Far-Left Icon Rail (r6-T).
+   Strictly monochrome UI chrome (black/white/neutral gray) in light and dark mode.
+   Loads after conversation-parity.css in portal-stylesheets.ts so shell geometry overrides win cleanly. */
+
+:root[data-shell='portal'] {
+  --portal-titlebar-height: 2.75rem; /* 44px */
+  --portal-icon-rail-width: 3.5rem; /* 56px */
+  --portal-titlebar-traffic-inset: max(var(--window-native-start, 0px), 4.875rem); /* >=78px on macOS */
+  --portal-rail-bg: #e8e8e8;
+  --portal-rail-divider: rgba(0, 0, 0, 0.14);
+}
+
+:root[data-shell='portal'].dark {
+  --portal-rail-bg: #000000;
+  --portal-rail-divider: rgba(255, 255, 255, 0.14);
+}
+
+html[data-hermes-desktop-host='browser']:root[data-shell='portal'] {
+  --portal-titlebar-traffic-inset: 0.75rem;
+}
+
+/* ── Top Full-Width Titlebar ──────────────────────────────────────────────────────────────── */
+
+:root[data-shell='portal'] .portal-titlebar {
+  position: fixed;
+  z-index: 40;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  block-size: var(--portal-titlebar-height);
+  padding-inline-start: var(--portal-titlebar-traffic-inset);
+  padding-inline-end: max(var(--window-controls-right, 0px), 0.75rem);
+  background: var(--portal-rail-bg);
+  border: 0;
+  border-block-end: 1px solid var(--portal-rail-divider);
+  color: var(--portal-text-primary);
+  user-select: none;
+  -webkit-app-region: drag;
+}
+
+html[data-hermes-desktop-host='browser']:root[data-shell='portal'] .portal-titlebar {
+  -webkit-app-region: no-drag;
+}
+
+:root[data-shell='portal'] .portal-titlebar-nav {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.125rem;
+  -webkit-app-region: no-drag;
+}
+
+:root[data-shell='portal'] .portal-titlebar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.75rem; /* 28px */
+  block-size: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--portal-text-secondary);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+:root[data-shell='portal'] .portal-titlebar-btn:hover:not(:disabled) {
+  background: var(--portal-surface-row-hover);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal'] .portal-titlebar-btn:active:not(:disabled) {
+  background: var(--portal-surface-control-pressed);
+}
+
+:root[data-shell='portal'] .portal-titlebar-btn:disabled {
+  color: var(--portal-text-quaternary);
+  opacity: 0.45;
+  cursor: default;
+}
+
+:root[data-shell='portal'] .portal-titlebar-btn:focus-visible {
+  outline: 1.5px solid var(--portal-focus-ring-color);
+  outline-offset: 1px;
+}
+
+/* ── Titlebar Session Tabs ────────────────────────────────────────────────────────────────── */
+
+:root[data-shell='portal'] .portal-titlebar-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-app-region: drag;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 13.75rem; /* 220px */
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.4375rem;
+  block-size: 1.75rem; /* 28px */
+  padding-inline: 0.5rem;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--portal-text-secondary);
+  font-family: var(--portal-font-body);
+  font-size: 0.78125rem; /* 12.5px */
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab:hover {
+  background: var(--portal-surface-row-hover);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab[data-active='true'] {
+  background: var(--portal-surface-selected);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab:focus-visible {
+  outline: 1.5px solid var(--portal-focus-ring-color);
+  outline-offset: -1px;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab-avatar {
+  flex: 0 0 auto;
+  inline-size: 1rem; /* 16px */
+  block-size: 1rem;
+}
+
+:root[data-shell='portal'] .portal-titlebar-page-tab {
+  cursor: default;
+}
+
+:root[data-shell='portal'] .portal-titlebar-page-icon {
+  flex: 0 0 auto;
+  color: var(--portal-text-secondary);
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab-close {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  margin-inline-end: -0.1875rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--portal-text-tertiary);
+  opacity: 0;
+  cursor: pointer;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab:is(:hover, :focus-within) .portal-titlebar-tab-close {
+  opacity: 1;
+}
+
+:root[data-shell='portal'] .portal-titlebar-tab-close:hover {
+  background: var(--portal-surface-control-hover);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal'] .portal-titlebar-new-tab {
+  flex: 0 0 auto;
+}
+
+/* ── Far-Left Icon Rail ───────────────────────────────────────────────────────────────────── */
+
+:root[data-shell='portal'] .portal-icon-rail {
+  position: fixed;
+  z-index: 35;
+  inset: var(--portal-titlebar-height) auto 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  inline-size: var(--portal-icon-rail-width);
+  padding-block: 0.5rem 0.75rem;
+  background: var(--portal-rail-bg);
+  border: 0;
+  border-inline-end: 1px solid var(--portal-rail-divider);
+  user-select: none;
+}
+
+:root[data-shell='portal'] .portal-icon-rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+:root[data-shell='portal'] .portal-icon-rail-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 2.25rem; /* 36px */
+  block-size: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.625rem; /* 10px */
+  background: transparent;
+  color: var(--portal-text-tertiary);
+  cursor: pointer;
+}
+
+:root[data-shell='portal'] .portal-icon-rail-button:hover {
+  background: var(--portal-surface-row-hover);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal'] .portal-icon-rail-button[data-active='true'],
+:root[data-shell='portal'] .portal-icon-rail-button[aria-current='page'] {
+  background: var(--portal-surface-selected);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal'] .portal-icon-rail-button:focus-visible {
+  outline: 1.5px solid var(--portal-focus-ring-color);
+  outline-offset: 2px;
+}
+
+:root[data-shell='portal'] .portal-icon-rail-badge {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-end: 0.125rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 0.875rem;
+  block-size: 0.875rem;
+  padding-inline: 0.25rem;
+  border-radius: 999px;
+  background: var(--portal-text-primary);
+  color: var(--ui-bg-chrome);
+  font-size: 0.5625rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-shell='portal'] :is(.portal-titlebar-btn, .portal-titlebar-tab, .portal-icon-rail-button) {
+    transition:
+      background-color 120ms ease,
+      color 120ms ease,
+      opacity 120ms ease;
+  }
+
+  :root[data-shell='portal'] .portal-titlebar-tab-close {
+    transition: opacity 120ms ease, background-color 120ms ease;
+  }
+}
+
+/* ── Layout Grid Integration (titlebar full width; under it rail | sidebar | conv | insp) ── */
+
+@media (min-width: 640px) {
+  :root[data-shell='portal'] {
+    --portal-workspace-inset-top: var(--portal-titlebar-height);
+    --portal-workspace-inset-start: var(--portal-icon-rail-width);
+  }
+
+  /* Old 6px top drag strip is replaced by the full 44px .portal-titlebar. */
+  :root[data-shell='portal'] [data-contrib-shell]::before {
+    display: none;
+  }
+
+  :root[data-shell='portal'] [data-slot='layout-cover'] {
+    margin-block-start: var(--portal-titlebar-height) !important;
+    margin-inline-start: var(--portal-icon-rail-width) !important;
+    margin-inline-end: 0 !important;
+    margin-block-end: 0 !important;
+  }
+
+  :root[data-shell='portal'] [data-slot='layout-cover']::before,
+  :root[data-shell='portal'] [data-slot='layout-cover']::after {
+    display: none;
+  }
+
+  :root[data-shell='portal'] [data-slot='layout-tree'] {
+    border: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    box-shadow: none;
+  }
+
+  :root[data-shell='portal'] [data-overlay-surface][data-page-surface]:not([data-in-tile]) {
+    z-index: 30;
+    inset-block-start: var(--portal-titlebar-height) !important;
+    inset-inline-start: var(--portal-icon-rail-width) !important;
+    inset-inline-end: 0 !important;
+    inset-block-end: 0 !important;
+    padding: 0 !important;
+  }
+
+  :root[data-shell='portal'] [data-overlay-surface][data-page-surface]:not([data-in-tile]) [data-glass-raised] {
+    border: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+    box-shadow: none;
+  }
+
+  :root[data-shell='portal'] [data-overlay-surface][data-page-surface]:not([data-in-tile]) [data-glass-raised]::after {
+    display: none;
+  }
+}
+
+@media (max-width: 639.98px) {
+  :root[data-shell='portal'] .portal-icon-rail {
+    display: none;
+  }
+
+  :root[data-shell='portal'] [data-slot='layout-cover'] {
+    margin-block-start: var(--portal-titlebar-height) !important;
+    margin-inline-start: 0 !important;
+  }
+
+  :root[data-shell='portal'] [data-overlay-surface][data-page-surface]:not([data-in-tile]) {
+    z-index: 30;
+    inset-block-start: var(--portal-titlebar-height) !important;
+    inset-inline-start: 0 !important;
+    inset-inline-end: 0 !important;
+    inset-block-end: 0 !important;
+    padding: 0 !important;
+  }
+}

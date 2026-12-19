@@ -1,0 +1,175 @@
+/* Compact roster list pass. This file intentionally sits after sidebar-parity.css so the
+   list density can change without changing shared sidebar primitives. */
+:root[data-shell='portal'] {
+  --portal-list-row-hover: #f1f1f1;
+  --portal-list-row-active: #e8e8e8;
+  --portal-list-muted: #737373;
+  --portal-list-focus: #9a9a9a;
+}
+
+:root[data-shell='portal'].dark,
+:root[data-shell='portal'][data-theme='dark'] {
+  --portal-list-row-hover: #202020;
+  --portal-list-row-active: #292929;
+  --portal-list-muted: #999999;
+  --portal-list-focus: #777777;
+}
+
+/* Agent cards retain the two-line avatar treatment. Their body rows are single-line chats. */
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-item {
+  margin-block: 2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-row {
+  min-block-size: 30px;
+  block-size: 30px;
+  border-radius: 8px;
+  gap: 6px;
+  padding-inline: 8px;
+  color: var(--portal-text-primary, #171717);
+  font-size: 13px;
+  line-height: 18px;
+  transition: background-color 120ms ease;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-row:hover,
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-session-row:hover {
+  background: var(--portal-list-row-hover);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-row[aria-current='page'],
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-session-row[aria-current='page'] {
+  background: var(--portal-list-row-active);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-open,
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-session-open {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-size: 13px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-title,
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-session-title {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-meta,
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-session-meta {
+  flex: 0 0 auto;
+  color: var(--portal-list-muted);
+  font-size: 11px;
+  line-height: 14px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-row-action,
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-row-action {
+  block-size: 24px;
+  inline-size: 24px;
+}
+
+/* Project folders are compact and keep their count quiet. */
+:root[data-shell='portal'] .portal-sidebar .portal-project-group {
+  margin-block: 2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-row {
+  min-block-size: 30px;
+  block-size: 30px;
+  border-radius: 8px;
+  padding-inline: 8px;
+  color: var(--portal-text-primary, #171717);
+  font-size: 13px;
+  transition: background-color 120ms ease;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-row:hover {
+  background: var(--portal-list-row-hover);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-icon {
+  flex: 0 0 auto;
+  color: var(--portal-list-muted);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-count {
+  flex: 0 0 auto;
+  color: var(--portal-list-muted);
+  font-size: 11px;
+  font-variant-numeric: normal;
+  letter-spacing: normal;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-chevron {
+  flex: 0 0 auto;
+  color: var(--portal-list-muted);
+  transition: transform 140ms ease;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-row[aria-expanded='true'] .portal-project-chevron {
+  transform: rotate(90deg);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats {
+  margin-inline-start: 12px;
+  padding-inline-start: 8px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-project-chats .portal-session-item {
+  margin-block: 2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-session-more {
+  min-block-size: 26px;
+  block-size: 26px;
+  justify-content: flex-start;
+  padding-inline: 8px;
+  border-radius: 8px;
+  color: var(--portal-list-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-session-more:hover {
+  background: var(--portal-list-row-hover);
+  color: var(--portal-text-primary, #171717);
+}
+
+/* Mouse focus should not paint the thick shared ring. Keyboard focus keeps a quiet inset cue. */
+:root[data-shell='portal'] .portal-sidebar .portal-section-title:focus,
+:root[data-shell='portal'] .portal-sidebar .portal-project-row:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-section-title:focus-visible,
+:root[data-shell='portal'] .portal-sidebar .portal-project-row:focus-visible {
+  outline: 1.5px solid var(--portal-list-focus);
+  outline-offset: -1.5px;
+  box-shadow: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-section-title:hover,
+:root[data-shell='portal'] .portal-sidebar .portal-project-row:hover {
+  background: var(--portal-list-row-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell='portal'] .portal-sidebar .portal-project-chevron,
+  :root[data-shell='portal'] .portal-sidebar .portal-agent-body-clip .portal-session-row,
+  :root[data-shell='portal'] .portal-sidebar .portal-project-row {
+    transition: none;
+  }
+}

@@ -20,6 +20,8 @@ export interface AgentOrbPickerProps {
   profile?: null | string
   /** Disable color changes (e.g. locked default agent if needed). */
   disableColors?: boolean
+  /** Hide the 8-color swatch row when a parent sheet already renders color swatches. */
+  hideColors?: boolean
   /** Show the 256-artwork grid immediately (true in dialogs; can be toggled in inline settings). */
   showGrid?: boolean
   /** Label for the color swatch group (a11y). */
@@ -40,6 +42,7 @@ export function AgentOrbPicker({
   color,
   colorLabel = 'Color mask',
   disableColors = false,
+  hideColors = false,
   index,
   inverted,
   onColor,
@@ -72,20 +75,22 @@ export function AgentOrbPicker({
   return (
     <div className="portal-orb-picker" data-slot="agent-orb-picker">
       <div className="portal-orb-picker-controls">
-        <div aria-label={colorLabel} className="portal-orb-mask-row" role="group">
-          {PORTAL_AGENT_MASKS.map(mask => (
-            <button
-              aria-label={mask.label}
-              aria-pressed={mask.id === currentMask.id}
-              className="portal-orb-mask-btn"
-              disabled={disableColors && mask.id !== currentMask.id}
-              key={mask.id}
-              onClick={() => onColor(mask.hue)}
-              style={{ ['--agent-swatch-color' as string]: mask.token }}
-              type="button"
-            />
-          ))}
-        </div>
+        {!hideColors ? (
+          <div aria-label={colorLabel} className="portal-orb-mask-row" role="group">
+            {PORTAL_AGENT_MASKS.map(mask => (
+              <button
+                aria-label={mask.label}
+                aria-pressed={mask.id === currentMask.id}
+                className="portal-orb-mask-btn"
+                disabled={disableColors && mask.id !== currentMask.id}
+                key={mask.id}
+                onClick={() => onColor(mask.hue)}
+                style={{ ['--agent-swatch-color' as string]: mask.token }}
+                type="button"
+              />
+            ))}
+          </div>
+        ) : null}
 
         <div className="portal-orb-picker-actions">
           <Button

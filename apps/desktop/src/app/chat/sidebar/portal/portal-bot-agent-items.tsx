@@ -32,6 +32,7 @@ import { botRosterMeta } from '@/plugins/hermes-bots/routing'
 import { toggleBotScreenAutoOpen } from '@/plugins/hermes-bots/screen-open'
 import type { RosterRow } from '@/plugins/hermes-bots/types'
 import { $botSections, botSectionId, createBotSection, moveBotsToSection } from '@/plugins/hermes-bots/user-sections'
+import { $portalPinnedAgents, agentSidebarKey, setPortalAgentPinned } from '@/store/agent-sidebar-preferences'
 import { refreshFleetRoster } from '@/store/fleet-roster'
 import { notify, notifyError } from '@/store/notifications'
 import { refreshProfiles } from '@/store/profile'
@@ -144,14 +145,22 @@ export function PortalBotAgentItems({ agent, kit }: { agent: SimplifiedAgent; ki
   const owner = agentOwner(agent)
   const bot = useScreenBot(owner.connectionId, owner.profile)
   const botMeta = botRosterMeta(bot, meta)
-  const pinned = isBotPinned(bot, meta)
+  const genericPinned = useStore($portalPinnedAgents).includes(agentSidebarKey(owner))
+  const botPinned = isBotPinned(bot, meta)
+  const pinned = genericPinned || botPinned
   const groups = botGroups(botMeta)
   const hasRecent = Boolean(botRecentSession(bot))
 
   const togglePin = () => {
+    const nextPinned = !pinned
+    setPortalAgentPinned(owner, nextPinned)
+
+    if (botPinned === nextPinned) {
+      return
+    }
+
     void ensureBotMetadata(bot)
       .then(current => {
-        const nextPinned = !current.pinned
         void saveBotMeta(bot, { pinned: nextPinned })
         notify({
           kind: 'info',

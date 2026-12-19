@@ -282,10 +282,10 @@ describe('useWorkspaceStatusbarItem', () => {
           sessionCount: 1
         }
       ])
-      // The check is a pixel icon in the portal shell and a Tabler icon in the classic one.
+      // The check uses the same Tabler vector in both shells.
       const tickedProjects = () =>
         ['Hermes Desktop', 'Docs Site'].filter(name =>
-          screen.getByRole('menuitem', { name }).querySelector('svg[data-pixel-icon="check"], svg.tabler-icon-check')
+          screen.getByRole('menuitem', { name }).querySelector('svg.tabler-icon-check')
         )
 
       const { unmount } = render(<WorkspaceBarHarness currentCwd="/home/me" portal={portal} />)

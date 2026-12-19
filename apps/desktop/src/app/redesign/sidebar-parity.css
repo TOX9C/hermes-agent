@@ -1,0 +1,1305 @@
+/* Sidebar parity pass for the Grokbot reference roster. Keep this layer last so it can
+   normalize the existing redesign without changing shared theme tokens. */
+:root[data-shell='portal'] .portal-sidebar {
+  background: #ffffff;
+  color: #171717;
+}
+
+/* Reserve the title-bar band for macOS traffic lights. The header begins below it at every
+   docked width, so the menu and title cannot share the controls' row. */
+:root[data-shell='portal'] .portal-sidebar-content {
+  position: relative;
+  padding-top: 2.75rem;
+  padding-bottom: 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-head {
+  min-height: 2.25rem;
+  position: relative;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0.25rem 0.625rem 0.5rem;
+  margin-inline: -0.625rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-brand {
+  position: absolute;
+  inset-inline-start: auto;
+  inset-inline-end: 3rem;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-wordmark {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar-workspace-trigger,
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-search-toggle {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
+  color: #737373;
+}
+
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] {
+  position: absolute;
+  inset-inline-end: 0.625rem;
+  top: 0.25rem;
+  gap: 0.125rem;
+}
+
+/* Header actions (+, sort/filter, …) are all visible in the reference header. */
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] > * {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-shell='portal'] .portal-sidebar-search-row {
+  display: block;
+  order: 0;
+  margin-block: 0.125rem 0.625rem;
+  padding-inline: 0.125rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-search {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--portal-stroke-divider);
+  border-radius: 0.625rem;
+  background: var(--portal-surface-control);
+  box-shadow: none;
+  opacity: 1;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-search:has(input:focus-visible),
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-search:focus-within {
+  border-color: var(--portal-stroke-field);
+  background: var(--portal-surface-control);
+  box-shadow: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar-search input {
+  width: 100%;
+  color: #171717;
+  font-size: 0.9375rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-search input::placeholder {
+  color: #737373;
+}
+
+/* The picker belongs at the bottom account surface in the reference. Keep the new-chat action
+   available while giving it one clean, full-width target. */
+:root[data-shell='portal'] .portal-new-session {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0.625rem;
+  top: 2.75rem;
+  width: 2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main {
+  width: 2rem;
+  height: 2rem;
+  min-width: 0;
+  justify-content: center;
+  border-radius: inherit;
+  background: transparent;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main .portal-new-session-label,
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main .portal-kbd {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main .portal-new-session-icon {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-picker {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account {
+  flex: 0 0 auto;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.625rem 0.625rem;
+  border-top: 1px solid #e5e5e5;
+  background: #ffffff;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher'] > button {
+  min-height: 2.5rem;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding-inline: 0.375rem;
+  border-radius: 0.75rem;
+  color: #171717;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account .profile-switcher-avatar {
+  flex: 0 0 auto;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher'] > button:hover,
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher'] > button[data-state='open'] {
+  background: #f1f1f1;
+}
+
+/* Group captions are quiet labels. Counts and the adjacent machine/chat action add noise at this
+   density, while row-level dots and timestamps retain the useful state signal. */
+:root[data-shell='portal'] .portal-sidebar .portal-section-count,
+:root[data-shell='portal'] .portal-sidebar .portal-nav-row-count {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-section'] > .portal-section-header .portal-section-action,
+:root[data-shell='portal'] .portal-sidebar [data-slot='gateway-heading'] > .portal-section-action {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-section-label {
+  color: var(--portal-text-tertiary, #8c8c8c);
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-section-header {
+  min-block-size: 1.75rem;
+  padding-inline: 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-machine-row {
+  min-height: 1.75rem;
+  padding-inline: 0.5rem;
+  color: #737373;
+  font-size: 0.75rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-machine-status {
+  color: #a3a3a3;
+  font-size: 0.6875rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-machine-row svg,
+:root[data-shell='portal'] .portal-sidebar .portal-device-caret,
+:root[data-shell='portal'] .portal-sidebar [data-slot='gateway-heading'] .portal-section-action {
+  opacity: 0.5;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
+  min-height: 4rem;
+  border-radius: 0.75rem;
+  padding: 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-name {
+  color: #171717;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle,
+:root[data-shell='portal'] .portal-sidebar .portal-session-meta {
+  overflow: hidden;
+  color: #737373;
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-session-row {
+  min-height: 4rem;
+  border-radius: 0.75rem;
+  padding-inline: 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-session-row[aria-current='page'],
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'][data-active-agent] {
+  background: #eeeeee;
+}
+
+/* Reference rows use a generous avatar/name/preview stack and a neutral selected fill. */
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
+  min-height: 3.375rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  background: transparent;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'][data-active-agent],
+:root[data-shell='portal'] .portal-sidebar .portal-session-row[aria-current='page'] {
+  border-color: transparent;
+  background: #ececec;
+  box-shadow: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-name {
+  color: #171717;
+  font-weight: 650;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle,
+:root[data-shell='portal'] .portal-sidebar .portal-session-meta {
+  color: #737373;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle > [aria-hidden] {
+  display: none;
+}
+
+/* Menus follow the neutral light/dark reference surfaces. */
+:root[data-shell='portal'] .portal-nav-menu,
+:root[data-shell='portal'] .portal-agent-menu {
+  border: 1px solid #e5e5e5;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  color: #171717;
+  box-shadow: 0 12px 30px rgb(0 0 0 / 14%);
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-radix-popper-content-wrapper] [role='menuitem'] {
+  min-height: 2.25rem;
+  border-radius: 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-radix-popper-content-wrapper] [role='menuitem'][data-destructive] {
+  color: #dc2626;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar {
+  background: #111111;
+  color: #f5f5f5;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-account,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account {
+  border-color: #2a2a2a;
+  background: #111111;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-search,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-search {
+  background: #1f1f1f;
+  color: var(--portal-text-secondary, #c5c5c5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-search-proxy,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-search-proxy {
+  background: #1f1f1f;
+  color: var(--portal-text-tertiary, #999999);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-search-proxy:hover,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-search-proxy:hover {
+  background: #262626;
+  color: var(--portal-text-secondary, #c5c5c5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-search input,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-search input {
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-search input::placeholder,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-search input::placeholder {
+  color: var(--portal-text-tertiary, #999999);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-account [data-slot='profile-switcher'] > button,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account [data-slot='profile-switcher'] > button {
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-account [data-slot='profile-switcher'] > button:hover,
+:root[data-shell='portal'].dark .portal-sidebar-account [data-slot='profile-switcher'] > button[data-state='open'],
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account [data-slot='profile-switcher'] > button:hover,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account [data-slot='profile-switcher'] > button[data-state='open'] {
+  background: var(--portal-sidebar-action-hover, #262626);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar .portal-section-label,
+:root[data-shell='portal'].dark .portal-sidebar .portal-machine-row,
+:root[data-shell='portal'].dark .portal-sidebar .portal-session-meta,
+:root[data-shell='portal'].dark .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-section-label,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-machine-row,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-session-meta,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle {
+  color: var(--portal-text-tertiary, #999999);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar .portal-machine-status,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-machine-status {
+  color: var(--portal-text-secondary, #c5c5c5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar .portal-session-title,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-session-title {
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar [data-slot='agent-heading'] .portal-agent-name,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-name {
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar .portal-session-row[aria-current='page'],
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-session-row[aria-current='page'],
+:root[data-shell='portal'].dark .portal-sidebar [data-slot='agent-heading'][data-active-agent],
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar [data-slot='agent-heading'][data-active-agent] {
+  background: #292929;
+}
+
+:root[data-shell='portal'].dark .portal-nav-menu,
+:root[data-shell='portal'].dark .portal-agent-menu,
+:root[data-shell='portal'][data-theme='dark'] .portal-nav-menu,
+:root[data-shell='portal'][data-theme='dark'] .portal-agent-menu {
+  border-color: #343434;
+  background: #1b1b1b;
+  color: #f5f5f5;
+}
+
+:root[data-shell='portal'].dark [data-radix-popper-content-wrapper] [role='menu'],
+:root[data-shell='portal'][data-theme='dark'] [data-radix-popper-content-wrapper] [role='menu'] {
+  background: var(--portal-surface-floating, #202020);
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark [data-radix-popper-content-wrapper] [role='menuitem'],
+:root[data-shell='portal'].dark [data-radix-popper-content-wrapper] [role='menuitemradio'],
+:root[data-shell='portal'][data-theme='dark'] [data-radix-popper-content-wrapper] [role='menuitem'],
+:root[data-shell='portal'][data-theme='dark'] [data-radix-popper-content-wrapper] [role='menuitemradio'] {
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+/* B1 sidebar surfaces. Keep the existing commands mounted while presenting the quieter
+   reference layout. */
+:root[data-shell='portal'] .portal-sidebar-head {
+  justify-content: space-between;
+  padding: 0.25rem 0.625rem 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-brand {
+  position: static;
+}
+
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] {
+  position: static;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] > * {
+  opacity: 1;
+  pointer-events: auto;
+  position: static;
+}
+
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] > [data-slot='portal-filter-menu'] {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-workspace-trigger,
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-search-toggle,
+:root[data-shell='portal'] .portal-sidebar .portal-new-session,
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main {
+  width: 2rem;
+  height: 2rem;
+  min-height: 2rem;
+  border-radius: 999px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-new-session {
+  position: static;
+  padding: 0;
+  margin: 0;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main {
+  background: transparent;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-account {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3.5rem;
+  padding: 0.375rem 0.625rem 0.5rem;
+  border-top: 0;
+  background: transparent;
+}
+
+:root[data-shell='portal'] .portal-sidebar-user-avatar {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 999px;
+  background: #ececec;
+  color: #171717;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher'] > button {
+  width: auto;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.625rem 0.25rem 0.375rem;
+  border: 1px solid #d4d4d4;
+  border-radius: 999px;
+  background: #fff;
+}
+
+/* Pinned agent tiles: centered flex-wrap grid in normal scroll flow above agent groups. */
+:root[data-shell='portal'] .portal-pinned-agent-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.125rem 0.25rem 0.625rem;
+}
+
+/* Kept at the same weight as the hover/active rules below so they can still paint the tile:
+   the old [data-size][data-variant] qualifier outranked :hover and left every tile flat. */
+:root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 4.75rem;
+  height: 4.75rem;
+  min-width: 0;
+  min-height: 4.75rem;
+  gap: 0.25rem;
+  border-radius: 14px;
+  padding: 0.375rem 0.25rem;
+  background: transparent;
+  color: var(--portal-text-primary, #171717);
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tile:hover,
+:root[data-shell='portal'] .portal-pinned-agent-tile:focus-visible {
+  background: #f4f4f4;
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tile[data-active='true'] {
+  background: #ececec;
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tile[data-active='true']:hover {
+  background: #e5e5e5;
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tile span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 0.875rem;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pinned chats inside their own agent group: small muted pin glyph before the title. */
+:root[data-shell='portal'] .portal-agent-pinned-chats .portal-session-row::before {
+  content: '';
+  flex: 0 0 auto;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-inline-end: 0.125rem;
+  background-color: #8c8c8c;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.902-1.414.707s.512-1.22.707-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='black' d='M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.902-1.414.707s.512-1.22.707-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146'/%3E%3C/svg%3E") center / contain no-repeat;
+  opacity: 0.7;
+}
+
+/* Orphan pinned chats under the tiles: aligned with the agent sections below, no gray box. */
+:root[data-shell='portal'] .portal-orphan-pinned-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0 0.125rem 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-orphan-pinned-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: #171717;
+  font-size: 0.8125rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+:root[data-shell='portal'] .portal-orphan-pinned-row:hover {
+  background: #f3f3f3;
+}
+
+:root[data-shell='portal'] .portal-orphan-pinned-row .portal-pinned-glyph {
+  flex: 0 0 auto;
+  color: #8c8c8c;
+  opacity: 0.75;
+}
+
+:root[data-shell='portal'] .portal-orphan-pinned-avatar {
+  flex: 0 0 auto;
+}
+
+:root[data-shell='portal'] .portal-orphan-pinned-title {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-section'] > .portal-section-header {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='gateway-heading'] {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='gateway-group'] {
+  margin-top: 0;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'] {
+  margin: 0 2px 2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
+  min-height: 2.75rem;
+  margin-top: 0;
+  padding: 0.25rem 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-chat {
+  min-height: 2.25rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-avatar {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='portal-sidebar-head-actions'] > [data-slot='sidebar-search-toggle'] {
+  display: inline-flex;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Dark theme overrides for B1d surfaces */
+:root[data-shell='portal'].dark .portal-sidebar-user-avatar,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-user-avatar,
+html.dark :root[data-shell='portal'] .portal-sidebar-user-avatar {
+  background: #2a2a2a;
+  color: #f5f5f5;
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-tile,
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tile,
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tile {
+  color: #f5f5f5;
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-tile:hover,
+:root[data-shell='portal'].dark .portal-pinned-agent-tile:focus-visible,
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tile:hover,
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tile:focus-visible,
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tile:hover {
+  background: #222222;
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-tile[data-active='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tile[data-active='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tile[data-active='true'] {
+  background: #2a2a2a;
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-tile[data-active='true']:hover,
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tile[data-active='true']:hover,
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tile[data-active='true']:hover {
+  background: #333333;
+}
+
+:root[data-shell='portal'].dark .portal-orphan-pinned-row,
+:root[data-shell='portal'][data-theme='dark'] .portal-orphan-pinned-row,
+html.dark :root[data-shell='portal'] .portal-orphan-pinned-row {
+  color: #f5f5f5;
+}
+
+:root[data-shell='portal'].dark .portal-orphan-pinned-row:hover,
+:root[data-shell='portal'][data-theme='dark'] .portal-orphan-pinned-row:hover,
+html.dark :root[data-shell='portal'] .portal-orphan-pinned-row:hover {
+  background: #202020;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-account [data-slot='profile-switcher'] > button,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account [data-slot='profile-switcher'] > button,
+html.dark :root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher'] > button {
+  border-color: #404040;
+  background: #262626;
+  color: #f5f5f5;
+}
+
+/* ── r6-S: Flush chrome, reference sidebar header, agent row previews, neutral unread dot, Sessions bucket ── */
+
+/* Seamless monochrome chrome surface across titlebar, icon rail, and sidebar. */
+:root[data-shell='portal'] .portal-sidebar,
+:root[data-shell='portal'].dark .portal-sidebar,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar,
+html.dark :root[data-shell='portal'] .portal-sidebar {
+  background: var(--ui-bg-chrome);
+  border-inline-end: 1px solid var(--portal-stroke-hairline, #e5e5e5);
+}
+
+:root[data-shell='portal'] .portal-sidebar-account,
+:root[data-shell='portal'].dark .portal-sidebar-account,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account,
+html.dark :root[data-shell='portal'] .portal-sidebar-account {
+  background: var(--ui-bg-chrome);
+}
+
+/* Titlebar now sits above the sidebar, so drop the legacy traffic-light top padding. */
+:root[data-shell='portal'] .portal-sidebar-content {
+  padding-top: 0.25rem;
+  padding-bottom: 0.5rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-head {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.25rem 0.375rem;
+  margin-inline: 0;
+}
+
+:root[data-shell='portal'] .portal-sidebar-brand {
+  position: static;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-inline-start: 0.25rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-title {
+  color: var(--portal-text-primary, #171717);
+  font-size: 0.9375rem; /* 15px */
+  font-weight: 600;
+  line-height: 1.25rem;
+  letter-spacing: -0.01em;
+}
+
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] {
+  position: static;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] > *,
+:root[data-shell='portal'] [data-slot='portal-sidebar-head-actions'] > [data-slot='portal-sidebar-filter-toggle'] {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-head-btn,
+:root[data-shell='portal'] .portal-sidebar [data-slot='portal-sidebar-filter-toggle'],
+:root[data-shell='portal'] .portal-sidebar .portal-new-session,
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main {
+  width: 1.75rem; /* 28px */
+  height: 1.75rem;
+  min-width: 1.75rem;
+  min-height: 1.75rem;
+  border-radius: 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--portal-text-tertiary, #737373);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-head-btn:hover,
+:root[data-shell='portal'] .portal-sidebar [data-slot='portal-sidebar-filter-toggle']:hover,
+:root[data-shell='portal'] .portal-sidebar .portal-new-session-main:hover {
+  background: var(--portal-surface-row-hover, rgb(0 0 0 / 5%));
+  color: var(--portal-text-primary, #171717);
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='portal-sidebar-filter-toggle'][data-active='true'] {
+  background: var(--portal-surface-selected, rgb(0 0 0 / 8%));
+  color: var(--portal-text-primary, #171717);
+}
+
+/* Agent rows: 36px avatar, bold name, single muted preview line when available, neutral unread dot. */
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'] {
+  margin: 0 2px 2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
+  min-height: 2.75rem; /* 44px single-line without preview */
+  margin-top: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.625rem;
+  gap: 0.375rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'][data-has-preview='true'] {
+  min-height: 3.25rem; /* 52px with preview line */
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-chat {
+  min-height: 2.25rem;
+  gap: 0.625rem;
+  align-items: center;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-avatar {
+  width: 2.25rem; /* 36px */
+  height: 2.25rem;
+  flex: 0 0 2.25rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-name {
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.1875rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-preview {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--portal-text-tertiary, #737373);
+  font-size: 0.78125rem;
+  font-weight: 400;
+  line-height: 1.0625rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle {
+  display: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-unread-dot {
+  width: 0.4375rem; /* 7px */
+  height: 0.4375rem;
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+  margin-inline-end: 0.125rem;
+  border-radius: 999px;
+  background: var(--portal-text-primary, #171717);
+  opacity: 0.8;
+}
+
+/* Sessions bucket below the agent list (only shown when archived sessions exist or view is active). */
+:root[data-shell='portal'] .portal-sidebar-sessions-bucket {
+  margin-top: 0.5rem;
+  padding: 0.625rem 0.25rem 0.25rem;
+  border-top: 1px solid var(--portal-stroke-hairline, #e5e5e5);
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-label {
+  padding: 0 0.5rem 0.25rem;
+  color: var(--portal-text-tertiary, #737373);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-row {
+  display: flex;
+  width: 100%;
+  min-height: 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--portal-text-primary, #171717);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-row:hover {
+  background: var(--portal-surface-row-hover, rgb(0 0 0 / 5%));
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-row[data-active='true'] {
+  background: var(--portal-surface-selected, rgb(0 0 0 / 8%));
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-icon {
+  flex: 0 0 auto;
+  color: var(--portal-text-tertiary, #737373);
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-sidebar-sessions-count {
+  flex: 0 0 auto;
+  color: var(--portal-text-tertiary, #737373);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-title,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-title,
+html.dark :root[data-shell='portal'] .portal-sidebar-title,
+:root[data-shell='portal'].dark .portal-sidebar-sessions-row,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-sessions-row,
+html.dark :root[data-shell='portal'] .portal-sidebar-sessions-row {
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar [data-slot='agent-heading'] .portal-agent-unread-dot,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-unread-dot,
+html.dark :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-unread-dot {
+  background: var(--portal-text-primary, #f5f5f5);
+}
+
+/* ── r7-S: Drag-to-pin drop zone, placeholder slot, unpin cue, and collapsed sidebar hide ── */
+
+:root[data-shell='portal'] .portal-pinned-agent-drop-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 4.75rem;
+  margin: 0.125rem 0.25rem 0.625rem;
+  border: 1.5px dashed #d4d4d4;
+  border-radius: 0.875rem;
+  background: rgb(0 0 0 / 2%);
+  color: var(--portal-text-tertiary, #737373);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-drop-zone[data-drop-hover='true'] {
+  border-color: #737373;
+  background: rgb(0 0 0 / 5%);
+  color: var(--portal-text-primary, #171717);
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tiles[data-dragging='true'] {
+  border: 1.5px dashed #d4d4d4;
+  border-radius: 0.875rem;
+  margin-inline: 0.125rem;
+  margin-bottom: 0.375rem;
+  padding: 0.375rem 0.25rem;
+  background: rgb(0 0 0 / 2%);
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tiles[data-drop-hover='true'] {
+  border-color: #737373;
+  background: rgb(0 0 0 / 5%);
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tile[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+:root[data-shell='portal'] .portal-agent-groups-list[data-unpin-hover='true'] {
+  border-radius: 0.75rem;
+  outline: 1.5px dashed #a3a3a3;
+  outline-offset: -2px;
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-drop-zone,
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-drop-zone,
+html.dark :root[data-shell='portal'] .portal-pinned-agent-drop-zone,
+:root[data-shell='portal'].dark .portal-pinned-agent-tiles[data-dragging='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tiles[data-dragging='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tiles[data-dragging='true'] {
+  border-color: #404040;
+  background: rgb(255 255 255 / 3%);
+  color: var(--portal-text-tertiary, #999999);
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-drop-zone[data-drop-hover='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-drop-zone[data-drop-hover='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-drop-zone[data-drop-hover='true'],
+:root[data-shell='portal'].dark .portal-pinned-agent-tiles[data-drop-hover='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tiles[data-drop-hover='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tiles[data-drop-hover='true'] {
+  border-color: #8c8c8c;
+  background: rgb(255 255 255 / 7%);
+  color: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-agent-groups-list[data-unpin-hover='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-agent-groups-list[data-unpin-hover='true'],
+html.dark :root[data-shell='portal'] .portal-agent-groups-list[data-unpin-hover='true'] {
+  outline-color: #666666;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell='portal'] .portal-pinned-agent-drop-zone {
+    transition: none;
+  }
+}
+
+/* Collapsed agents sidebar: hide the vertical "CHATS" strip column entirely so the icon rail
+   stays clean and the titlebar sidebar toggle restores it. (CollapsedZoneRail lives in pane-shell.) */
+:root[data-shell='portal'] .relative:has(> [data-tree-group='grp-sessions'] [data-vertical='true']) {
+  display: none;
+}
+
+/* ── r8-S: calm footer. The "All agents" pill is gone (its picker is the header Filter menu's
+   "Agents" submenu); signed in, a slim initials + email row remains, signed out nothing does. ── */
+:root[data-shell='portal'] .portal-sidebar .portal-sidebar-account {
+  min-height: 3rem;
+  padding: 0.5rem 0.75rem 0.625rem;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--portal-text-secondary, #525252);
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar-account-name,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar-account-name,
+html.dark :root[data-shell='portal'] .portal-sidebar-account-name {
+  color: var(--portal-text-secondary, #a3a3a3);
+}
+
+/* ── r8-S: pointer-driven agent/tile drag (cursor, lifted ghost, drop line, tile insertion bar) ── */
+
+/* A press on a row or tile reads as "grab"; once it travels past the threshold the whole window says
+   "grabbing" and nothing selects text under the moving pointer. */
+:root[data-portal-agent-press],
+:root[data-portal-agent-press] * {
+  cursor: grab !important;
+}
+
+:root[data-portal-agent-drag],
+:root[data-portal-agent-drag] * {
+  cursor: grabbing !important;
+  -webkit-user-select: none !important;
+  user-select: none !important;
+}
+
+/* The source stays in its slot, dimmed: the ghost under the pointer is the lifted copy. */
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'][data-drag-source] {
+  opacity: 0.35;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile[data-dragging='true'] {
+  opacity: 0.3;
+}
+
+/* Drop line: a 2px neutral rule on the edge of the card the row would land next to. */
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator] {
+  position: relative;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::before {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0.375rem;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--portal-text-primary, #171717);
+  pointer-events: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::after {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  inset-inline-start: 0.125rem;
+  inline-size: 6px;
+  block-size: 6px;
+  border: 2px solid var(--portal-text-primary, #171717);
+  border-radius: 999px;
+  background: var(--ui-bg-chrome, #fff);
+  pointer-events: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator='before']::before {
+  inset-block-start: -2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator='before']::after {
+  inset-block-start: -5px;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator='after']::before {
+  inset-block-end: -2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator='after']::after {
+  inset-block-end: -5px;
+}
+
+/* The tiles frame is drawn with an outline, never a border/padding change: lifting a row must not move
+   the list under the pointer. */
+:root[data-shell='portal'] .portal-pinned-agent-tiles[data-dragging='true'],
+:root[data-shell='portal'].dark .portal-pinned-agent-tiles[data-dragging='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tiles[data-dragging='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tiles[data-dragging='true'] {
+  margin: 0;
+  padding: 0.125rem 0.25rem 0.625rem;
+  border: 0;
+  border-radius: 0.875rem;
+  outline: 1.5px dashed #d4d4d4;
+  outline-offset: -1.5px;
+  background: rgb(0 0 0 / 2%);
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tiles[data-drop-hover='true'] {
+  outline: 1.5px dashed #737373;
+  outline-offset: -1.5px;
+  border-radius: 0.875rem;
+  background: rgb(0 0 0 / 4%);
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-tiles[data-dragging='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tiles[data-dragging='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tiles[data-dragging='true'] {
+  outline-color: #404040;
+  background: rgb(255 255 255 / 3%);
+}
+
+:root[data-shell='portal'].dark .portal-pinned-agent-tiles[data-drop-hover='true'],
+:root[data-shell='portal'][data-theme='dark'] .portal-pinned-agent-tiles[data-drop-hover='true'],
+html.dark :root[data-shell='portal'] .portal-pinned-agent-tiles[data-drop-hover='true'] {
+  outline-color: #8c8c8c;
+  background: rgb(255 255 255 / 6%);
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-drop-zone {
+  gap: 0.375rem;
+}
+
+/* Insertion bar between tiles: painted in the gap, so the row never reflows while you aim. */
+:root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile[data-insert] {
+  position: relative;
+  overflow: visible;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile[data-insert]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.625rem;
+  inline-size: 2px;
+  border-radius: 2px;
+  background: var(--portal-text-primary, #171717);
+  pointer-events: none;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile[data-insert='before']::before {
+  inset-inline-start: calc(-0.25rem - 1px);
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile[data-insert='after']::before {
+  inset-inline-end: calc(-0.25rem - 1px);
+}
+
+/* The lifted copy under the pointer (portaled to <body>): a row card for list rows, a tile for tiles. */
+:root[data-shell='portal'] .portal-agent-drag-ghost {
+  position: fixed;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  will-change: transform;
+}
+
+:root[data-shell='portal'] .portal-agent-drag-ghost-card {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  max-inline-size: 15rem;
+  padding: 0.375rem 0.875rem 0.375rem 0.375rem;
+  border-radius: 0.875rem;
+  background: #ffffff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 6%),
+    0 10px 28px rgb(0 0 0 / 16%),
+    0 2px 6px rgb(0 0 0 / 8%);
+  color: #171717;
+  transform: translate(-1.375rem, -50%) scale(1.02);
+}
+
+:root[data-shell='portal'] .portal-agent-drag-ghost[data-kind='tile'] .portal-agent-drag-ghost-card {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.25rem;
+  inline-size: 4.75rem;
+  block-size: 4.75rem;
+  padding: 0.375rem 0.25rem;
+  transform: translate(-50%, -50%) scale(1.04);
+}
+
+:root[data-shell='portal'] .portal-agent-drag-ghost-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-agent-drag-ghost[data-kind='tile'] .portal-agent-drag-ghost-name {
+  max-inline-size: 100%;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+}
+
+:root[data-shell='portal'].dark .portal-agent-drag-ghost-card,
+:root[data-shell='portal'][data-theme='dark'] .portal-agent-drag-ghost-card,
+html.dark :root[data-shell='portal'] .portal-agent-drag-ghost-card {
+  background: #262626;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 9%),
+    0 12px 32px rgb(0 0 0 / 55%),
+    0 2px 6px rgb(0 0 0 / 40%);
+  color: #f5f5f5;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::before,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::before,
+html.dark :root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::before,
+:root[data-shell='portal'].dark .portal-sidebar .portal-pinned-agent-tile[data-insert]::before,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar .portal-pinned-agent-tile[data-insert]::before,
+html.dark :root[data-shell='portal'] .portal-sidebar .portal-pinned-agent-tile[data-insert]::before {
+  background: var(--portal-text-primary, #f5f5f5);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::after,
+:root[data-shell='portal'][data-theme='dark'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::after,
+html.dark :root[data-shell='portal'] .portal-sidebar [data-slot='agent-group'][data-drop-indicator]::after {
+  border-color: var(--portal-text-primary, #f5f5f5);
+}
+
+/* The ghost tracks the pointer 1:1 with no easing, so it adds no motion to tone down for
+   prefers-reduced-motion; the r7 drop-zone transition above already stands down there. */
+
+/* Bot Mode section headings (Engineering, Random, …): the hover pill pads around its text instead of
+   starting flush on the first letter, and the text itself stays on the column it always sat on. */
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section > .portal-section-header .portal-section-title {
+  min-height: 1.75rem;
+  margin-inline: -0.5rem 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.5rem;
+}
+
+/* A named section's heading is the group's handle. */
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section[data-section-drop-id]:not([data-section-drop-id=''])
+  > .portal-section-header {
+  cursor: grab;
+}
+
+:root[data-portal-agent-drag='section'],
+:root[data-portal-agent-drag='section'] * {
+  cursor: grabbing !important;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section {
+  position: relative;
+  border-radius: 0.875rem;
+  transition: background-color 120ms ease-out, opacity 120ms ease-out;
+}
+
+/* The group being lifted stays in its slot, dimmed: the ghost under the pointer is the lifted copy. */
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section[data-drag-source] {
+  opacity: 0.35;
+}
+
+/* An agent held over another group: the whole group lights up as the place it would be filed. */
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section[data-drop-into] {
+  background: color-mix(in srgb, var(--portal-text-primary, #171717) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--portal-text-primary, #171717) 22%, transparent);
+}
+
+:root[data-shell='portal'].dark .portal-sidebar .portal-agent-section[data-drop-into] {
+  background: color-mix(in srgb, #fff 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #fff 22%, transparent);
+}
+
+/* A heading held over another group: a 2px line on the edge it would land on. */
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section[data-drop-indicator]::before {
+  content: '';
+  position: absolute;
+  z-index: 4;
+  inset-inline: 0.375rem;
+  block-size: 2px;
+  border-radius: 2px;
+  background: var(--portal-text-primary, #171717);
+  pointer-events: none;
+}
+
+:root[data-shell='portal'].dark .portal-sidebar .portal-agent-section[data-drop-indicator]::before {
+  background: #f5f5f5;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section[data-drop-indicator='before']::before {
+  inset-block-start: -2px;
+}
+
+:root[data-shell='portal'] .portal-sidebar .portal-agent-section[data-drop-indicator='after']::before {
+  inset-block-end: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell='portal'] .portal-sidebar .portal-agent-section {
+    transition: none;
+  }
+}

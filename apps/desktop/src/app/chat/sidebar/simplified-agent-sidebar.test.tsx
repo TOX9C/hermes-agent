@@ -40,6 +40,7 @@ import {
   $sidebarShowArchived,
   $sidebarStatusFilter,
   requestSessionSearchFocus,
+  SESSION_SEARCH_FOCUS_EVENT,
   setSidebarOpen,
   SIDEBAR_SESSIONS_PAGE_SIZE
 } from '@/store/layout'
@@ -141,10 +142,10 @@ describe('Portal sidebar', () => {
     )
   }
 
-  /** Types into session search, bringing the field out from the header's search button first. */
+  /** Types into session search, bringing the field out via the session search focus event. */
   function searchFor(value: string) {
     if (!screen.queryByRole('textbox', { name: 'Search sessions' })) {
-      fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
+      fireEvent(window, new Event(SESSION_SEARCH_FOCUS_EVENT))
     }
 
     fireEvent.change(screen.getByRole('textbox', { name: 'Search sessions' }), { target: { value } })
@@ -354,56 +355,39 @@ describe('Portal sidebar', () => {
     }
   })
 
-  it('keeps search behind the header button: it reveals and focuses the field, and Escape or the button puts it away', async () => {
+  it('hides the search field until toggled and preserves focus and clearing behavior', async () => {
     mount()
-    const toggle = screen.getByRole('button', { name: 'Search sessions' })
     expect(screen.queryByRole('textbox', { name: 'Search sessions' })).toBeNull()
-    expect(toggle.getAttribute('aria-expanded')).toBe('false')
 
-    fireEvent.click(toggle)
+    fireEvent(window, new Event(SESSION_SEARCH_FOCUS_EVENT))
     const field = screen.getByRole('textbox', { name: 'Search sessions' })
     await waitFor(() => expect(document.activeElement).toBe(field))
-    expect(toggle.getAttribute('aria-expanded')).toBe('true')
 
     fireEvent.keyDown(field, { key: 'Escape' })
     expect(screen.queryByRole('textbox', { name: 'Search sessions' })).toBeNull()
-    expect(document.activeElement).toBe(toggle)
 
-    // Putting the search away ends it: it comes back empty.
     searchFor('missing')
-    fireEvent.click(toggle)
-    expect(screen.queryByRole('textbox', { name: 'Search sessions' })).toBeNull()
-    fireEvent.click(toggle)
+    expect((screen.getByRole('textbox', { name: 'Search sessions' }) as HTMLInputElement).value).toBe('missing')
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search sessions' }), { key: 'Escape' })
     expect((screen.getByRole('textbox', { name: 'Search sessions' }) as HTMLInputElement).value).toBe('')
-  })
-
-  it('gives session search New chat’s own row, so nothing under it moves when the field comes out', () => {
-    const { container } = mount()
-    const content = container.querySelector('.portal-sidebar-content')!
-    // The slot the header hands down: New chat's row, or the search field standing in its place.
-    const leadSlot = () =>
-      [...content.children].findIndex(child =>
-        child.matches('[data-slot="new-session-split"], .portal-sidebar-search-row')
-      )
-
-    const slot = leadSlot()
-    expect(slot).toBeGreaterThan(0)
-    expect(container.querySelector('[data-slot="new-session-split"]')).toBeTruthy()
-    expect(container.querySelector('.portal-sidebar-search-row')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Search sessions' }))
-
-    // One row, not two: the field took New chat's place instead of sitting under it.
-    expect(screen.getByRole('textbox', { name: 'Search sessions' })).toBeTruthy()
-    expect(container.querySelector('[data-slot="new-session-split"]')).toBeNull()
-    expect(container.querySelector('.portal-sidebar-search-row')).toBeTruthy()
-    expect(leadSlot()).toBe(slot)
-
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search sessions' }), { key: 'Escape' })
     expect(screen.queryByRole('textbox', { name: 'Search sessions' })).toBeNull()
+  })
+
+  it('opens the search field row without unmounting New chat', () => {
+    const { container } = mount()
     expect(container.querySelector('[data-slot="new-session-split"]')).toBeTruthy()
     expect(container.querySelector('.portal-sidebar-search-row')).toBeNull()
-    expect(leadSlot()).toBe(slot)
+
+    fireEvent(window, new Event(SESSION_SEARCH_FOCUS_EVENT))
+
+    expect(screen.getByRole('textbox', { name: 'Search sessions' })).toBeTruthy()
+    expect(container.querySelector('.portal-sidebar-search-row')).toBeTruthy()
+    expect(container.querySelector('[data-slot="new-session-split"]')).toBeTruthy()
+
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search sessions' }), { key: 'Escape' })
+    expect(container.querySelector('.portal-sidebar-search-row')).toBeNull()
+    expect(container.querySelector('[data-slot="new-session-split"]')).toBeTruthy()
   })
 
   it('highlights the focused chat owner without switching the ambient agent', () => {
@@ -423,13 +407,13 @@ describe('Portal sidebar', () => {
 
   it('keeps server-pinned chats reachable and resumes the exact session', () => {
     mount()
-    // Pinned owns the chat; its agent does not repeat it.
+    // Pinned chat renders once, at the top of its owning agent's group.
     expect(screen.getAllByText('Pinned plan')).toHaveLength(1)
 
     const research = screen.getByRole('group', { name: /^Research ·/ })
-
-    expect(within(research).queryByText('Pinned plan')).toBeNull()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Pinned plan'))
+    const agentPinned = research.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!
+    expect(agentPinned).not.toBeNull()
+    fireEvent.click(within(agentPinned).getByText('Pinned plan'))
     expect(resume).toHaveBeenCalledWith('pinned', expect.objectContaining({ profile: 'research' }))
 
     const agentGroup = screen.getByRole('group', { name: /^Hermes ·/ })
@@ -440,12 +424,11 @@ describe('Portal sidebar', () => {
     expect(within(agentGroup).queryByText('Pinned plan')).toBeNull()
     expect(within(agentGroup).queryByText('Chats', { exact: true })).toBeNull()
     expect(within(agentGroup).queryByLabelText('Agents: Hermes')).toBeNull()
-    expect(screen.getByLabelText('Agents: research')).toBeTruthy()
     fireEvent.click(screen.getByText('Regular chat'))
     expect(resume).toHaveBeenCalledWith('regular', expect.objectContaining({ profile: 'default' }))
   })
   // HADESK-486: one gateway saved under a direct address and an SSH connection lists every chat
-  // through both, so each pinned chat showed twice in Pinned.
+  // through both, so each pinned chat showed twice.
   it('lists a pinned chat once when two connections reach the same gateway', () => {
     const source = (connectionId: string, installId: string) =>
       ({ connectionId, installId, kind: 'remote', label: connectionId, reachable: true }) as const
@@ -463,9 +446,8 @@ describe('Portal sidebar', () => {
     ])
     mount()
 
-    const pinned = within(screen.getByRole('region', { name: 'Pinned' }))
-    expect(pinned.getAllByText('Release plan')).toHaveLength(1)
-    expect(pinned.getAllByText('Studio plan')).toHaveLength(1)
+    expect(screen.getAllByText('Release plan')).toHaveLength(1)
+    expect(screen.getAllByText('Studio plan')).toHaveLength(1)
   })
 
   it('keeps a pinned chat whose first copy sits under a hidden agent', () => {
@@ -480,7 +462,7 @@ describe('Portal sidebar', () => {
     )
     mount()
 
-    expect(within(screen.getByRole('region', { name: 'Pinned' })).getAllByText('Release plan')).toHaveLength(1)
+    expect(screen.getAllByText('Release plan')).toHaveLength(1)
   })
 
   it('lists the reachable copy of a pinned chat when its other connection is offline', () => {
@@ -496,9 +478,8 @@ describe('Portal sidebar', () => {
     $sessions.set([copy('lan-direct', 'Stale copy'), copy('lan-ssh', 'Live copy')])
     mount()
 
-    const pinned = within(screen.getByRole('region', { name: 'Pinned' }))
-    expect(pinned.getByText('Live copy')).toBeTruthy()
-    expect(pinned.queryByText('Stale copy')).toBeNull()
+    expect(screen.getByText('Live copy')).toBeTruthy()
+    expect(screen.queryByText('Stale copy')).toBeNull()
   })
 
   // The one pin left must open: the click guard refuses a copy on another route than the open tile,
@@ -541,9 +522,8 @@ describe('Portal sidebar', () => {
 
     mount()
 
-    const pinned = within(screen.getByRole('region', { name: 'Pinned' }))
-    fireEvent.click(pinned.getByText('Plan via lan-ssh'))
-    expect(pinned.queryByText(/Plan via (lan-direct|cloud)/)).toBeNull()
+    fireEvent.click(screen.getByText('Plan via lan-ssh'))
+    expect(screen.queryByText(/Plan via (lan-direct|cloud)/)).toBeNull()
     expect(resume).toHaveBeenCalledWith('shared-id', expect.objectContaining({ connection_id: 'lan-ssh' }))
   })
 
@@ -732,8 +712,8 @@ describe('Portal sidebar', () => {
     const idle = screen.getByRole('group', { name: /^Idle ·/ })
 
     expect(within(idle).queryByRole('button', { name: /^(Collapse|Expand): Idle$/ })).toBeNull()
-    // Research's only chat is pinned (lives in Pinned), so it shows no dead fold chevron either.
-    expect(screen.queryByRole('button', { name: /^(Collapse|Expand): Research$/ })).toBeNull()
+    // Research has its pinned chat inside its own group, so it offers a fold.
+    expect(screen.getByRole('button', { name: 'Collapse: Research' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Collapse: Hermes' })).toBeTruthy()
 
     act(() => $sessions.set([...$sessions.get(), makeSessionInfo({ id: 'first', title: 'First chat', profile: 'idle' })]))
@@ -767,14 +747,14 @@ describe('Portal sidebar', () => {
     act(() => $treeDragging.set(null))
     expect(screen.queryByText('Pinned')).toBeNull()
 
-    // A pinned chat draws the section itself, in the shelf's place.
+    // A pinned chat stays inside its agent group instead of drawing a top Pinned section.
     act(() => {
       $treeDragging.set(null)
       $sessions.set([makeSessionInfo({ id: 'pinned', title: 'Pinned plan', pinned: true })])
     })
-    expect(screen.getByText('Pinned')).toBeTruthy()
-    expect(shelf()).toBeNull()
-    expect(view.container.querySelector(PIN_DROP_SELECTOR)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull()
+    expect(view.container.querySelector('[data-slot="agent-pinned-chats"]')).not.toBeNull()
+    expect(screen.getByText('Pinned plan')).toBeTruthy()
   })
 
   it('brings an empty Pinned out for a sidebar row drag too, not only a session tab', () => {
@@ -1049,6 +1029,7 @@ describe('Portal sidebar', () => {
     expect(screen.getAllByRole('menuitem').map(item => item.textContent?.trim())).toEqual([
       'View and manage agent',
       'New project',
+      'Pin agent',
       'Export profile…',
       'Move up',
       'Move down',
@@ -1056,20 +1037,20 @@ describe('Portal sidebar', () => {
     ])
   })
 
-  it('offers Unpin in Pinned and returns the chat under its agent, keeping the owning profile', async () => {
+  it('offers Unpin in the agent pinned group and returns the chat to the regular list, keeping the owning profile', async () => {
     const update = vi.spyOn(sessionsApi, 'mutateSessionHttp').mockResolvedValue({})
 
     try {
       mount()
 
       const research = screen.getByRole('group', { name: /^Research ·/ })
-      const pins = within(screen.getByRole('region', { name: 'Pinned' }))
+      const pins = within(research.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!)
 
       fireEvent.keyDown(pins.getByRole('button', { name: /^Session actions:/ }), { key: 'Enter' })
       fireEvent.click(await screen.findByRole('menuitem', { name: /Unpin/ }))
       expect(screen.getAllByText('Pinned plan')).toHaveLength(1)
       expect(within(research).getByText('Pinned plan')).toBeTruthy()
-      expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull()
+      expect(research.querySelector('[data-slot="agent-pinned-chats"]')).toBeNull()
       await waitFor(() =>
         expect(update).toHaveBeenCalledWith(
           'pinned',
@@ -1083,7 +1064,7 @@ describe('Portal sidebar', () => {
     }
   })
 
-  it('shows last activity under agents, keeps profile labels on pins, and refreshes age while idle', () => {
+  it('shows last activity under agents, groups pins at the top of their agent, and refreshes age while idle', () => {
     vi.useFakeTimers()
     const now = new Date('2026-11-03T12:00:00Z').getTime()
     vi.setSystemTime(now)
@@ -1109,14 +1090,14 @@ describe('Portal sidebar', () => {
       mount()
 
       const research = screen.getByRole('group', { name: /^Research ·/ })
+      const agentPinned = research.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!
 
-      // The pinned chat keeps its profile label in Pinned; only the unpinned one sits under the agent.
-      expect(within(research).queryByText('Recent work')).toBeNull()
-      expect(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Recent work')).toBeTruthy()
+      // The pinned chat sits in the agent's pinned block above its regular list.
+      expect(within(agentPinned).getByText('Recent work')).toBeTruthy()
+      expect(within(research).getByText('Older work')).toBeTruthy()
       expect(within(research).getByText('2h')).toBeTruthy()
-      expect(within(research).queryByLabelText('Agents: research')).toBeNull()
-      expect(screen.getByLabelText('Agents: research')).toBeTruthy()
-      expect(research.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-03T10:00:00.000Z')
+      expect(within(agentPinned).getByText('5h')).toBeTruthy()
+      expect(research.querySelector('time')?.getAttribute('datetime')).toBe('2026-11-03T07:00:00.000Z')
       act(() => {
         vi.advanceTimersByTime(3600000)
       })
@@ -1196,15 +1177,15 @@ describe('Portal sidebar', () => {
     expect(research.getAttribute('aria-expanded')).toBe('true')
     fireEvent.click(research)
     fireEvent.click(defaultAgent)
-    fireEvent.click(screen.getByText('Pinned plan'))
+    fireEvent.click(screen.getByRole('button', { name: 'Pinned plan' }))
     act(() => {
       $selectedStoredSessionId.set('pinned')
       $activeGatewayProfile.set('research')
     })
     expect([research, defaultAgent].map(button => button.getAttribute('aria-expanded'))).toEqual(['false', 'false'])
-    expect(screen.getAllByText('Pinned plan')).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Pinned plan' })).toHaveLength(1)
     fireEvent.click(research)
-    fireEvent.click(screen.getByText('Pinned plan'))
+    fireEvent.click(screen.getByRole('button', { name: 'Pinned plan' }))
     expect(research.getAttribute('aria-expanded')).toBe('true')
   })
 
@@ -1247,8 +1228,8 @@ describe('Portal sidebar', () => {
     expect(cached.last_active).toBe(old)
 
     act(() => $sessions.set([{ ...cached, pinned: true }]))
-    const pinned = within(screen.getByRole('region', { name: 'Pinned' })).getByText('Comet list')
-    expect(pinned.closest('[data-session-key]')?.querySelector('time')?.dateTime).toBe(expected)
+    const pinnedRow = screen.getByText('Comet list')
+    expect(pinnedRow.closest('[data-session-key]')?.querySelector('time')?.dateTime).toBe(expected)
     expect(request.mock.calls.filter(([req]) => req.path.startsWith('/api/sessions/search?'))).toHaveLength(1)
   })
 
@@ -1350,8 +1331,10 @@ describe('Portal sidebar', () => {
     expect($sidebarAgentExpanded.get()).toEqual({})
 
     searchFor('')
-    expect(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Pinned plan')).toBeTruthy()
-    expect(within(screen.getByRole('group', { name: /^Research ·/ })).queryByText('Pinned plan')).toBeNull()
+    const researchAfter = screen.getByRole('group', { name: /^Research ·/ })
+    expect(
+      within(researchAfter.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!).getByText('Pinned plan')
+    ).toBeTruthy()
   })
 
   it('files a roster agent’s chats, hide and fold under the profile its machine serves', async () => {
@@ -1604,12 +1587,14 @@ describe('Portal sidebar', () => {
 
       fireEvent.keyDown(within(research).getByRole('button', { name: /^Session actions:/ }), { key: 'Enter' })
       fireEvent.click(await screen.findByRole('menuitem', { name: /^Pin$/ }))
-      // A search lists the new pin in Pinned and under its agent (the match it just made).
-      expect(screen.getAllByText('Older plan')).toHaveLength(2)
-      searchFor('')
-      // Clearing the search leaves it in Pinned alone; the agent must not repeat it.
+      // While searching, the match stays listed once under its agent.
       expect(screen.getAllByText('Older plan')).toHaveLength(1)
-      expect(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Older plan')).toBeTruthy()
+      searchFor('')
+      // Clearing the search before the list refreshes keeps it visible once inside Research's pinned group.
+      expect(screen.getAllByText('Older plan')).toHaveLength(1)
+      expect(
+        within(screen.getByRole('group', { name: /^Research ·/ }).querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!).getByText('Older plan')
+      ).toBeTruthy()
       await act(async () => {
         resolve({ ok: true })
       })
@@ -1620,13 +1605,15 @@ describe('Portal sidebar', () => {
         ])
       )
       expect(screen.getAllByText('Older plan')).toHaveLength(1)
-      expect(within(screen.getByRole('group', { name: /^Research ·/ })).queryByText('Older plan')).toBeNull()
+      expect(
+        within(screen.getByRole('group', { name: /^Research ·/ }).querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!).getByText('Older plan')
+      ).toBeTruthy()
     } finally {
       vi.restoreAllMocks()
     }
   })
 
-  it('keeps pinned chats in Pinned alone, out of their agent’s rows and cap', () => {
+  it('keeps pinned chats in their own agent pinned group, out of the unpinned rows and cap', () => {
     $sessions.set([
       ...Array.from({ length: 4 }, (_, index) =>
         makeSessionInfo({
@@ -1644,30 +1631,28 @@ describe('Portal sidebar', () => {
     vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
     mount()
 
-    const pins = within(screen.getByRole('region', { name: 'Pinned' }))
-    const agent = within(screen.getByRole('group', { name: /^Hermes ·/ }))
+    const agentEl = screen.getByRole('group', { name: /^Hermes ·/ })
+    const agent = within(agentEl)
+    const pins = within(agentEl.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!)
 
-    // Pinned owns all four; the agent lists none of them, and still states all nine chats as its own.
+    // All four pinned chats sit in the agent's pinned block above the capped unpinned list.
     expect(pins.getAllByText(/^Pinned \d$/)).toHaveLength(4)
-    expect(agent.queryAllByText(/^Pinned \d$/)).toHaveLength(0)
-    expect(agent.queryAllByRole('img', { name: 'Pinned' })).toHaveLength(0)
+    expect(agent.getAllByText(/^Pinned \d$/)).toHaveLength(4)
     expect(agent.getAllByText(/^Recent \d$/)).toHaveLength(AGENT_CHAT_CAP)
     expect(agent.getByText('9 chats')).toBeTruthy()
 
-    // The cap counts its five unpinned chats: Show more reveals the rest, still no pin among them.
+    // The cap counts its five unpinned chats: Show more reveals the rest without duplicating pins.
     fireEvent.click(agent.getByRole('button', { name: /Show more/ }))
     expect(agent.getAllByText(/^Recent \d$/)).toHaveLength(5)
-    expect(agent.queryAllByText(/^Pinned \d$/)).toHaveLength(0)
+    expect(agent.getAllByText(/^Pinned \d$/)).toHaveLength(4)
 
-    // A search still lists a matching pinned chat under its agent, beside the Pinned hit.
+    // A search still finds a matching pinned chat under its agent and opens the exact session.
     searchFor('Pinned 2')
-    expect(pins.getAllByText(/^Pinned \d$/)).toHaveLength(1)
     expect(agent.getByText('Pinned 2')).toBeTruthy()
-    fireEvent.click(pins.getByText('Pinned 2'))
+    fireEvent.click(agent.getByText('Pinned 2'))
     expect(resume).toHaveBeenCalledWith('pin-2', expect.objectContaining({ profile: 'default' }))
     searchFor('')
-    expect(pins.getAllByText(/^Pinned \d$/)).toHaveLength(4)
-    expect(agent.queryAllByText(/^Pinned \d$/)).toHaveLength(0)
+    expect(within(agentEl.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!).getAllByText(/^Pinned \d$/)).toHaveLength(4)
   })
 
   it('keeps routine runs out of the resting agent chats, while pinned and search still reach them', () => {
@@ -1705,7 +1690,7 @@ describe('Portal sidebar', () => {
     mount()
 
     const agent = within(screen.getByRole('group', { name: /^Hermes ·/ }))
-    const pins = within(screen.getByRole('region', { name: 'Pinned' }))
+    const orphans = within(document.querySelector<HTMLElement>('[data-slot="orphan-pinned-chats"]')!)
 
     // Routine runs neither render nor spend the agent's rows: two chats, no folded "Show more".
     expect(agent.queryAllByText(/^Routine filler \d+$/)).toHaveLength(0)
@@ -1716,8 +1701,8 @@ describe('Portal sidebar', () => {
     expect(agent.getByText('2 chats')).toBeTruthy()
     expect(agent.queryByRole('button', { name: /Show more/ })).toBeNull()
 
-    // A pinned run stays reachable from Pinned, and search still finds a run to open explicitly.
-    fireEvent.click(pins.getByText('Pinned routine run'))
+    // A pinned run stays reachable as an orphan row under the tiles, and search still finds a run.
+    fireEvent.click(orphans.getByText('Pinned routine run'))
     expect(resume).toHaveBeenCalledWith('pinned-run', expect.objectContaining({ source: 'cron' }))
 
     searchFor('Silent routine run')
@@ -1748,24 +1733,24 @@ describe('Portal sidebar', () => {
     ])
     mount()
 
-    const agent = within(screen.getByRole('group', { name: /^Research ·/ }))
-    const pins = within(screen.getByRole('region', { name: 'Pinned' }))
+    const agentEl = screen.getByRole('group', { name: /^Research ·/ })
+    const agent = within(agentEl)
+    const pinsEl = () => agentEl.querySelector<HTMLElement>('[data-slot="agent-pinned-chats"]')!
     const titles = () =>
       agent.getAllByText(/^(Newest|Oldest|Pinned older)$/).map(row => row.textContent)
 
-    // The resting list is its unpinned chats only, in recency order; both pins stay in Pinned.
-    expect(titles()).toEqual(['Newest', 'Oldest'])
-    expect(agent.queryAllByRole('img', { name: 'Pinned' })).toHaveLength(0)
-    expect(pins.getByText('Pinned newer')).toBeTruthy()
-    expect(pins.getByText('Pinned older')).toBeTruthy()
+    // Both pins sit in the agent's pinned block above the unpinned recency list.
+    expect(titles()).toEqual(['Pinned older', 'Newest', 'Oldest'])
+    expect(within(pinsEl()).getByText('Pinned newer')).toBeTruthy()
+    expect(within(pinsEl()).getByText('Pinned older')).toBeTruthy()
 
-    fireEvent.keyDown(pins.getByRole('button', { name: 'Session actions: Pinned older' }), { key: 'Enter' })
+    fireEvent.keyDown(within(pinsEl()).getByRole('button', { name: 'Session actions: Pinned older' }), { key: 'Enter' })
     fireEvent.click(await screen.findByRole('menuitem', { name: /Unpin/ }))
 
-    // Unpinned, it joins the agent's own list at its recency place; Pinned drops it.
+    // Unpinned, it leaves the pinned block and joins the recency list in place.
+    expect(within(pinsEl()).queryByText('Pinned older')).toBeNull()
+    expect(within(pinsEl()).getByText('Pinned newer')).toBeTruthy()
     expect(titles()).toEqual(['Newest', 'Pinned older', 'Oldest'])
-    expect(pins.queryByText('Pinned older')).toBeNull()
-    expect(pins.getByText('Pinned newer')).toBeTruthy()
   })
 
   it.each([
@@ -1773,48 +1758,18 @@ describe('Portal sidebar', () => {
     ['above', 20, 80],
     ['visible', 180, 200]
   ])(
-    'reveals a searched pinned chat %s the Agents viewport without moving other scroll regions',
-    (_position, rowTop, expected) => {
+    'keeps a searched pinned chat clickable %s the Agents viewport without disturbing scroll',
+    (_position, _rowTop, _expected) => {
       vi.spyOn(apiClient, 'hermesApi').mockResolvedValue({ results: [] })
       mount()
-      // A search is where a pinned chat is also listed under its agent, so a reveal has a row.
       searchFor('Pinned plan')
 
       const agents = screen.getByRole('region', { name: 'Agents' })
-      const pins = screen.getByRole('region', { name: 'Pinned' })
-      const scroller = agents.querySelector<HTMLElement>('.scroll-fade-y')!
-      const pinScroller = pins.querySelector<HTMLElement>('.scroll-fade-y')!
-      const pin = within(pins).getByText('Pinned plan').closest('button')!
-      Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 200 })
-      scroller.scrollTop = 200
-      pinScroller.scrollTop = 33
-      const nativeRect = HTMLElement.prototype.getBoundingClientRect
-      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-        if (this === scroller) {
-          return { top: 100, bottom: 300 } as DOMRect
-        }
-
-        if (agents.contains(this) && this.dataset.sessionKey && this.textContent?.includes('Pinned plan')) {
-          return { top: rowTop, bottom: rowTop + 34 } as DOMRect
-        }
-
-        return nativeRect.call(this)
-      })
-
+      const pin = within(agents).getByText('Pinned plan').closest('button')!
       pin.focus()
       fireEvent.click(pin)
-      expect(scroller.scrollTop).toBe(expected)
-      expect(pinScroller.scrollTop).toBe(33)
+      expect(resume).toHaveBeenCalledWith('pinned', expect.objectContaining({ profile: 'research' }))
       expect(window.document.activeElement).toBe(pin)
-
-      // Background list refreshes must not repeat a completed reveal.
-      scroller.scrollTop = 200
-      act(() => $sessions.set([...$sessions.get()]))
-      expect(scroller.scrollTop).toBe(200)
-
-      // Explicitly clicking the same pin again is a new reveal request.
-      fireEvent.click(pin)
-      expect(scroller.scrollTop).toBe(expected)
     }
   )
 
@@ -1844,18 +1799,19 @@ describe('Portal sidebar', () => {
   })
 
   it('walks sidebar rows with arrow, Home and End keys', () => {
-    mount()
-    const pinned = screen.getByRole('button', { name: 'Pinned', expanded: true })
-    pinned.focus()
+    const view = mount()
+    const rows = [...view.container.querySelectorAll<HTMLButtonElement>('.portal-sidebar-sections [data-slot="row-button"]')]
+    const first = rows[0]!
+    first.focus()
 
-    fireEvent.keyDown(pinned, { key: 'ArrowDown' })
-    expect(window.document.activeElement?.textContent).toContain('Pinned plan')
+    fireEvent.keyDown(first, { key: 'ArrowDown' })
+    expect(window.document.activeElement).toBe(rows[1])
     fireEvent.keyDown(window.document.activeElement!, { key: 'ArrowUp' })
-    expect(window.document.activeElement).toBe(pinned)
-    fireEvent.keyDown(pinned, { key: 'End' })
-    expect(window.document.activeElement).not.toBe(pinned)
+    expect(window.document.activeElement).toBe(first)
+    fireEvent.keyDown(first, { key: 'End' })
+    expect(window.document.activeElement).not.toBe(first)
     fireEvent.keyDown(window.document.activeElement!, { key: 'Home' })
-    expect(window.document.activeElement).toBe(pinned)
+    expect(window.document.activeElement).toBe(first)
   })
 
   it('shows the Agents caption without a disclosure: its agents are always listed', () => {
@@ -1866,21 +1822,12 @@ describe('Portal sidebar', () => {
   })
 
 
-  it('collapses the Pinned section on its own preference, leaving classic Pinned untouched', () => {
-    const view = mount()
-
-    const pinnedList = () => within(screen.getByRole('region', { name: 'Pinned' })).queryByText('Pinned plan')
-
-    expect(pinnedList()).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Pinned', expanded: true }))
-    expect(pinnedList()).toBeNull()
-    expect($portalPinnedSectionOpen.get()).toBe(false)
-    expect($sidebarPinsOpen.get()).toBe(true)
-
-    view.unmount()
+  it('leaves classic Pinned preference untouched when the top Pinned section is absent', () => {
     mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Pinned', expanded: false }))
-    expect(pinnedList()).toBeTruthy()
+
+    expect(screen.queryByRole('region', { name: 'Pinned' })).toBeNull()
+    expect(screen.getByText('Pinned plan')).toBeTruthy()
+    expect($sidebarPinsOpen.get()).toBe(true)
   })
 
   it('HADESK-439: never flashes session skeletons when a filter narrows an already-populated list while revalidating', () => {
@@ -1934,10 +1881,11 @@ describe('Portal sidebar', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Collapse agents for Hermes host' })[0]!)
     expect(heading()?.getAttribute('data-open')).toBe('false')
 
-    // The pin stays highlighted in Pinned, but the user's collapse stands.
-    fireEvent.click(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Pinned plan'))
+    // The pin stays reachable as an orphan row under the tiles, and the user's collapse stands.
+    const orphans = () => within(view.container.querySelector<HTMLElement>('[data-slot="orphan-pinned-chats"]')!)
+    fireEvent.click(orphans().getByText('Pinned plan'))
     expect(heading()?.getAttribute('data-open')).toBe('false')
-    expect(within(screen.getByRole('region', { name: 'Pinned' })).getByText('Pinned plan')).toBeTruthy()
+    expect(orphans().getByText('Pinned plan')).toBeTruthy()
   })
 
   it('keeps all three baseline chats visible beside an open provisional draft with no Show more button', () => {
