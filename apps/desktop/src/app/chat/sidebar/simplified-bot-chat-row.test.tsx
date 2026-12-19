@@ -69,6 +69,8 @@ it('shows progress and selection only on the matching owner and focused canonica
   const [row, other] = screen.getAllByRole('button', { name: 'Alpha' })
   act(() => $pendingBotOpen.set({ generation: 1, key: 'remote::alpha' }))
   expect(row.getAttribute('aria-busy')).toBe('true')
+  expect(row.querySelector('[data-slot="agent-orb"]')).not.toBeNull()
+  expect(row.querySelector('.codicon-loading, .animate-spin')).toBeNull()
   expect(other.hasAttribute('disabled')).toBe(false)
   fireEvent.click(row)
   expect(openRosterBot).not.toHaveBeenCalled()
