@@ -3071,17 +3071,17 @@ def main():
 
     _recover_update_debts_on_startup()  # owed fleet restarts, gateways a killed update paused
 
-    if _first_positional_argv() != "update":
+    _metadata_probe = sys.argv[1:] in (["-h"], ["--help"], ["-V"], ["--version"], ["serve", "-h"], ["serve", "--help"])
+    if not _metadata_probe and _first_positional_argv() != "update":
         from hermes_cli.boot_bootstrap import maybe_run_boot_bootstrap
         from pm.paths import install_root
         maybe_run_boot_bootstrap(install_root())
 
-    # Every dispatch but bare/serve --help (a remote's 15 s probe) gets one passive PM verdict.
+    # Every dispatch but bare/serve --help / --version gets one passive PM verdict.
     try:
         from hermes_cli.venv_sync import check_runtime
         from pm.paths import install_root
-        probe = sys.argv[1:] in (["-h"], ["--help"], ["serve", "-h"], ["serve", "--help"])
-        problem = None if probe else check_runtime(install_root())
+        problem = None if _metadata_probe else check_runtime(install_root())
         if problem:
             print(f"⚠ {problem}", file=sys.stderr)
     except Exception:

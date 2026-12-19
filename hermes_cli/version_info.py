@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import subprocess
 import threading
 import tomllib
@@ -249,7 +250,7 @@ def _stamp_version_info() -> VersionInfo | None:
         return None
     stamp_source = str(data.get("source") or "")
     if stamp_source == "git" and (stamp_file.parent / ".git").exists():
-        live_commit = _run_git(stamp_file.parent, "rev-parse", "HEAD")
+        live_commit = _read_git_head_sha(stamp_file.parent)
         if live_commit and live_commit != commit:
             return None
 
@@ -463,6 +464,46 @@ def read_checkout_sha() -> str | None:
     return installed_commit_sha()
 
 
+_GIT_HEAD_CACHE: dict[str, tuple[tuple, str]] = {}
+
+
+def _git_head_stat_sig(repo_dir: Path) -> tuple | None:
+    """Stat signature of standard ``.git/HEAD`` (+ target loose ref) so repeated in-process
+    ``rev-parse HEAD`` calls don't re-spawn git when HEAD has not moved."""
+    git_dir = repo_dir / ".git"
+    if not git_dir.is_dir():
+        return None
+    try:
+        head_path = git_dir / "HEAD"
+        hst = os.stat(head_path)
+        head_text = head_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if head_text.startswith("ref:"):
+        ref_rel = head_text[4:].strip()
+        if not ref_rel or ref_rel.startswith("/") or ".." in ref_rel.split("/"):
+            return None
+        try:
+            rst = os.stat(git_dir / ref_rel)
+            return (hst.st_mtime_ns, hst.st_size, ref_rel, rst.st_mtime_ns, rst.st_size)
+        except OSError:
+            return None
+    return (hst.st_mtime_ns, hst.st_size, head_text)
+
+
+def _read_git_head_sha(repo_dir: Path) -> str | None:
+    sig = _git_head_stat_sig(repo_dir)
+    key = str(repo_dir)
+    if sig is not None:
+        cached = _GIT_HEAD_CACHE.get(key)
+        if cached is not None and cached[0] == sig:
+            return cached[1]
+    sha = _run_git(repo_dir, "rev-parse", "HEAD")
+    if sha and sig is not None:
+        _GIT_HEAD_CACHE[key] = (sig, sha)
+    return sha
+
+
 def installed_commit_sha() -> str | None:
     """The commit installed on disk now (:func:`read_checkout_sha`'s answer), keeping the cache.
 
@@ -473,4 +514,4 @@ def installed_commit_sha() -> str | None:
     if stamp is not None:
         return stamp.commit
     repo_dir = _resolve_repo_dir()
-    return _run_git(repo_dir, "rev-parse", "HEAD") if repo_dir is not None else None
+    return _read_git_head_sha(repo_dir) if repo_dir is not None else None

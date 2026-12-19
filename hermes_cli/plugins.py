@@ -44,8 +44,8 @@ from hermes_cli.plugins_manifest import (
 )
 from hermes_cli.plugins_discovery import (
     ENTRY_POINTS_GROUP, _get_disabled_plugins, _get_enabled_plugins, collect_directory_manifests,
-    discover_entrypoint_manifests, gate_manifest, plugin_discovery_suppressed, plugin_tree_signature,
-    resolve_manifest_winners, scan_directory,
+    discover_entrypoint_manifests, gate_manifest, is_platform_only_discovery, plugin_discovery_suppressed,
+    plugin_tree_signature, resolve_manifest_winners, scan_directory,
 )
 from hermes_cli.plugins_loader import (
     PluginHomeMoved, PluginLoaderMixin, _BARE_MODULE_SCOPE, _MODULE_NAMESPACE_LOCK, _NS_PARENT, _evict_modules,
@@ -300,6 +300,7 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         self._saw_home = os.path.isdir(self.home_path)
         self._discovery_lock = threading.RLock()
         self._discovered: bool = False
+        self._platforms_discovered: bool = False
         # The plugin tree the last sweep ran against (``plugin_tree_signature`` under ``owner_home``); None
         # before the first.
         self.tree_signature: Optional[tuple] = None
@@ -497,11 +498,21 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         with self._discovery_lock, _plugin_home_scope(self.owner_home):
             if self._discovered and not force:
                 return
+            platform_only = is_platform_only_discovery() and not force
+            if platform_only and self._platforms_discovered:
+                return
             # ``on_plugin_loaded`` reports the plugins this sweep loads that the process did not have before
             # (boot: everything; a mid-run install/enable: just the newcomer), keyed on the pre-sweep set.
             # ``on_plugins_reloaded`` reports previously-loaded plugins whose module was replaced or unloaded
             # so live adapters re-wire even when no newcomer appeared (#166360).
             loaded_before = {k: p.module for k, p in self._plugins.items() if not p.error and not p.deferred}
+            if platform_only:
+                if env_var_enabled("HERMES_SAFE_MODE"):
+                    self._platforms_discovered = True
+                    return
+                self._discover_platform_plugins_inner()
+                self._platforms_discovered = True
+                return
             # Read before the scan: a tree that moves while the sweep runs differs at the next compare.
             self.tree_signature = plugin_tree_signature()
             if force:
@@ -618,6 +629,50 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         except Exception as exc:
             logger.debug("secret source re-apply after discovery failed: %s", exc)
 
+    @staticmethod
+    def _may_register_platform(manifest: PluginManifest) -> bool:
+        """Whether *manifest* can register a gateway platform (all ``kind == 'platform'`` plugins plus
+        non-bundled standalone plugins whose top-level Python files reference ``register_platform``)."""
+        if manifest.kind == "platform":
+            return True
+        if manifest.source == "bundled" or manifest.kind in {"backend", "exclusive", "model-provider"}:
+            return False
+        raw_path = manifest.path
+        if not raw_path:
+            return True  # entry-point plugin without a local dir: err on the side of loading
+        path = Path(raw_path)
+        if not path.is_dir():
+            return True
+        try:
+            for py_file in path.glob("*.py"):
+                if b"register_platform" in py_file.read_bytes():
+                    return True
+        except OSError:
+            return True
+        return False
+
+    def _discover_platform_plugins_inner(self) -> None:
+        """Fast path for gateway config reads: discover and load only platform-capable plugins,
+        skipping heavy standalone/backend plugins (e.g. tools, memory, browser, auth) while
+        leaving full discovery pending for later callers."""
+        manifests: list[PluginManifest] = self._collect_directory_manifests()
+        directory_keys = {manifest_key(m) for m in manifests}
+        ep_manifests = [m for m in self._scan_entry_points() if manifest_key(m) not in directory_keys]
+        manifests.extend(ep_manifests)
+        disabled = _get_disabled_plugins()
+        enabled = _get_enabled_plugins()
+        winners = resolve_manifest_winners(manifests)
+        platform_winners = {k: m for k, m in winners.items() if self._may_register_platform(m)}
+        to_load = {
+            k: m for k, m in platform_winners.items()
+            if k not in self._plugins and self._gate_manifest(m, disabled, enabled, frozenset(winners))
+        }
+        for lookup_key in resolve_plugin_load_order(to_load):
+            manifest = to_load[lookup_key]
+            self._warn_python_dependencies(manifest)
+            self._validate_plugin_config_schema(manifest)
+            self._load_plugin(manifest)
+
     def _discover_and_load_inner(self) -> None:
         """The actual discovery sweep — see :meth:`discover_and_load`."""
         manifests: list[PluginManifest] = self._collect_directory_manifests()
@@ -642,7 +697,11 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         # bundled key from another directory (resolve_manifest_winners); gate the winners, then
         # load survivors in requires_plugins order (see resolve_plugin_load_order).
         winners = resolve_manifest_winners(manifests)
-        to_load = {k: m for k, m in winners.items() if self._gate_manifest(m, disabled, enabled, frozenset(winners))}
+        already_loaded = set(self._plugins)
+        to_load = {
+            k: m for k, m in winners.items()
+            if k not in already_loaded and self._gate_manifest(m, disabled, enabled, frozenset(winners))
+        }
         for lookup_key in resolve_plugin_load_order(to_load):
             manifest = to_load[lookup_key]
             self._warn_python_dependencies(manifest)

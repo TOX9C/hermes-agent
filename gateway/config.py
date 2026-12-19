@@ -678,7 +678,9 @@ def _discovered_registry_entry(platform: Platform):
     look connected (``_platform_status`` was fixed for the same bug class in commit 7849a3d73)."""
     with contextlib.suppress(Exception):
         from hermes_cli.plugins import discover_plugins
-        discover_plugins()
+        from hermes_cli.plugins_discovery import platform_only_plugin_discovery
+        with platform_only_plugin_discovery():
+            discover_plugins()
     with contextlib.suppress(Exception):  # registry not initialised yet during early import
         from gateway.platform_registry import platform_registry
         return platform_registry.get(platform.value)

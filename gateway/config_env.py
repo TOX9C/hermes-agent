@@ -242,7 +242,9 @@ def _configured_plugin_entries(config: GatewayConfig) -> list:
     block is in config.platforms), so the YAML is not parsed a second time here."""
     try:
         from hermes_cli.plugins import discover_plugins
-        discover_plugins()  # idempotent
+        from hermes_cli.plugins_discovery import platform_only_plugin_discovery
+        with platform_only_plugin_discovery():
+            discover_plugins()  # idempotent; platform-only until full discovery runs
         from gateway.platform_registry import platform_registry
         from gateway.platform_activation import configured_plugin_entries
         return configured_plugin_entries(platform_registry, yaml_cfg={}, platform_names=config.platforms)

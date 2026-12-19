@@ -353,19 +353,14 @@ async def _resolve_gateway_status(profile_dir: Optional[Path], health_url) -> di
     local_runtime = (read_runtime_status(path=profile_dir / "gateway_state.json")
                      if profile_dir else read_runtime_status())
 
-    def _probe_liveness_and_platforms():
-        liv = resolve_gateway_liveness(
+    def _probe_liveness():
+        return resolve_gateway_liveness(
             profile_dir=profile_dir, runtime=local_runtime,
             health_probe=_bounded_health_probe if health_url else None,
             pid_probe=get_running_pid_cached, runtime_reader=read_runtime_status,
             runtime_pid_probe=get_runtime_status_running_pid)
-        try:
-            cfg_plats = _load_configured_gateway_platforms()
-        except Exception:
-            cfg_plats = None
-        return liv, cfg_plats
 
-    liveness, configured = await run_in_threadpool(_probe_liveness_and_platforms)
+    liveness = await run_in_threadpool(_probe_liveness)
     gateway_running = liveness.running
     remote_health_body: dict | None = liveness.health_body
 
@@ -418,8 +413,22 @@ async def _resolve_gateway_status(profile_dir: Optional[Path], health_url) -> di
             # housekeeping thread wedged while the file still says 'running' (#113372). Same arm
             # as ``hermes gateway status`` so the sidebar strip and the CLI agree.
             gateway_heartbeat_stale_s = runtime_status_heartbeat_age_s(runtime)
+        raw_platforms = runtime.get("platforms") or {}
+        needs_configured = (
+            bool(raw_platforms)
+            and (gateway_running or gateway_state == "startup_failed")
+            and any(isinstance(k, str) and ":" not in k for k in raw_platforms)
+        )
+        configured = None
+        if needs_configured:
+            def _load_cfg():
+                try:
+                    return _load_configured_gateway_platforms()
+                except Exception:  # health: allow BLE001 -- best-effort configured platform overlay; status stays resilient
+                    return None
+            configured = await run_in_threadpool(_load_cfg)
         gateway_platforms = _project_gateway_platforms(
-            runtime.get("platforms") or {}, configured, gateway_running, gateway_state)
+            raw_platforms, configured, gateway_running, gateway_state)
         gateway_exit_reason = None if gateway_state == "stopped" else runtime.get("exit_reason")
         # Contract: gateway_updated_at is RFC3339 string | null, never a number. ``runtime``
         # may be the local gateway_state.json (legacy gateways wrote epoch floats; hand

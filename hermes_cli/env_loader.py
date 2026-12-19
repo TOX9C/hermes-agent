@@ -828,10 +828,26 @@ def bridge_config_scalars(cfg: dict, target) -> None:
         target[name] = str(value)
 
 
+_DOTENV_ASSIGNMENTS_CACHE: dict[str, tuple[bytes, tuple]] = {}
+_DOTENV_ASSIGNMENTS_CACHE_MAX = 256
+_UNPATCHED_PARSE_DOTENV_FILE = _parse_dotenv_file
+
+
 def _dotenv_assignments(path: Path) -> list:
     """``(name, raw value)`` pairs of one dotenv file as the loader will see it once
     ``_sanitize_env_file_if_needed`` has run: :func:`_parse_dotenv_file` plus the sanitizer's UTF-16
     rewrite and NUL strip, for the pre-boot bootstrap reads that run before the sanitizer."""
+    if _parse_dotenv_file is _UNPATCHED_PARSE_DOTENV_FILE:
+        raw = path.read_bytes()
+        key = str(path)
+        cached = _DOTENV_ASSIGNMENTS_CACHE.get(key)
+        if cached is not None and cached[0] == raw:
+            return list(cached[1])
+        parsed = _parse_dotenv_file(path, decode_utf16=True, strip_nul=True)
+        if len(_DOTENV_ASSIGNMENTS_CACHE) >= _DOTENV_ASSIGNMENTS_CACHE_MAX:
+            _DOTENV_ASSIGNMENTS_CACHE.clear()
+        _DOTENV_ASSIGNMENTS_CACHE[key] = (raw, tuple(parsed))
+        return parsed
     return _parse_dotenv_file(path, decode_utf16=True, strip_nul=True)
 
 
@@ -903,11 +919,39 @@ def _bootstrap_env(home: Path | None = None, project_env: Path | None = None, *,
     return env
 
 
+_UNPATCHED_BOOTSTRAP_ENV = _bootstrap_env
+_BACKEND_ENV_NEEDLES = (b"HERMES_CONFIG_BACKEND", "HERMES_CONFIG_BACKEND".encode("utf-16-le"), "HERMES_CONFIG_BACKEND".encode("utf-16-be"))
+
+
+def _file_mentions_backend_env(path: Path) -> bool:
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return False
+    return any(needle in raw for needle in _BACKEND_ENV_NEEDLES)
+
+
 def selected_config_backend_name(home: Path | None = None) -> str:
     """The config backend ``load_hermes_dotenv`` selects for *home*, decided without loading or
     booting anything. For a caller that must decide before Hermes starts (Docker stage2 skips the
     config-file migration in remote mode, D12)."""
     from hermes_cli.config_backend import BACKEND_ENV
+
+    if _bootstrap_env is _UNPATCHED_BOOTSTRAP_ENV and BACKEND_ENV not in os.environ:
+        target_home = Path(home) if home is not None else _process_hermes_home()
+        elsewhere = _home_runs_elsewhere(target_home)
+        candidates: list[Path] = [] if elsewhere else [target_home / ".env"]
+        if not elsewhere and not os.environ.get("OP_SERVICE_ACCOUNT_TOKEN"):
+            candidates.append(target_home / ".op.env")
+        try:
+            from hermes_cli import managed_scope
+            managed_dir = managed_scope.get_managed_dir()
+        except Exception:  # health: allow BLE001 -- managed scope never blocks startup
+            managed_dir = None
+        if managed_dir is not None:
+            candidates.append(managed_dir / ".env")
+        if not any(_file_mentions_backend_env(p) for p in candidates):
+            return "file"
 
     return (_bootstrap_env(home).get(BACKEND_ENV) or "").strip().lower() or "file"
 

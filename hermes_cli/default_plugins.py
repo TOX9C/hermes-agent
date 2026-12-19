@@ -134,6 +134,9 @@ def _recorded(home: Path, *, own_only: bool = False) -> set[str]:
     return {str(n) for key in keys if isinstance(config.get(key), list) for n in config[key]}
 
 
+_UNPATCHED_RECORDED = _recorded
+
+
 def _all_recorded(homes: list[Path], entries: list) -> bool:
     """True when every home in *homes* has recorded every entry in *entries*."""
     if not entries:
@@ -310,6 +313,9 @@ def fetch_policy(home: Path) -> str:
 
 def fetch_allowed(home: Path) -> bool:
     return fetch_policy(home) == "allowed"
+
+
+_UNPATCHED_FETCH_POLICY = fetch_policy
 
 
 def install_defaults(home: Path, *, say: Callable[[str], None] = logger.info,
@@ -645,10 +651,42 @@ def _is_settled_for(root: Path, entries: list) -> bool:
     return saved_hash is not None and saved_id == _identity() and saved_hash == _defaults_hash(entries)
 
 
+def _recorded_cache_path(root: Path) -> Path:
+    return root / "cache" / "default-plugins-recorded.json"
+
+
+def _load_recorded_cache(root: Path) -> dict:
+    try:
+        data = json.loads(_recorded_cache_path(root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("homes"), dict):
+        return data["homes"]
+    return {}
+
+
+def _save_recorded_cache(root: Path, homes_cache: dict) -> None:
+    from utils import atomic_write_text
+    path = _recorded_cache_path(root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(
+            path,
+            json.dumps({"version": 1, "homes": homes_cache}),
+            tmp_prefix=f"{path.name}.tmp-",
+        )
+    except OSError:
+        pass
+
+
+def _json_version(ver: tuple) -> list:
+    return [v if isinstance(v, (int, float, str, bool)) or v is None else str(v) for v in ver]
+
+
 def _fast_settled_hit(root: Path, allowed_homes: list[Path], *, max_age: Optional[float] = None) -> bool:
     """True when the settled marker proves the install identity, the live catalog cache (younger than
     *max_age*, default the TTL), and every allowed home's recorded defaults are unchanged — avoiding
-    parsing all in-tree catalog YAML files."""
+    parsing all in-tree catalog YAML files and unchanged profile config.yaml files."""
     if default_entries is not _UNPATCHED_DEFAULT_ENTRIES:
         return False
     rec = _read_settled_record(_state(root, "settled"))
@@ -659,7 +697,45 @@ def _fast_settled_hit(root: Path, allowed_homes: list[Path], *, max_age: Optiona
     if live_sig is None or live_sig != rec["live_cache_sig"].get(str(_live_cache_path())) or rec["identity"] != _identity():
         return False
     expected = rec["defaults"]
-    return not expected or all(all(name in _recorded(home) for name in expected) for home in allowed_homes)
+    if not expected:
+        return True
+    expected_set = set(expected)
+    if _recorded is not _UNPATCHED_RECORDED:
+        return all(expected_set <= _recorded(home) for home in allowed_homes)
+
+    from hermes_cli.config_backend import config_version
+
+    cache = _load_recorded_cache(root)
+    dirty = False
+    ok = True
+    for home in allowed_homes:
+        home_key = str(home)
+        try:
+            ver = _json_version(config_version(home / "config.yaml"))
+        except FileNotFoundError:
+            ok = False
+            break
+        except OSError:
+            done = _recorded(home)
+            if not (expected_set <= done):
+                ok = False
+                break
+            continue
+        entry = cache.get(home_key)
+        if isinstance(entry, dict) and entry.get("version") == ver and isinstance(entry.get("recorded"), list):
+            done = set(entry["recorded"])
+        else:
+            done = _recorded(home)
+            prev = entry if isinstance(entry, dict) and entry.get("version") == ver else {"version": ver}
+            cache[home_key] = {**prev, "recorded": sorted(done)}
+            dirty = True
+        if not (expected_set <= done):
+            ok = False
+            break
+    if dirty:
+        live_keys = {str(h) for h in allowed_homes}
+        _save_recorded_cache(root, {k: v for k, v in cache.items() if k in live_keys or k == str(root)})
+    return ok
 
 
 def _note_home_settled(root: Path, entries: list, live_sig: Optional[str]) -> None:
@@ -814,6 +890,53 @@ def install_and_record(*, say: Callable[[str], None] = print, wait: float = 900.
         return outcome
 
 
+def _cached_fetch_policies(root: Path, homes: list[Path]) -> dict[Path, str]:
+    """Resolve ``fetch_policy(home)`` for all *homes*, reusing ``default-plugins-recorded.json``
+    when ``config_version(home / 'config.yaml')`` and managed scope are unchanged."""
+    if os.environ.get("HERMES_DISABLE_LAZY_INSTALLS", "").strip().lower() in ("1", "true", "yes"):
+        return {home: "denied" for home in homes}
+    if fetch_policy is not _UNPATCHED_FETCH_POLICY:
+        return {home: fetch_policy(home) for home in homes}
+    try:
+        from hermes_cli import managed_scope
+        managed_dir = str(managed_scope.get_managed_dir() or "")
+    except (ImportError, OSError, RuntimeError, ValueError):
+        managed_dir = ""
+    if managed_dir:
+        # Managed overlay can pin security.allow_lazy_installs outside the user file.
+        return {home: fetch_policy(home) for home in homes}
+
+    from hermes_cli.config_backend import config_version
+
+    cache = _load_recorded_cache(root)
+    dirty = False
+    policies: dict[Path, str] = {}
+    for home in homes:
+        home_key = str(home)
+        try:
+            ver = _json_version(config_version(home / "config.yaml"))
+        except FileNotFoundError:
+            policies[home] = "allowed"
+            continue
+        except OSError:
+            policies[home] = fetch_policy(home)
+            continue
+        entry = cache.get(home_key)
+        if isinstance(entry, dict) and entry.get("version") == ver and isinstance(entry.get("policy"), str):
+            policies[home] = entry["policy"]
+        else:
+            pol = fetch_policy(home)
+            policies[home] = pol
+            if pol != "unreadable":
+                prev = entry if isinstance(entry, dict) and entry.get("version") == ver else {"version": ver}
+                cache[home_key] = {**prev, "policy": pol}
+                dirty = True
+    if dirty:
+        live_keys = {str(h) for h in homes} | {str(root)}
+        _save_recorded_cache(root, {k: v for k, v in cache.items() if k in live_keys})
+    return policies
+
+
 def step_install_default_plugins() -> dict:
     """Boot-bootstrap step, never blocking startup on the network: owed until a pass reports every default
     settled for this revision AND recorded in every allowed home for the cached catalog's default set;
@@ -826,10 +949,10 @@ def step_install_default_plugins() -> dict:
         homes = list(dependency_homes())
         if any(_is_remote_config_backend(home) for home in homes):
             return {"ok": True, "skipped": "remote-config-backend"}
-        policies = {home: fetch_policy(home) for home in homes}
+        root = Path(dependency_home_root())
+        policies = _cached_fetch_policies(root, homes)
         if homes and all(policy == "denied" for policy in policies.values()):
             return {"ok": True, "skipped": "lazy-installs-disabled"}
-        root = Path(dependency_home_root())
         allowed_homes = [home for home, policy in policies.items() if policy == "allowed"]
         if all(policy != "unreadable" for policy in policies.values()):
             if _fast_settled_hit(root, allowed_homes):

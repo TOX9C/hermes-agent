@@ -35,18 +35,41 @@ LOCK_STALE_SECONDS = 600
 # current identity
 # ---------------------------------------------------------------------------
 
+def _fast_read_git_head(root: Path) -> str | None:
+    """Fast-path read of ``.git/HEAD`` for standard loose-ref/detached-SHA checkouts (0.03ms vs
+    spawning ``xcode-select`` + ``git rev-parse HEAD``). Returns None on worktrees, packed-refs,
+    reftable, or anything non-standard so callers fall back to ``git rev-parse HEAD``."""
+    git_dir = root / ".git"
+    if not git_dir.is_dir():
+        return None
+    try:
+        head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if head_text.startswith("ref:"):
+        ref_rel = head_text[4:].strip()
+        if not ref_rel or ref_rel.startswith("/") or ".." in ref_rel.split("/"):
+            return None
+        try:
+            sha = (git_dir / ref_rel).read_text(encoding="utf-8").strip()
+        except OSError:
+            return None
+    else:
+        sha = head_text
+    if len(sha) in (40, 64) and all(c in "0123456789abcdefABCDEF" for c in sha):
+        return sha
+    return None
+
+
 def read_git_head(root: Path) -> str | None:
     """The commit SHA of the checkout at ``root``.
 
-    Asks git, rather than reimplementing it: parsing ``.git`` by hand
-    (worktree gitfiles, symbolic HEAD, packed-refs, commondir) is a
-    reimplementation of ``git rev-parse HEAD`` that reftable breaks
-    wholesale. The managed git comes first, a PATH git second; with
-    neither, the answer is None and boot carries on — fail-open.
-
-    Cost: one ~10ms subprocess. Only checkouts pay it — a sealed tree
-    reads its stamp and never gets here — and it happens once per boot.
+    Reads standard loose-ref ``.git/HEAD`` in-process; falls back to ``git rev-parse HEAD`` for
+    worktree gitfiles, packed-refs, and reftable repositories.
     """
+    fast = _fast_read_git_head(root)
+    if fast is not None:
+        return fast
     git = _git_binary()
     if git is None:
         return None

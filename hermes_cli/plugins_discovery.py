@@ -54,6 +54,26 @@ def plugin_discovery_suppressed() -> bool:
     return _discovery_suppressed.get()
 
 
+_platform_only_discovery: contextvars.ContextVar[bool] = contextvars.ContextVar(
+    "hermes_platform_only_plugin_discovery", default=False)
+
+
+@contextlib.contextmanager
+def platform_only_plugin_discovery():
+    """Limit ``discover_plugins()`` inside this block to platform-registering plugins only.
+    Leaves full discovery pending (``_discovered`` stays False), so later callers still load
+    all remaining standalone/backend plugins without re-loading already-loaded platforms."""
+    token = _platform_only_discovery.set(True)
+    try:
+        yield
+    finally:
+        _platform_only_discovery.reset(token)
+
+
+def is_platform_only_discovery() -> bool:
+    return _platform_only_discovery.get()
+
+
 def _select_entry_point_group(entry_points: Any, group: str) -> list:
     """Return one metadata entry-point group across supported Python APIs."""
     if hasattr(entry_points, "select"):

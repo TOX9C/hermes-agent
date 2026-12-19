@@ -628,7 +628,9 @@ def _load_yaml_layer(home: Path, gw_data: dict) -> None:
 
     try:
         from hermes_cli.plugins import discover_plugins
-        discover_plugins()  # idempotent
+        from hermes_cli.plugins_discovery import platform_only_plugin_discovery
+        with platform_only_plugin_discovery():
+            discover_plugins()  # idempotent; platform-only until full discovery runs
         from gateway.platform_registry import platform_registry as registry
     except Exception as e:
         from gateway.platforms._shared import cancel_yaml_env_refresh

@@ -607,8 +607,15 @@ def parse_manifest_file(
         logger.debug(
             "Parsed manifest: key=%s name=%s kind=%s source=%s path=%s", key, name, kind, source, plugin_dir)
         provides_locales, locale_metadata = parse_provides_locales(data.get("provides_locales"), key)
+        raw_version = data.get("version")
+        if raw_version is None:
+            version = ""
+        elif isinstance(raw_version, str):
+            version = raw_version.strip()
+        else:
+            version = declared_version(text)
         return PluginManifest(
-            name=name, version=declared_version(text),
+            name=name, version=version,
             description=data.get("description", ""), author=_display_author(data.get("author", "")),
             requires_env=_env_name_list(data.get("requires_env")),
             optional_env=_env_name_list(data.get("optional_env")),

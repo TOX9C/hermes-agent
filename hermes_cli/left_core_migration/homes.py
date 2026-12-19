@@ -46,9 +46,9 @@ def _isolation_notice(lost: str) -> Callable[..., str]:
 
 
 def _read_config(home: Path) -> dict:
-    from hermes_cli.config_backend import read_config_doc
+    from hermes_cli.config_backend import read_config_doc_readonly
     try:
-        data = read_config_doc(home / "config.yaml")
+        data = read_config_doc_readonly(home / "config.yaml")
     except Exception:  # missing/unreadable/invalid YAML: nothing we can see is in use
         return {}
     return data if isinstance(data, dict) else {}

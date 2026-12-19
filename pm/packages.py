@@ -923,27 +923,12 @@ class Venv(StatePackage):
         return selected_venv(self.project_root())
 
     def expected_stamp(self, extras: list[str], *, plugin_dirs=None) -> str:
-        import hashlib
-        import json
-        from pm.lock import Lockfile
-        from pm.paths import lockfile_path
-        from pm.store import current_target
+        from pm.stamp_cache import compute_venv_expected_stamp
 
-        lock = Lockfile(lockfile_path())
-        target = current_target()
-        python = (lock.version("python"), target,
-                  [artifact["sha256"] for artifact in lock.artifacts("python", target)])
-        h = hashlib.sha256()
-        h.update(_uv_lock_digest(self.project_root() / "uv.lock"))
-        h.update(_layout_digest(self.project_root()))
-        h.update(",".join(sorted(extras)).encode())
-        h.update(json.dumps(python).encode())
-        # Plugin members union into the venv — a changed member set must
-        # re-sync even when extras and core lock are unchanged.
-        from pm.workspace import build_member_dirs, members_stamp
-
-        h.update(members_stamp(build_member_dirs(extras) if plugin_dirs is None else plugin_dirs).encode())
-        return h.hexdigest()
+        return compute_venv_expected_stamp(
+            self.project_root(), extras, plugin_dirs=plugin_dirs,
+            uv_lock_digest=_uv_lock_digest, layout_digest=_layout_digest,
+        )
 
     def apply(self, extras: list[str], *, plugin_dirs=None, repair: bool = False, explicit: bool = False,
               skip_invalid_secondary: bool = False) -> dict:
