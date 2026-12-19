@@ -403,6 +403,12 @@ export function maybeNotifyUpdateAvailable(status: DesktopUpdateStatus | null, t
     return
   }
 
+  // Custom local branches (e.g. perf/my-hermes-build) manage updates from the CLI
+  // via conflict-safe merge rehearsal; suppress the bottom-right in-app toast.
+  if (status.branch && status.branch !== 'main' && status.branch !== 'master') {
+    return
+  }
+
   // The package update owner reports availability without a commit SHA.
   // Git checks must still identify their target commit; a native macOS
   // (electron-updater) check names its target by release tag instead.

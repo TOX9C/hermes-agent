@@ -219,6 +219,11 @@ describe('maybeNotifyUpdateAvailable', () => {
     expect(notifySpy).toHaveBeenCalledTimes(1)
   })
 
+  it('suppresses the bottom-right toast on custom non-main branches', () => {
+    maybeNotifyUpdateAvailable(status({ branch: 'perf/my-hermes-build' }))
+    expect(notifySpy).not.toHaveBeenCalled()
+  })
+
   it('counts a new showing as an offer and See what’s new as opened, not a re-check of a shown toast', () => {
     recordIaAction.mockClear()
     maybeNotifyUpdateAvailable(status())
