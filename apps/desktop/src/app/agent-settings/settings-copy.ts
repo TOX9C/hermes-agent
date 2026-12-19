@@ -122,7 +122,7 @@ const enGeneral: GeneralCopy = {
   }
 
 export type AgentSettingsEditorCopy = EditorCopy & {
-  duplicate: typeof enDuplicate
+  duplicate: string
   generalPage: GeneralCopy
 }
 

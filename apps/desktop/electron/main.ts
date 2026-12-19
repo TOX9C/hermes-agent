@@ -3,7 +3,7 @@ import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { createGlobalRemoteSessionRoute, probeRemoteAuthMode } from './global-remote-session-route'
 import { createHermesCloudRuntime, lateCloudTokenRoute, registerHermesCloudIpc } from './hermes-cloud-runtime'
 import type { GatewayEndpoint } from './local-gateway'
-import { configurePythonGatewayTicketClient, createLocalGatewayDials, createStaleGatewayRestarter, ensureLocalGateway, localGatewayDial, nativeGatewayHttpHeaders, registerRemoteGatewayTickets, restartLocalGatewayBehind, runGatewayEnsure, runGatewayOwnerRestart } from './local-gateway'
+import { configurePythonGatewayTicketClient, createLocalGatewayDials, createStaleGatewayRestarter, ensureLocalGateway, localGatewayDial, nativeGatewayHttpHeaders, primaryGatewayLaunch, registerRemoteGatewayTickets, restartLocalGatewayBehind, runGatewayEnsure, runGatewayOwnerRestart } from './local-gateway'
 import { closeGatewayTicketBridges, createGatewayTicketResolver } from './local-gateway-python'
 import { looksBinary } from './looks-binary'
 import { createPluginWsUrlHandler } from './plugin-ws-url'
@@ -207,7 +207,6 @@ import {
   mergeConnectionInput,
   normalizeConnectionInput,
   parseBackendScopeKey,
-  profileMetadataFromApiProfiles,
   reconcileAppliedGlobalConnection,
   registryDialConnectionId,
   registrySourceOwnsPrimaryBackend,
@@ -229,7 +228,8 @@ import {
   upsertConnection
 } from './connection-registry'
 import type { RegistryConnection } from './connection-registry'
-import type { RosterProfileMetadata } from './connection-registry'
+import { profileMetadataFromApiProfiles } from './connection-registry-profile-metadata'
+import type { RosterProfileMetadata } from './connection-registry-profile-metadata'
 import { forgetRemovedGlobalRoute, registerGlobalRoute, removeSavedConnection } from './connection-registry-remove'
 import { buildRemoteBlock } from './connection-remote-block'
 import { liveWindowState, overlayWindowState } from './connection-window-state'
@@ -3309,10 +3309,10 @@ async function createPackagedUpdateStrategy(): Promise<UpdaterStrategy | null> {
   const resolveDesktopFeedBaseUrl = (): string =>
     feedConfigMod!.resolveFeedBaseUrl(feedConfigMod!.readUpdatesFeedBaseFromConfig(path.join(HERMES_HOME, 'config.yaml')))
 
-  const packageUpdateHandoff = (payload: PayloadInfo): PackageUpdateHandoff =>
+  const packageUpdateHandoff = (payload: PayloadInfo, waitForExitSeconds?: number): PackageUpdateHandoff =>
     packageGatewaysMod!.packageUpdateGateways({
       python: payload.storePython, pythonPath: payloadPythonPath(payload), env: process.env, hermesHome: HERMES_HOME,
-      ownerPid: process.pid, log: rememberLog, teardown: teardownBundledBackend, restore: restoreBundledBackend
+      ownerPid: process.pid, log: rememberLog, teardown: teardownBundledBackend, restore: restoreBundledBackend, waitForExitSeconds
     })
 
   const buildNative = (target?: ChannelTarget): UpdaterStrategy => {
@@ -3349,7 +3349,7 @@ async function createPackagedUpdateStrategy(): Promise<UpdaterStrategy | null> {
 
     if (storeMod) {
       const payload: PayloadInfo = requireBundledPayload(mechanism)
-      const handoff = packageUpdateHandoff(payload)
+      const handoff = packageUpdateHandoff(payload, packageGatewaysMod!.STORE_GATEWAY_EXIT_WAIT_SECONDS)
 
       return storeMod.createStoreStrategy({
         python: payload.storePython, module: 'hermes_cli.windows_store_update',
@@ -3364,7 +3364,7 @@ async function createPackagedUpdateStrategy(): Promise<UpdaterStrategy | null> {
                 PRODUCT_IDENTITY.storeMsix!.identityName,
                 process.resourcesPath,
                 rememberLog,
-                1860
+                packageGatewaysMod!.STORE_RELAUNCH_WAITER_SECONDS
               )
           })
       })
@@ -3514,7 +3514,7 @@ async function teardownBundledBackend(): Promise<void> {
   }
 }
 
-async function restoreBundledBackend(): Promise<void> {
+async function restoreBundledBackend(mode?: 'store-rollback'): Promise<void> {
   try {
     // A failed stop retains its process handle. Retry before enabling a new start.
     await teardownBundledBackend()
@@ -3524,7 +3524,7 @@ async function restoreBundledBackend(): Promise<void> {
   }
 
   backendStartFailure = null
-  await startHermes()
+  await startHermes(undefined, false, mode)
 }
 
 // Set to true when the desktop is about to quit so a detached swap/install/
@@ -6859,7 +6859,7 @@ function openOauthLoginWindow(
   const unattended = background || !canShowInteractiveOauthLogin()
   const partition = resolveOauthPartitionForUrl(baseUrl, identity)
 
-  return oauthLoginFlights.run(loginFlightKey(partition, baseUrl), unattended ? 'background' : 'foreground', async () => {
+  return oauthLoginFlights.run(loginFlightKey(partition, baseUrl), unattended ? 'background' : 'foreground', () => {
     const sess = app.isReady() ? getOauthSessionForUrl(baseUrl, identity) : null
 
     if (!sess) {
@@ -6868,44 +6868,63 @@ function openOauthLoginWindow(
       )
     }
 
-    const { startOauthLoginWindow } = await import('./oauth-login-window')
+    let inner: ReturnType<(typeof import('./oauth-login-window'))['startOauthLoginWindow']> | null = null
+    let revealPending = false
+    const result = import('./oauth-login-window').then(({ startOauthLoginWindow }) => {
+      inner = startOauthLoginWindow(
+        { baseUrl: normalizeRemoteBaseUrl(baseUrl), session: sess, silent, background: unattended },
+        {
+          createWindow: ({ session: windowSession, show, title }) =>
+            new BrowserWindow({
+              width: 520,
+              height: 720,
+              title,
+              autoHideMenuBar: true,
+              show,
+              webPreferences: {
+                contextIsolation: true,
+                nodeIntegration: false,
+                sandbox: true,
+                session: windowSession,
+                webSecurity: true
+              }
+            }),
+          hasSessionCookie: () => hasOauthSessionCookie(baseUrl, identity),
+          isExpectedNavigationAbort: isExpectedOauthNavigationAbort,
+          loadOptionsFor: loginUrl => {
+            const loginHeaders = headersForRemoteRequest(loginUrl)
+            rememberLog(
+              `OAuth login: attaching ${Object.keys(loginHeaders).length} extra gateway header(s) to ${new URL(loginUrl).host}`
+            )
 
-    return startOauthLoginWindow(
-      { baseUrl: normalizeRemoteBaseUrl(baseUrl), session: sess, silent, background: unattended },
-      {
-        createWindow: ({ session: windowSession, show, title }) =>
-          new BrowserWindow({
-            width: 520,
-            height: 720,
-            title,
-            autoHideMenuBar: true,
-            show,
-            webPreferences: {
-              contextIsolation: true,
-              nodeIntegration: false,
-              sandbox: true,
-              session: windowSession,
-              webSecurity: true
-            }
-          }),
-        hasSessionCookie: () => hasOauthSessionCookie(baseUrl, identity),
-        isExpectedNavigationAbort: isExpectedOauthNavigationAbort,
-        loadOptionsFor: loginUrl => {
-          const loginHeaders = headersForRemoteRequest(loginUrl)
-          rememberLog(
-            `OAuth login: attaching ${Object.keys(loginHeaders).length} extra gateway header(s) to ${new URL(loginUrl).host}`
-          )
+            return oauthLoginLoadUrlOptions(loginHeaders)
+          },
+          log: rememberLog,
+          // #61457: mirror the fresh cookies before the jar can drop them again.
+          onLanded: () => void captureRemoteSessionCookiesIntoMirror(sess, partition, baseUrl),
+          // A crashed sign-in renderer never settles the promise; log it (#81290).
+          onWindowCreated: win =>
+            installWindowRendererLifecycle(win as BrowserWindow, { kind: 'oauth', callbacks: { log: rememberLog } })
+        }
+      )
 
-          return oauthLoginLoadUrlOptions(loginHeaders)
-        },
-        log: rememberLog,
-        // #61457: mirror the fresh cookies before the jar can drop them again.
-        onLanded: () => void captureRemoteSessionCookiesIntoMirror(sess, partition, baseUrl),
-        // A crashed sign-in renderer never settles the promise; log it (#81290).
-        onWindowCreated: win =>
-          installWindowRendererLifecycle(win as BrowserWindow, { kind: 'oauth', callbacks: { log: rememberLog } })
+      if (revealPending) {
+        inner.reveal()
       }
-    )
+
+      return inner.result
+    })
+
+    return {
+      result,
+      reveal() {
+        if (inner) {
+          inner.reveal()
+        } else {
+          revealPending = true
+        }
+      }
+    }
   })
 }
 
@@ -8952,7 +8971,7 @@ async function connectSshRemote(ssh, profile, sshConfig, reuseToken, lease) {
   // A Linux/macOS host whose Hermes has `gateway tickets` is reached through its own gateway
   // (`--no-ssh-gateway-attach` opts out); any other host, and every host with the switch off,
   // keeps the private serve below. Windows hosts stay on it until their ticket relay is proven there.
-  let attached = null
+  let attached: Awaited<ReturnType<Awaited<ReturnType<typeof loadSshGatewayAttach>>['connectPosixSshGateway']>> | null = null
 
   if (SSH_GATEWAY_ATTACH && platform.os !== 'Windows') {
     const sshGatewayAttach = await loadSshGatewayAttach()
@@ -10717,7 +10736,8 @@ const DEFAULT_PLUGINS_BOOT_PHASE = 'backend.default-plugins'
 const DEFAULT_PLUGINS_BOOT_MESSAGE = 'Installing default plugins...'
 const DEFAULT_PLUGINS_POOL_PREFLIGHT_TIMEOUT_SECONDS = 5
 
-let preflightGatewayPromise: Promise<ReturnType<typeof createPreflightGatewayRunner>> | null = null
+type PreflightGatewayRunner = ReturnType<typeof createPreflightGatewayRunner<Awaited<ReturnType<typeof runGatewayEnsure>>>>
+let preflightGatewayPromise: Promise<PreflightGatewayRunner> | null = null
 const getPreflightGateway = () =>
   (preflightGatewayPromise ??= import('./default-plugins-preflight').then(({ createPreflightGatewayRunner }) =>
     createPreflightGatewayRunner({
@@ -10732,9 +10752,9 @@ const getPreflightGateway = () =>
   ))
 
 const preflightGateway = {
-  prepare: async (...args: Parameters<ReturnType<typeof createPreflightGatewayRunner>['prepare']>) =>
+  prepare: async (...args: Parameters<PreflightGatewayRunner['prepare']>) =>
     (await getPreflightGateway()).prepare(...args),
-  run: async (...args: Parameters<ReturnType<typeof createPreflightGatewayRunner>['run']>) =>
+  run: async (...args: Parameters<PreflightGatewayRunner['run']>) =>
     (await getPreflightGateway()).run(...args)
 }
 
@@ -11052,7 +11072,7 @@ function latchedBootFailure(): Error | null {
   return bootstrapFailure ?? backendStartFailure ?? remoteReauthFailure ?? null
 }
 
-async function startHermes(requestedProfile?: string, inheritsPrimary = false) {
+async function startHermes(requestedProfile?: string, inheritsPrimary = false, mode?: 'store-rollback') {
   // Only the single-instance lock holder may reap/spawn/claim the desktop
   // backend. A lock-losing instance must stay inert even if some path reaches
   // here (e.g. the deferred-quit window before `ready`): its reapOrphans()
@@ -11177,7 +11197,7 @@ async function startHermes(requestedProfile?: string, inheritsPrimary = false) {
       rememberLog(`[env] login-shell PATH resolution unavailable (${loginShellPath.reason}); keeping inherited PATH`)
     }
 
-    const backendArgs = ['gateway', 'ensure', '--json']
+    const { args: backendArgs, restartStale } = primaryGatewayLaunch(restartStaleLocalGateway, mode)
 
     // Pin the desktop's chosen profile via the global --profile flag. This is
     // deterministic (it wins over the sticky ~/.hermes/active_profile file) and
@@ -11252,7 +11272,7 @@ async function startHermes(requestedProfile?: string, inheritsPrimary = false) {
         onAfter: async () => { localBackendLifecycle.assertCanStart(); backendConnectionState.assertCurrentAttempt(connectionAttempt); await advanceBootProgress('backend.starting', 'Starting Hermes gateway...', 55) }
       }),
       undefined,
-      restartStaleLocalGateway
+      restartStale
     )
 
     backendConnectionState.assertCurrentAttempt(connectionAttempt)

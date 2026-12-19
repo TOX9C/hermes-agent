@@ -48,7 +48,6 @@ import {
   $botMeta,
   $lastRoster,
   botHandle,
-  botMentionTag,
   botSelectionKey,
   cachedUnionRoster,
   claimDefaultHandles,
@@ -76,8 +75,10 @@ import { groupWorkspaceOwnerKey } from './group-membership'
 import { annotateOrphanedGroupChatMembers } from './hygiene'
 import { botsText, registerBotsLocales } from './i18n'
 import { displayName } from './labels'
+import { buildOfferMentionTags } from './mention-match'
+import { BOTS_REDESIGN_WORDING } from './redesign-wording'
 import { startBotRelay, stopBotRelay } from './relay'
-import { $activityToasts } from './roster-actions'
+import { $activityToasts, bindRosterReads } from './roster-actions'
 import {
   botChatOwnsWorkspace,
   BotsPane,
@@ -185,20 +186,14 @@ export default {
           // Two rows tagging alike (two remote defaults both titled "CoS Bot")
           // cannot share a bare tag — it would resolve to neither. Pin the
           // ambiguous ones to their connection (#103731).
-          const tagCounts = new Map<string, number>()
-
-          for (const profile of offered) {
-            const tag = botMentionTag(profile).toLowerCase()
-            tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1)
-          }
+          const { tagCounts, tagFor } = buildOfferMentionTags(offered)
 
           for (const profile of offered) {
             const handle = botHandle(profile.name, profile)
             const display = displayName(profile, botRosterMeta(profile, $botMeta.get()))
             // Renamed bots complete on their friendly name — the tag is the
-            // renamed slug when one exists, the profile handle otherwise.
-            const tag = botMentionTag(profile)
-
+            // renamed slug when unambiguous on its connection, the profile handle otherwise.
+            const tag = tagFor(profile)
             if (
               q &&
               !tag.toLowerCase().startsWith(q) &&
@@ -210,7 +205,7 @@ export default {
 
             const qualified = (tagCounts.get(tag.toLowerCase()) || 0) > 1 && profile.connectionId
             const insert = qualified ? `@${tag}@${profile.connectionId}` : `@${tag}`
-            const source = profile.connectionLabel ? ` · ${profile.connectionLabel}` : ''
+            const source = profile.connectionLabel && display !== profile.connectionLabel ? ` · ${profile.connectionLabel}` : ''
             items.push({
               insert,
               display: insert,
@@ -371,6 +366,7 @@ export default {
     // duplicate listener per cycle (same survives-disable class as the face
     // clock before its onDispose hook — these kept firing until app restart).
     const unbindProfileListener = bindProfileSync($focusedBotOwner)
+    const unbindRosterReads = bindRosterReads()
     const unbindGatewayListener = host.state.gateway.listen(handleSessionsGatewayTransition)
 
     // The composer's @ picker reads the roster cache synchronously; fill it on
@@ -411,6 +407,7 @@ export default {
     if (typeof ctx.onDispose === 'function') {
       ctx.onDispose(() => {
         stopGroupChatServerSync()
+        unbindRosterReads()
 
         if (typeof unbindProfileListener === 'function') {
           unbindProfileListener()
@@ -776,7 +773,7 @@ export default {
                   }
 
                   $openBotChat.set({
-                    key: claim.key,
+                    ...claim,
                     openedRegistryId: opened.registryId,
                     openedSessionId: opened.openedId
                   })

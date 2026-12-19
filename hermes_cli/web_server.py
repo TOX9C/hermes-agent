@@ -409,6 +409,54 @@ def _scope_has_header(scope: dict, header_name: bytes) -> bool:
     return False
 
 
+async def _requested_profile_secrets(request: Request, call_next):
+    """Registered before the auth middlewares (runs after every auth gate): an authenticated
+    ``?profile=`` request waits off the loop for that profile's secret-source pull before its handler
+    binds the scope (#152902). Public unauthenticated routes and OPTIONS preflights are skipped."""
+    path = request.url.path
+    if (
+        request.method != "OPTIONS"
+        and path.startswith("/api/")
+        and path not in _PUBLIC_API_PATHS
+        and (profile := request.query_params.get("profile"))
+    ):
+        from hermes_cli.web_server_profiles import _PULLED_FOR_REQUEST, prepare_requested_profile_secrets
+        token = _PULLED_FOR_REQUEST.set(None)
+        try:
+            await prepare_requested_profile_secrets(profile)
+            return await call_next(request)
+        finally:
+            _PULLED_FOR_REQUEST.reset(token)
+    return await call_next(request)
+
+
+class _RequestedProfileSecretsASGIMiddleware:
+    """Pure ASGI wrapper for requested-profile secret preparation (zero BaseHTTPMiddleware overhead)."""
+
+    def __init__(self, asgi_app):
+        self.app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("method") != "OPTIONS":
+            path = scope.get("path", "")
+            qs = scope.get("query_string") or b""
+            if path.startswith("/api/") and path not in _PUBLIC_API_PATHS and b"profile=" in qs:
+                from starlette.datastructures import QueryParams
+                profile = QueryParams(qs).get("profile")
+                if profile:
+                    from hermes_cli.web_server_profiles import (
+                        _PULLED_FOR_REQUEST, prepare_requested_profile_secrets,
+                    )
+                    token = _PULLED_FOR_REQUEST.set(None)
+                    try:
+                        await prepare_requested_profile_secrets(profile)
+                        return await self.app(scope, receive, send)
+                    finally:
+                        _PULLED_FOR_REQUEST.reset(token)
+        return await self.app(scope, receive, send)
+
+
+app.add_middleware(_RequestedProfileSecretsASGIMiddleware)
 async def host_header_middleware(request: Request, call_next):
     """Reject requests whose Host header doesn't match the bound interface (DNS rebinding, GHSA-ppp5-vxwm-4cf7)."""
     bound_host = getattr(app.state, "bound_host", None)

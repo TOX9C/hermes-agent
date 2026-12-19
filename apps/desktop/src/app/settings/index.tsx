@@ -154,6 +154,15 @@ function showsSettingsHome(simplified: boolean, requestedTab: string | null): bo
   return simplified && (requestedTab === null || requestedTab === 'home')
 }
 
+/** The redesign's Back arrow on a detail page steps to the Settings home, like its Settings crumb
+ *  (HADESK-998); on the home it is left undefined, so Back leaves Settings as Escape does. */
+function useDetailPageBack(home: boolean): (() => void) | undefined {
+  const navigate = useNavigate()
+
+  // Replace, not push: browser Back must not reopen the detail page the arrow just left.
+  return home ? undefined : () => void navigate(SETTINGS_ROUTE, { replace: true })
+}
+
 /** Home draws no hero band; every detail page keeps the one it had. */
 function settingsSurfaceHero(
   home: boolean,
@@ -367,6 +376,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
   // Every `?tab=<section>` URL keeps rendering its detail page untouched.
   const requestedTab = new URLSearchParams(search).get('tab')
   const showsHome = showsSettingsHome(simplified, requestedTab)
+  const detailPageBack = useDetailPageBack(showsHome)
 
   const openAgentSettings = () => {
     const query = new URLSearchParams({ agentProfile: scopeProfile, panel: 'settings' })
@@ -830,6 +840,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
       closeLabel={t.settings.closeSettings}
       edgeBadge={simplified ? undefined : <SettingsSearchPill />}
       hideClose={simplified}
+      onBack={detailPageBack}
       onClose={onClose}
     >
       <OverlaySplitLayout>

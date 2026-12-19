@@ -699,7 +699,7 @@ export function CreateAgentDialog({ open, onClose, onConfigureModel, roster }: C
   const [description, setDescription] = useState('')
   // Default shapes mode: deterministic blob face drawn from the agent's name
   // (falls back to the legacy shape vocabulary on older SDKs).
-  const [shape, setShape] = useState(blobatarSvg ? 'blobatar' : 'circle')
+  const [shape, setShape] = useState(typeof blobatarSvg === 'function' ? 'blobatar' : 'circle')
   const [color, setColor] = useState<null | string>(null)
   const [image, setImage] = useState<null | string>(null)
   const [lookSeed, setLookSeed] = useState(newLookSeed)
@@ -752,7 +752,7 @@ export function CreateAgentDialog({ open, onClose, onConfigureModel, roster }: C
     setName('')
     setTitle('')
     setDescription('')
-    setShape(blobatarSvg ? 'blobatar' : 'circle')
+    setShape(typeof blobatarSvg === 'function' ? 'blobatar' : 'circle')
     setColor(null)
     setImage(null)
     setLookSeed(newLookSeed())

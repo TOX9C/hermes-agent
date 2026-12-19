@@ -79,7 +79,8 @@ export function installQuickEntryWindowPicker(
   handle('release-window', (owner, attachmentId) => loadedPicker?.release(owner, attachmentId))
 
   return {
-    claim: (owner: number, ids: unknown): string[] => loadedPicker?.claim(owner, ids) ?? [],
+    claim: async (owner: number, attachmentId: unknown): Promise<{ label: string; path: string } | null> =>
+      (await loadedPicker?.claim(owner, attachmentId)) ?? null,
     bind(win: BrowserWindow) {
       const owner = win.webContents.id
       const clear = () => loadedPicker?.clear(owner)

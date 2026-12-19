@@ -5,6 +5,7 @@ import { AgentOrb } from '@/components/ui/agent-orb'
 import { RowButton } from '@/components/ui/row-button'
 import { OverflowTip, Tip } from '@/components/ui/tooltip'
 import { $pluginRecords } from '@/contrib/plugins-store'
+import { qualifiedAgentLabel } from '@/lib/machine-label'
 import { useStoreSelector, useStoresSelector } from '@/lib/use-session-slice'
 import { $openBotChat, $pendingBotOpen } from '@/plugins/hermes-bots/bot-state'
 import { CANONICAL_CHAT_TITLE } from '@/plugins/hermes-bots/canonical-chat'
@@ -153,7 +154,7 @@ export function SimplifiedBotChatRow({
   })
 
   return (
-    <Tip label={appearance === 'hidden' ? `${agent.label} · ${agent.gateway}` : undefined}>
+    <Tip label={appearance === 'hidden' ? qualifiedAgentLabel(agent.label, agent.gateway) : undefined}>
       <RowButton
         {...botChatAriaProps(ariaLabel, nameId, subtitleId, Boolean(subtitle))}
         aria-busy={loading || undefined}

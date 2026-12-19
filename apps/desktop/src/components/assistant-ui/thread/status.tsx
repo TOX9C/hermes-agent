@@ -334,10 +334,6 @@ export const ResponseLoadingIndicator: FC<{ thinking?: boolean }> = ({ thinking 
   })
   const waitStatus = portal ? { ...resolved, label: portalWaitLabel(t.assistant.thread, resolved.prolonged) } : resolved
 
-  if (ownedByComposer) {
-    return null
-  }
-
   return (
     <StatusRow
       data-prolonged={waitStatus.prolonged ? 'true' : undefined}
@@ -424,10 +420,6 @@ const TurnActivityRow: FC<TurnActivityRowProps> = ({ active, elapsed, hint, loca
     modelName
   })
   const waitStatus = portal ? { ...resolved, label: portalWaitLabel(t.assistant.thread, resolved.prolonged) } : resolved
-
-  if (ownedByComposer) {
-    return null
-  }
 
   return (
     <StatusRow
@@ -556,6 +548,10 @@ export const TurnActivityIndicator: FC<{ thinking?: boolean }> = ({ thinking = f
 
   if (active && !everActive) {
     setEverActive(true)
+  }
+
+  if (ownedByComposer) {
+    return null
   }
 
   // A reply that has only thought so far, with the thinking not drawn, has

@@ -1,6 +1,7 @@
 import { type FC, lazy, Suspense, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Codicon } from '@/components/ui/codicon'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { triggerHaptic } from '@/lib/haptics'
 import { Plus } from '@/lib/icons'
@@ -21,10 +22,12 @@ export const ReactionPicker: FC<{
   align?: 'end' | 'start'
   children: React.ReactNode
   onOpenChange: (open: boolean) => void
+  onReply?: () => void
   onSelect: (emoji: string) => void
   open: boolean
+  replyLabel?: string
   selected?: string
-}> = ({ align = 'end', children, onOpenChange, onSelect, open, selected }) => {
+}> = ({ align = 'end', children, onOpenChange, onReply, onSelect, open, replyLabel, selected }) => {
   const [expanded, setExpanded] = useState(false)
 
   return (
@@ -61,6 +64,21 @@ export const ReactionPicker: FC<{
           </Suspense>
         ) : (
           <>
+            {onReply ? (
+              <Button
+                aria-label={replyLabel}
+                className="text-(--ui-text-secondary)"
+                onClick={() => {
+                  triggerHaptic('selection')
+                  onOpenChange(false)
+                  onReply()
+                }}
+                size="icon-sm"
+                variant="ghost"
+              >
+                <Codicon name="reply" size="0.875rem" />
+              </Button>
+            ) : null}
             {QUICK_REACTIONS.map(emoji => (
               <Button
                 aria-label={emoji}

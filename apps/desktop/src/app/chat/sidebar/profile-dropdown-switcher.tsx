@@ -19,6 +19,7 @@ import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
 import { hostHas } from '@/lib/host-capabilities'
 import { Loader2 } from '@/lib/icons'
+import { connectionMachineName } from '@/lib/machine-label'
 import { resolveProfileColor } from '@/lib/profile-color'
 import { cn } from '@/lib/utils'
 import {
@@ -167,6 +168,12 @@ export function useProfileSwitcherModel() {
 
   const connections = registry?.connections
   const rowFacts = useMachineRowFactsOf()
+  const activeMachineName = connectionMachineName({
+    connectionId: activeConnectionId,
+    connections,
+    isActiveConnection: true,
+    sources: roster?.sources
+  })
 
   const restGroups = useMemo(
     () =>
@@ -234,10 +241,15 @@ export function useProfileSwitcherModel() {
     })
   }
 
-  const triggerLabel = showAll ? p.allProfiles : active ? profileLabel(active) : p.title
+  const triggerLabel = showAll
+    ? p.allProfiles
+    : active
+      ? profileLabel(active, active.is_default ? activeMachineName : null)
+      : p.title
 
   return {
     activeConnectionId,
+    activeMachineName,
     avatarProfile,
     browserHost,
     choose,
@@ -260,7 +272,7 @@ type ProfileSwitcherModel = ReturnType<typeof useProfileSwitcherModel>
 /** The pick list: this gateway's profiles, "All agents" once there are two, and every other machine's
  *  agents in fleet mode. Renders inside any dropdown menu content or sub content. */
 export function ProfileSwitcherChoices({ model }: { model: ProfileSwitcherModel }) {
-  const { activeConnectionId, browserHost, choose, colors, namedConnectionId, ordered, p, profiles, restGroups } = model
+  const { activeConnectionId, activeMachineName, browserHost, choose, colors, namedConnectionId, ordered, p, profiles, restGroups } = model
 
   return (
     <>
@@ -271,7 +283,7 @@ export function ProfileSwitcherChoices({ model }: { model: ProfileSwitcherModel 
             connectionId={profile.is_default ? activeConnectionId : namedConnectionId}
             isDefault={profile.is_default}
             key={profile.name}
-            label={profileLabel(profile)}
+            label={profileLabel(profile, profile.is_default ? activeMachineName : null)}
             launchMenu={browserHost}
             name={profile.name}
             unserved={model.unserved.has(normalizeProfileKey(profile.name))}

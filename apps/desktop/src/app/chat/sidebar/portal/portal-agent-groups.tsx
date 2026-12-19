@@ -18,6 +18,7 @@ import { useContributions } from '@/contrib'
 import type { SessionInfo } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { ChevronDown, Loader2, Plus } from '@/lib/icons'
+import { qualifiedAgentLabel } from '@/lib/machine-label'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import { ensureBotMetadata } from '@/plugins/hermes-bots/canonical-chat'
@@ -324,7 +325,7 @@ function AgentCard({
   return (
     <div
       aria-current={selected ? 'true' : undefined}
-      aria-label={`${agent.label} · ${agent.gateway}`}
+      aria-label={qualifiedAgentLabel(agent.label, agent.gateway)}
       data-agent-drag-key={agentKey(agent)}
       data-agent-drag-scope={order.dragScope}
       data-drop-indicator={dropIndicator ?? undefined}

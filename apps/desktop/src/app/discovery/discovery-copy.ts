@@ -32,6 +32,8 @@ export interface DiscoveryCopy {
   updateItem: { title: string; description: string; action: string }
   /** A routine finished with a result: the card's title is the routine's name, this its line. */
   routineResult: { description: (agent: string, when: string) => string; action: string }
+  /** Hermes Mobile is out. The Cloud lines show only to a person on a paid Nous Portal plan. */
+  mobileApp: { title: string; description: string; action: string; cloudDescription: string; cloudAction: string }
   newVersion: {
     eyebrow: string
     title: string
@@ -85,6 +87,13 @@ const en: DiscoveryCopy = {
   },
   updateItem: { title: 'Update available', description: 'Install when you’re ready', action: 'Update' },
   routineResult: { description: (agent, when) => `${agent} · finished ${when}`, action: 'Open' },
+  mobileApp: {
+    title: 'Hermes Mobile app is here!',
+    description: 'Chat with your agents from your phone, on iOS and Android.',
+    action: 'Get the app',
+    cloudDescription: 'Chat with your agents from your phone. Your plan includes Hermes Cloud: copy your agents there and they’re always on, ready in the app.',
+    cloudAction: 'Transfer your agents to Hermes Cloud'
+  },
   newVersion: {
     eyebrow: 'Update ready',
     title: 'A new version of Hermes is ready',
@@ -112,7 +121,6 @@ const en: DiscoveryCopy = {
   },
   formerlyLine: classic => `Formerly ${classic}`
 }
-
 
 async function loadLocale(locale: Exclude<BundledLocale, 'en'>): Promise<DiscoveryCopy> {
   const mod = await import('./discovery-copy-locales')

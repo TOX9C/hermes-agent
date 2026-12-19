@@ -42,7 +42,9 @@ const LAZY_BUNDLED_PLUGINS: readonly LazyBundledPluginSpec[] = [
     defaultEnabled: false,
     description: 'Free live radio with pinned stations, search, and an audio-reactive waveform.',
     id: 'radio',
-    load: () => import('../plugins/radio/plugin.js') as Promise<{ default: HermesPlugin }>,
+    load: () =>
+      // @ts-expect-error -- plain-ESM bundled plugin intentionally has no .d.ts
+      import('../plugins/radio/plugin.js') as Promise<{ default: HermesPlugin }>,
     name: 'Radio'
   }
 ]
