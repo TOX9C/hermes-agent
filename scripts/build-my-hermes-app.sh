@@ -53,6 +53,7 @@ if pgrep -f "Hermes.app/Contents/MacOS/Hermes" >/dev/null 2>&1; then
 fi
 
 cd "$DESKTOP_DIR"
+node "$REPO_ROOT/scripts/build/electron-runtime.mjs" --source "$REPO_ROOT"
 pnpm run pack
 
 if [[ ! -d "$RELEASE_APP" ]]; then
