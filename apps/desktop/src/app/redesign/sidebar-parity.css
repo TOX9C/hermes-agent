@@ -989,8 +989,9 @@ html.dark :root[data-shell='portal'] .portal-agent-groups-list[data-unpin-hover=
 }
 
 /* Collapsed agents sidebar: hide the vertical "CHATS" strip column entirely so the icon rail
-   stays clean and the titlebar sidebar toggle restores it. (CollapsedZoneRail lives in pane-shell.) */
-:root[data-shell='portal'] .relative:has(> [data-tree-group='grp-sessions'] [data-vertical='true']) {
+   stays clean and the titlebar sidebar toggle restores it. Keyed off static track attributes
+   on TreeSplit's wrapper instead of a document-wide `.relative:has(...)`. */
+:root[data-shell='portal'] [data-split-track-id='grp-sessions'][data-split-track-minimized='true'] {
   display: none;
 }
 

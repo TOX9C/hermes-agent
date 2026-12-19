@@ -8,6 +8,7 @@ import {
   COMPOSER_SURFACE_HEIGHT_VAR,
   setSurfaceVar
 } from '@/app/chat/surface-vars'
+import { isElementInHiddenPane } from '@/components/pane-shell/pane-visibility'
 import { useResizeObserver } from '@/hooks/use-resize-observer'
 import { browserUiScale } from '@/lib/browser-zoom'
 import { hostHas } from '@/lib/host-capabilities'
@@ -217,7 +218,7 @@ export function useComposerMetrics({
     // so it, not the composer alone, is what the thread has to clear.
     const dock = composerDockRef.current
 
-    if (!composer || !dock) {
+    if (!composer || !dock || isElementInHiddenPane(composer) || composer.closest('[data-route-covered]')) {
       return
     }
 
@@ -292,6 +293,10 @@ export function useComposerMetrics({
     publishSurfaceVars(composer, nextHeightVar, nextSurfaceHeightVar)
   }, [composerDockRef, composerRef, composerSurfaceRef, editorRef, publishSurfaceVars])
 
+  // useResizeObserver shares one ResizeObserver across the app and delivers
+  // batched entries right after Blink's layout pass (before paint), so running
+  // syncComposerMetrics directly inside RO reads clean geometry (~0ms), whereas
+  // deferring to rAF ran on a dirty next frame and forced a 175ms reflow.
   useResizeObserver(syncComposerMetrics, composerDockRef, composerRef, composerSurfaceRef, editorRef)
 
   // Toggling pop-out changes whether the composer reserves thread clearance.

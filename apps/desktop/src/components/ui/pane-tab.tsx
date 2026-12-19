@@ -1,5 +1,6 @@
 import * as React from 'react'
 
+import { isElementInHiddenPane } from '@/components/pane-shell/pane-visibility'
 import { type MenuKit, renderActionItem } from '@/components/ui/actions-menu'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
@@ -245,6 +246,39 @@ interface PaneTabLabelProps extends React.ComponentProps<'button'> {
  *  "overflow" on a label that fully fits. */
 const LABEL_OVERFLOW_EPSILON = 2
 
+// Shared webfont readiness latch: calling `document.fonts.ready` on every
+// mounted tab forces font-face checks on every tab/page switch (36ms+).
+let sharedFontsSettled = false
+let sharedFontsWaiters: Set<() => void> | null = null
+
+function onWebfontsReady(cb: () => void): () => void {
+  if (sharedFontsSettled || typeof document === 'undefined' || !document.fonts) {
+    return () => {}
+  }
+
+  if (document.fonts.status === 'loaded') {
+    sharedFontsSettled = true
+
+    return () => {}
+  }
+
+  if (!sharedFontsWaiters) {
+    sharedFontsWaiters = new Set()
+    void document.fonts.ready.then(() => {
+      sharedFontsSettled = true
+      const waiters = sharedFontsWaiters
+      sharedFontsWaiters = null
+      waiters?.forEach(fn => fn())
+    })
+  }
+
+  sharedFontsWaiters.add(cb)
+
+  return () => {
+    sharedFontsWaiters?.delete(cb)
+  }
+}
+
 /** True while the label's text is clipped on either axis — the same test
  *  `OverflowTip` makes. A strip reads the `data-truncated` attribute it drives
  *  to fade a clipped title's trailing edge; a title that fits stays opaque.
@@ -266,6 +300,10 @@ function useLabelTruncated(): { setLabel: (node: HTMLSpanElement | null) => void
     }
 
     const measure = () => {
+      if (!label.isConnected || isElementInHiddenPane(label) || label.closest('[data-route-covered]')) {
+        return
+      }
+
       const next =
         label.scrollWidth - label.clientWidth > LABEL_OVERFLOW_EPSILON ||
         label.scrollHeight - label.clientHeight > LABEL_OVERFLOW_EPSILON
@@ -275,6 +313,8 @@ function useLabelTruncated(): { setLabel: (node: HTMLSpanElement | null) => void
     const nativeRO = hasNativeResizeObserver()
     let idleId = 0
     let timerId = 0
+    let lastWidth = -1
+    let lastHeight = -1
 
     // Truncation only gates hover tooltips/fade edges; deferring MutationObserver
     // checks to browser idle (after session-switch backfill settles) avoids
@@ -305,8 +345,31 @@ function useLabelTruncated(): { setLabel: (node: HTMLSpanElement | null) => void
     }
 
     // Inside ResizeObserver, Blink has already finished layout for the frame, so
-    // measuring directly is free (deferring to rAF ran on a dirty next frame).
-    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+    // measuring directly is free — skip zero-sized hidden boxes and unchanged dimensions.
+    const resize =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(entries => {
+            const rect = entries[0]?.contentRect
+
+            if (rect) {
+              if (rect.width === 0 && rect.height === 0) {
+                return
+              }
+
+              const w = Math.round(rect.width)
+              const h = Math.round(rect.height)
+
+              if (w === lastWidth && h === lastHeight) {
+                return
+              }
+
+              lastWidth = w
+              lastHeight = h
+            }
+
+            measure()
+          })
     resize?.observe(label)
     // MutationObserver runs as a microtask right after React mutates `data-active`
     // on a tab click (before layout). Coalescing past paint avoids forcing a
@@ -319,20 +382,16 @@ function useLabelTruncated(): { setLabel: (node: HTMLSpanElement | null) => void
       mutations?.observe(tab, { attributes: true, attributeFilter: ['data-active'] })
     }
 
-    let live = true
-    const fonts = typeof document === 'undefined' ? undefined : document.fonts
-    void fonts?.ready.then(() => {
-      if (live) {
-        if (nativeRO) {
-          schedulePostPaintMeasure()
-        } else {
-          measure()
-        }
+    const offFonts = onWebfontsReady(() => {
+      if (nativeRO) {
+        schedulePostPaintMeasure()
+      } else {
+        measure()
       }
     })
 
     return () => {
-      live = false
+      offFonts()
 
       if (idleId !== 0 && typeof window.cancelIdleCallback === 'function') {
         window.cancelIdleCallback(idleId)

@@ -318,20 +318,31 @@ export function useComposerDraft({
         markActiveComposer(target)
       } else if ($portalShell.get()) {
         // Claim the composer bus synchronously, then defer DOM .focus() until
-        // right after Blink's natural layout + paint (rAF -> macrotask) so
-        // focus() never forces a synchronous full-pane reflow during tab reveal.
+        // right after Frame 2 paints (after Frame 1's settle() clears
+        // data-session-switching and Blink has clean layout) so focus() never
+        // forces a 100ms+ synchronous layout on a newly-revealed tab.
         markActiveComposer(target)
+        let raf2 = 0
         let timer = 0
-        const raf = window.requestAnimationFrame(() => {
+        const raf1 = window.requestAnimationFrame(() => {
           if (hasNativeResizeObserver()) {
-            timer = window.setTimeout(() => focusInput(), 0)
+            raf2 = window.requestAnimationFrame(() => {
+              raf2 = 0
+              timer = window.setTimeout(() => {
+                timer = 0
+                focusInput()
+              }, 0)
+            })
           } else {
             focusInput()
           }
         })
 
         return () => {
-          window.cancelAnimationFrame(raf)
+          window.cancelAnimationFrame(raf1)
+          if (raf2) {
+            window.cancelAnimationFrame(raf2)
+          }
           if (timer) {
             window.clearTimeout(timer)
           }

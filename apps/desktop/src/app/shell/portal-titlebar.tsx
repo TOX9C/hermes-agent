@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { type ReactNode } from 'react'
+import { memo, type ReactNode, useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { useAgentName } from '@/app/chat/composer/portal/portal-voice-strip'
@@ -32,6 +32,7 @@ import { useI18n } from '@/i18n'
 import { getRuntimeI18nLocale } from '@/i18n/runtime'
 import { NEW_SESSION_TITLE, sessionTitle as storedSessionTitle } from '@/lib/chat-runtime'
 import { triggerHaptic } from '@/lib/haptics'
+import { useStoreSelector } from '@/lib/use-session-slice'
 import { recordAction } from '@/store/desktop-metrics'
 import { $activeProfile } from '@/store/profile'
 import { $selectedStoredSessionId, $sessions, sessionMatchesStoredId } from '@/store/session'
@@ -70,7 +71,7 @@ interface ResolvedTab {
   title: ReactNode
 }
 
-function TitlebarTabLabel({
+const TitlebarTabLabel = memo(function TitlebarTabLabel({
   connectionId,
   profile,
   rawTitle,
@@ -82,7 +83,16 @@ function TitlebarTabLabel({
   sessionId: null | string
 }) {
   const { t } = useI18n()
-  const sessions = useStore($sessions)
+  const needsSessionLookup = typeof rawTitle === 'string' && !isMeaningfulTitle(rawTitle) && Boolean(sessionId)
+  const sessionLabel = useStoreSelector($sessions, sessions => {
+    if (!needsSessionLookup || !sessionId) {
+      return ''
+    }
+
+    const matched = sessions.find(session => sessionMatchesStoredId(session, sessionId))
+
+    return matched ? storedSessionTitle(matched) : ''
+  })
   const agentName = useAgentName(profile, connectionId)
 
   if (typeof rawTitle !== 'string') {
@@ -92,9 +102,6 @@ function TitlebarTabLabel({
   if (isMeaningfulTitle(rawTitle)) {
     return rawTitle.trim()
   }
-
-  const matched = sessionId ? sessions.find(session => sessionMatchesStoredId(session, sessionId)) : undefined
-  const sessionLabel = matched ? storedSessionTitle(matched) : ''
 
   if (isMeaningfulTitle(sessionLabel)) {
     return sessionLabel.trim()
@@ -107,7 +114,66 @@ function TitlebarTabLabel({
   }
 
   return String(rawTitle).trim() || t.sidebar.sessions
-}
+})
+
+const PortalTitlebarTabItem = memo(function PortalTitlebarTabItem({
+  active,
+  closable,
+  closeLabel,
+  connectionId,
+  id,
+  onSelect,
+  profile,
+  sessionId,
+  title
+}: {
+  active: boolean
+  closable: boolean
+  closeLabel: string
+  connectionId: null | string
+  id: string
+  onSelect: (paneId: string) => void
+  profile: null | string
+  sessionId: null | string
+  title: ReactNode
+}) {
+  return (
+    <div
+      aria-selected={active}
+      className="portal-titlebar-tab"
+      data-active={active ? 'true' : undefined}
+      data-pane-id={id}
+      onClick={() => onSelect(id)}
+      onKeyDown={event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect(id)
+        }
+      }}
+      role="tab"
+      tabIndex={0}
+    >
+      <AgentOrb className="portal-titlebar-tab-avatar" connectionId={connectionId} profile={profile} size={16} />
+      <span className="portal-titlebar-tab-title">
+        <TitlebarTabLabel connectionId={connectionId} profile={profile} rawTitle={title} sessionId={sessionId} />
+      </span>
+      {closable && (
+        <button
+          aria-label={closeLabel}
+          className="portal-titlebar-tab-close"
+          onClick={event => {
+            event.stopPropagation()
+            triggerHaptic('tap')
+            closeTabPane(id)
+          }}
+          type="button"
+        >
+          <Codicon aria-hidden name="close" size="0.75rem" />
+        </button>
+      )}
+    </div>
+  )
+})
 
 function useTitlebarTabs(): ResolvedTab[] {
   const { t } = useI18n()
@@ -247,20 +313,23 @@ export function PortalTitlebar() {
   const backDisabled = !canGoBack(position) && onChatView
   const forwardDisabled = !canGoForward(position)
 
-  const handleTabSelect = (paneId: string) => {
-    triggerHaptic('tap')
-    const tree = $layoutTree.get()
-    const group = tree ? findGroupOfPane(tree, paneId) : null
+  const handleTabSelect = useCallback(
+    (paneId: string) => {
+      triggerHaptic('tap')
+      const tree = $layoutTree.get()
+      const group = tree ? findGroupOfPane(tree, paneId) : null
 
-    if (group) {
-      activateTreePane(group.id, paneId)
-    }
+      if (group) {
+        activateTreePane(group.id, paneId)
+      }
 
-    if (!onChatView) {
-      const storedId = $focusedStoredSessionId.get()
-      void navigate(storedId ? sessionRoute(storedId) : NEW_CHAT_ROUTE)
-    }
-  }
+      if (!onChatView) {
+        const storedId = $focusedStoredSessionId.get()
+        void navigate(storedId ? sessionRoute(storedId) : NEW_CHAT_ROUTE)
+      }
+    },
+    [navigate, onChatView]
+  )
 
   return (
     <header aria-label={t.sidebar.sessions} className="portal-titlebar" data-slot="portal-titlebar" data-window-drag="">
@@ -329,51 +398,18 @@ export function PortalTitlebar() {
         role="tablist"
       >
         {tabs.map(tab => (
-          <div
-            aria-selected={tab.active && onChatView}
-            className="portal-titlebar-tab"
-            data-active={tab.active && onChatView ? 'true' : undefined}
-            data-pane-id={tab.id}
+          <PortalTitlebarTabItem
+            active={tab.active && onChatView}
+            closable={tab.closable}
+            closeLabel={`${t.common.close} ${typeof tab.title === 'string' ? tab.title : t.common.close.toLocaleLowerCase()}`}
+            connectionId={tab.connectionId}
+            id={tab.id}
             key={tab.id}
-            onClick={() => handleTabSelect(tab.id)}
-            onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault()
-                handleTabSelect(tab.id)
-              }
-            }}
-            role="tab"
-            tabIndex={0}
-          >
-            <AgentOrb
-              className="portal-titlebar-tab-avatar"
-              connectionId={tab.connectionId}
-              profile={tab.profile}
-              size={16}
-            />
-            <span className="portal-titlebar-tab-title">
-              <TitlebarTabLabel
-                connectionId={tab.connectionId}
-                profile={tab.profile}
-                rawTitle={tab.title}
-                sessionId={tab.sessionId}
-              />
-            </span>
-            {tab.closable && (
-              <button
-                aria-label={`${t.common.close} ${typeof tab.title === 'string' ? tab.title : t.common.close.toLocaleLowerCase()}`}
-                className="portal-titlebar-tab-close"
-                onClick={event => {
-                  event.stopPropagation()
-                  triggerHaptic('tap')
-                  closeTabPane(tab.id)
-                }}
-                type="button"
-              >
-                <Codicon aria-hidden name="close" size="0.75rem" />
-              </button>
-            )}
-          </div>
+            onSelect={handleTabSelect}
+            profile={tab.profile}
+            sessionId={tab.sessionId}
+            title={tab.title}
+          />
         ))}
 
         {activePage && (

@@ -2,11 +2,14 @@
    band and the rails; each zone at the window top is a panel with a hairline edge whose
    leading top corner rounds at 9px (906:19804, 1089:8226), as does the row's trailing one. Tokens come from tokens/, the artwork and the panels' veils over it from portal-artwork.css. */
 
-/* A page or route overlay paints over the chat it covers (contrib/route-cover.tsx). The chat keeps
-   its rendering state (scroll, draft) but is skipped by style, layout and paint, so covering and
-   uncovering cost a flip and a translucent page never shows it through. */
+/* A page or route overlay paints over the chat it covers (contrib/route-cover.tsx). Keeping its
+   layout box alive with strict containment + visibility:hidden avoids rebuilding thousands of
+   layout boxes and triggering ResizeObserver cascades when returning to chat, while preventing
+   paint, hit-testing, and translucent bleed-through. */
 :where(:root[data-shell='portal']) [data-route-covered] {
-  content-visibility: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict;
 }
 
 /* ── Panels ───────────────────────────────────────────────────────────────────────────────── */

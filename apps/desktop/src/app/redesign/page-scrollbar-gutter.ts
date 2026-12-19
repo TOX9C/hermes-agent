@@ -28,9 +28,14 @@ export function installPageScrollbarGutter(): void {
   probe.append(scroller)
   document.body.append(probe)
 
+  let lastGutter = -1
   const sync = () => {
     const gutter = Math.max(0, scroller.offsetWidth - scroller.clientWidth)
-    document.documentElement.style.setProperty(PAGE_SCROLLBAR_GUTTER_PROPERTY, `${gutter}px`)
+
+    if (gutter !== lastGutter) {
+      lastGutter = gutter
+      document.documentElement.style.setProperty(PAGE_SCROLLBAR_GUTTER_PROPERTY, `${gutter}px`)
+    }
   }
 
   sync()

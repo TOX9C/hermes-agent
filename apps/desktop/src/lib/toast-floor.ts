@@ -24,7 +24,15 @@ export function useToastFloor<T extends HTMLElement>() {
     }
 
     const root = document.documentElement
-    const publish = () => root.style.setProperty(TOAST_FLOOR_HEIGHT, `${floor.offsetHeight}px`)
+    let lastHeight = -1
+    const publish = () => {
+      const next = floor.offsetHeight
+
+      if (next !== lastHeight) {
+        lastHeight = next
+        root.style.setProperty(TOAST_FLOOR_HEIGHT, `${next}px`)
+      }
+    }
     const observer = new ResizeObserver(publish)
 
     observer.observe(floor)

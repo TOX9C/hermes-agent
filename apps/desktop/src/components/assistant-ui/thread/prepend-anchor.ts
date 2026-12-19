@@ -29,3 +29,13 @@ export function prependLandingFromBottom(
 
   return (reader.kind === 'bottom' ? 0 : reader.fromBottom) + clientHeight
 }
+
+// When bottom-pinned in a real browser with an active pre-paint ResizeObserver
+// on contentRef, let ResizeObserver pin scrollTop after Blink's normal layout
+// pass instead of forcing synchronous full-transcript layout in useLayoutEffect.
+export const shouldDeferBottomPrependAnchor = (
+  nativeRO: boolean,
+  observerActive: boolean,
+  liveState: ThreadScrollState,
+  loadTarget: ThreadScrollState
+): boolean => nativeRO && observerActive && liveState.kind === 'bottom' && loadTarget.kind === 'bottom'

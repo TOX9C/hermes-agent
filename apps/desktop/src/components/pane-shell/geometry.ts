@@ -13,8 +13,10 @@
 
 import { type RefObject, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 
+import { isElementInHiddenPane } from '@/components/pane-shell/pane-visibility'
 import { $layoutTree } from '@/components/pane-shell/tree/store'
 import { browserUiScale, onBrowserZoomSettled } from '@/lib/browser-zoom'
+import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { $paneStates } from '@/store/panes'
 import { $connection } from '@/store/session'
 import { $portalShell } from '@/store/shell-variant'
@@ -315,8 +317,20 @@ export function publishWorkspaceGeometry(): () => void {
   }
 
   // Tree mutations move zones without resizing them (⌘\ flip) — re-measure a
-  // frame later, after the DOM committed. RO covers width changes (sash drags,
-  // side collapses); window resize covers the rest.
+  // frame later, after the DOM committed. RO covers width changes with clean
+  // pre-paint layout; coalesce window.resize into rAF so it never forces layout
+  // ahead of RO during rapid window resizes.
+  let resizeRaf = 0
+  const onWindowResize = () => {
+    if (resizeRaf !== 0) {
+      return
+    }
+
+    resizeRaf = requestAnimationFrame(() => {
+      resizeRaf = 0
+      measure()
+    })
+  }
   const unsubTree = $layoutTree.listen(() => requestAnimationFrame(measure))
   const unsubPanes = $paneStates.subscribe(publishSidebarWidth)
   const unsubShell = $portalShell.listen(publishSidebarWidth)
@@ -327,16 +341,20 @@ export function publishWorkspaceGeometry(): () => void {
       measure()
       publishSidebarWidth()
     })
-  window.addEventListener('resize', measure)
+  window.addEventListener('resize', onWindowResize)
   measure()
 
   return () => {
+    if (resizeRaf !== 0) {
+      cancelAnimationFrame(resizeRaf)
+    }
+
     unsubTree()
     unsubPanes()
     unsubShell()
     unsubZoom()
     onSashDragEnd = null
-    window.removeEventListener('resize', measure)
+    window.removeEventListener('resize', onWindowResize)
     ro.disconnect()
     root.style.removeProperty('--workspace-left')
     root.style.removeProperty('--workspace-right')
@@ -363,7 +381,14 @@ export function useWindowControlsOverlap(ref: RefObject<HTMLElement | null>, ena
       return
     }
 
+    const nativeRO = hasNativeResizeObserver()
+    let rafId = 0
+
     const update = () => {
+      if (isElementInHiddenPane(el) || el.closest('[data-route-covered]')) {
+        return
+      }
+
       const r = el.getBoundingClientRect()
       const hit = intersect(controls, { x: r.x, y: r.y, width: r.width, height: r.height })
       const local = hit ? { x: hit.x - r.x, y: hit.y - r.y, width: hit.width, height: hit.height } : null
@@ -371,18 +396,38 @@ export function useWindowControlsOverlap(ref: RefObject<HTMLElement | null>, ena
       setOverlap(prev => (sameRect(prev, local) ? prev : local))
     }
 
+    const scheduleUpdate = () => {
+      if (!nativeRO) {
+        update()
+
+        return
+      }
+
+      if (rafId !== 0) {
+        return
+      }
+
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0
+        update()
+      })
+    }
+
     update()
 
-    // Size changes fire the observer; cross-window moves fire `resize`. A pane
-    // shifted only by a sibling's resize re-measures on its own grid reflow
-    // (its track width changes), so this covers the shell's real cases.
+    // Inside ResizeObserver, Blink's layout is already clean, so update() is free;
+    // coalesce window.resize into rAF so cross-window moves don't force layout ahead of RO.
     const ro = new ResizeObserver(update)
     ro.observe(el)
-    window.addEventListener('resize', update)
+    window.addEventListener('resize', scheduleUpdate)
 
     return () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId)
+      }
+
       ro.disconnect()
-      window.removeEventListener('resize', update)
+      window.removeEventListener('resize', scheduleUpdate)
     }
   }, [controls, enabled, ref])
 

@@ -449,7 +449,7 @@
 }
 
 :root[data-shell='portal']
-  [data-redesigned-composer]:has([data-portal-composer] [data-slot='composer-surface']:focus-within)
+  [data-redesigned-composer]:has(> [data-portal-composer] [data-slot='composer-surface']:focus-within)
   [data-slot='composer-status-stack']
   > div {
   border-color: var(--portal-stroke-field);

@@ -961,6 +961,8 @@ export function TreeSplit({
         return (
           <div
             className="relative flex min-h-0 min-w-0"
+            data-split-track-id={child.id}
+            data-split-track-minimized={minimized ? 'true' : undefined}
             key={child.id}
             style={trackStyle({ collapsed, minimized, sizing, track }, horizontal, absorbs, grow(i))}
           >
@@ -1012,18 +1014,58 @@ function useLeadingShare(
       return
     }
 
-    const measure = () => {
+    const nativeRO = hasNativeResizeObserver()
+    let total = 0
+    let size = 0
+    let lastWritten: number | null = null
+
+    const measureFallback = () => {
       const box = container.getBoundingClientRect()
-      const total = horizontal ? box.width : box.height
-      const size = horizontal ? leading.getBoundingClientRect().width : leading.getBoundingClientRect().height
-      setShare(total > 0 ? Math.round((100 * size) / total) : null)
+      total = horizontal ? box.width : box.height
+      size = horizontal ? leading.getBoundingClientRect().width : leading.getBoundingClientRect().height
+      const next = total > 0 ? Math.round((100 * size) / total) : null
+      setShare(prev => (prev === next ? prev : next))
     }
 
-    if (!hasNativeResizeObserver()) {
-      measure()
+    if (!nativeRO) {
+      measureFallback()
     }
 
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(entries => {
+      if (!nativeRO) {
+        measureFallback()
+
+        return
+      }
+
+      for (const entry of entries) {
+        const box = entry.borderBoxSize?.[0]
+        const dim = box
+          ? horizontal
+            ? box.inlineSize
+            : box.blockSize
+          : horizontal
+            ? entry.contentRect.width
+            : entry.contentRect.height
+
+        if (entry.target === container) {
+          total = dim
+        } else if (entry.target === leading) {
+          size = dim
+        }
+      }
+
+      if (total > 0) {
+        const next = Math.round((100 * size) / total)
+
+        if (next !== lastWritten) {
+          lastWritten = next
+          // Update aria-valuenow directly on the separator DOM node without
+          // re-rendering the Sash component on every window-resize frame.
+          ref.current?.setAttribute('aria-valuenow', String(next))
+        }
+      }
+    })
     observer.observe(container)
     observer.observe(leading)
 

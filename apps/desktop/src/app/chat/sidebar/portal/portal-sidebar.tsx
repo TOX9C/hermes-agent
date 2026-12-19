@@ -20,6 +20,7 @@ import { Codicon } from '@/components/ui/codicon'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import type { SessionInfo } from '@/hermes'
 import { useI18n } from '@/i18n'
+import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { forkParentId } from '@/lib/session-branch-tree'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import {
@@ -710,24 +711,49 @@ export function PortalSidebar(props: ComponentProps<typeof ChatSidebar>) {
       return
     }
 
+    const nativeRO = hasNativeResizeObserver()
     const findAgentsScroll = () =>
       sectionsEl.querySelector<HTMLElement>('[data-slot="agent-section"] .portal-section-scroll')
 
-    const update = () => {
+    let debounceTimer = 0
+    let initialized = false
+    let lastSectionsHeight = 0
+    let lastAgentsViewportHeight = 0
+
+    const update = (fromObserver = false) => {
+      if (sectionsEl.closest('[data-route-covered], [data-pane-hidden]')) {
+        return
+      }
+
+      const sectionsHeight =
+        fromObserver && lastSectionsHeight > 0 ? lastSectionsHeight : Math.round(sectionsEl.clientHeight)
+
+      if (sectionsHeight === 0) {
+        return
+      }
+
       const agentsScroll = findAgentsScroll()
+      const agentsViewportHeight =
+        fromObserver && lastAgentsViewportHeight > 0
+          ? lastAgentsViewportHeight
+          : agentsScroll
+            ? Math.round(agentsScroll.clientHeight)
+            : 0
+
       let screenPx = 0
 
       for (const screen of sectionsEl.querySelectorAll<HTMLElement>(
         '[data-slot="agent-screen-row"], .portal-agent-screen'
       )) {
-        screenPx += Math.round(screen.getBoundingClientRect().height)
+        screenPx += screen.offsetHeight
       }
 
       const next = {
-        agentsViewportHeight: agentsScroll ? Math.round(agentsScroll.clientHeight) : 0,
+        agentsViewportHeight,
         screenChromePx: screenPx,
-        sectionsHeight: Math.round(sectionsEl.clientHeight)
+        sectionsHeight
       }
+      initialized = true
       setLayoutMetrics(prev =>
         Math.abs(prev.sectionsHeight - next.sectionsHeight) >= 8 ||
         Math.abs(prev.agentsViewportHeight - next.agentsViewportHeight) >= 8 ||
@@ -737,16 +763,53 @@ export function PortalSidebar(props: ComponentProps<typeof ChatSidebar>) {
       )
     }
 
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(sectionsEl)
+    if (!nativeRO) {
+      update(false)
+    }
+
     const agentsScroll = findAgentsScroll()
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const h = Math.round(entry.contentRect.height)
+
+        if (entry.target === sectionsEl) {
+          lastSectionsHeight = h
+        } else if (entry.target === agentsScroll) {
+          lastAgentsViewportHeight = h
+        }
+      }
+
+      if (!nativeRO || !initialized) {
+        // Initial measurement runs directly inside clean RO timing before first paint.
+        update(nativeRO)
+
+        return
+      }
+
+      // During rapid window resize drags, debounce dynamic row-count recalculation so
+      // the sidebar doesn't mount/unmount chat rows on every single resize frame.
+      if (debounceTimer !== 0) {
+        window.clearTimeout(debounceTimer)
+      }
+
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = 0
+        update(true)
+      }, 140)
+    })
+    observer.observe(sectionsEl)
 
     if (agentsScroll) {
       observer.observe(agentsScroll)
     }
 
-    return () => observer.disconnect()
+    return () => {
+      if (debounceTimer !== 0) {
+        window.clearTimeout(debounceTimer)
+      }
+
+      observer.disconnect()
+    }
   }, [agents.agents.length, botModeLoaded, pinned.length, sectionsEl])
   const searching = Boolean(query.trim())
   // Nothing in flight: a settled list may show its empty notes.

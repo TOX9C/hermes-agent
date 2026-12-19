@@ -11,6 +11,7 @@ import { memo, type ReactNode, useEffect, useLayoutEffect, useRef, useState } fr
 import { type Location, Routes, useLocation } from 'react-router'
 
 import { PaneVisibleContext, usePaneVisible } from '@/components/pane-shell/pane-visibility'
+import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { useRootAttribute } from '@/lib/root-attribute'
 import { usePortalShell } from '@/store/shell-variant'
 
@@ -44,15 +45,30 @@ function useFocusReturn(covered: boolean) {
 
   useEffect(() => {
     const target = lastFocused.current
-    const focus = document.activeElement
 
-    // A target still under a cover nested in this one (the kept chat when an overlay gives way to a
-    // workspace page) cannot take focus, and asking it to would make Chromium bring that hidden
-    // subtree's style up to date inside this commit, a 1,500-1,800 element recalc for a long chat.
-    // That cover gives focus back itself when it uncovers.
-    if (!covered && target?.isConnected && !target.closest('[inert]') && (!focus || focus === document.body)) {
-      target.focus({ preventScroll: true })
+    if (covered || !target) {
+      return
     }
+
+    const restore = () => {
+      const focus = document.activeElement
+
+      // A target still under a cover nested in this one (the kept chat when an overlay gives way to a
+      // workspace page) cannot take focus, and asking it to would make Chromium bring that hidden
+      // subtree's style up to date inside this commit, a 1,500-1,800 element recalc for a long chat.
+      // That cover gives focus back itself when it uncovers.
+      if (target.isConnected && !target.closest('[inert]') && (!focus || focus === document.body)) {
+        target.focus({ preventScroll: true })
+      }
+    }
+
+    if (hasNativeResizeObserver()) {
+      const raf = window.requestAnimationFrame(restore)
+
+      return () => window.cancelAnimationFrame(raf)
+    }
+
+    restore()
   }, [covered])
 
   return ref

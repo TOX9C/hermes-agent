@@ -605,6 +605,12 @@ export function composerHtml(text: string) {
   return html + escapeHtml(text.slice(cursor)).replace(/\n/g, '<br>')
 }
 
+const formatBlockPlainText = (el: HTMLElement, text: string): string => {
+  const block = el.tagName === 'DIV' || el.tagName === 'P'
+
+  return block && text && el.dataset.slot !== RICH_INPUT_SLOT ? `${text}\n` : text
+}
+
 /** Walk a DOM subtree back to the plain `@kind:value` text it represents. */
 export function composerPlainText(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) {
@@ -623,10 +629,8 @@ export function composerPlainText(node: Node): string {
 
   // An editor holding nothing but the placeholder <br> is EMPTY. That <br> is
   // scaffolding normalizeComposerEditorDom adds so the contenteditable keeps
-  // its height — not a line the user typed. Reading it as "\n" is how a
-  // just-cleared composer stayed non-empty: the newline got stashed as the
-  // session's draft and painted back on return.
-  if (el.dataset.slot === RICH_INPUT_SLOT && el.childNodes.length === 1 && el.firstChild?.nodeName === 'BR') {
+  // its height — not a line the user typed.
+  if (el.dataset.slot === RICH_INPUT_SLOT && isComposerDomEmpty(el)) {
     return ''
   }
 
@@ -634,10 +638,22 @@ export function composerPlainText(node: Node): string {
     return '\n'
   }
 
-  const text = Array.from(node.childNodes).map(composerPlainText).join('')
-  const block = el.tagName === 'DIV' || el.tagName === 'P'
+  // Fast path for empty and plain-text single-node drafts (99% of keystrokes).
+  if (el.childNodes.length === 0) {
+    return ''
+  }
 
-  return block && text && el.dataset.slot !== RICH_INPUT_SLOT ? `${text}\n` : text
+  if (el.childNodes.length === 1 && el.firstChild?.nodeType === Node.TEXT_NODE) {
+    return formatBlockPlainText(el, (el.firstChild as Text).data)
+  }
+
+  let text = ''
+
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    text += composerPlainText(child)
+  }
+
+  return formatBlockPlainText(el, text)
 }
 
 /** True when a contenteditable composer holds no user content (empty or only the placeholder `<br>`). */

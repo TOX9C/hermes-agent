@@ -1081,7 +1081,7 @@
 /* The dock inherits the shared 48rem conversation column from stage.css so transcript, above-strip,
    status drawer, and composer share one crisp vertical edge. */
 :root[data-shell='portal']
-  [data-slot='composer-dock'][data-redesigned-composer]:not([data-popped-out]):has([data-portal-composer]) {
+  [data-slot='composer-dock'][data-redesigned-composer]:not([data-popped-out]):has(> [data-portal-composer]) {
   --portal-composer-dock-floor: 1rem;
 }
 

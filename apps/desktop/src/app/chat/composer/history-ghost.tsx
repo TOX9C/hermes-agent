@@ -2,7 +2,7 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 
 import type { HermesGateway } from '@/hermes'
 import { hasCredentialShape } from '@/lib/browser-client-log-redaction'
-import { chatMessageText } from '@/lib/chat-messages'
+import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import { deriveUserHistory } from '@/store/composer-input-history'
 import { $gatewaySocketStates } from '@/store/gateway-socket-states'
 
@@ -38,6 +38,23 @@ const MIRRORED_STYLES = [
   'tabSize'
 ] as const
 
+/** Cache credential-filtered user prompt history per immutable `$messages` array so
+ *  typing in the composer does not re-walk & regex-redact the entire chat every keystroke. */
+const userHistoryCache = new WeakMap<readonly ChatMessage[], readonly string[]>()
+
+function cachedUserHistory(messages: readonly ChatMessage[]): readonly string[] {
+  const cached = userHistoryCache.get(messages)
+
+  if (cached) {
+    return cached
+  }
+
+  const next = deriveUserHistory(messages, chatMessageText).filter(text => !hasCredentialShape(text))
+  userHistoryCache.set(messages, next)
+
+  return next
+}
+
 /** Whether the collapsed caret sits at the very end of the editor's content. */
 function caretAtEnd(editor: HTMLElement): boolean {
   const selection = window.getSelection()
@@ -46,12 +63,28 @@ function caretAtEnd(editor: HTMLElement): boolean {
     return false
   }
 
-  const caret = selection.getRangeAt(0)
+  const endNode = selection.focusNode ?? selection.anchorNode
+  const endOffset = selection.focusNode ? selection.focusOffset : selection.anchorOffset
 
-  if (!editor.contains(caret.endContainer)) {
+  if (!endNode || !editor.contains(endNode)) {
     return false
   }
 
+  // Fast path for plain-text typing (99% of keystrokes): avoid allocating a Range and
+  // calling range.toString() on every single character.
+  if (endNode.nodeType === Node.TEXT_NODE) {
+    if (endOffset < (endNode as Text).data.length) {
+      return false
+    }
+
+    if (endNode === editor.lastChild) {
+      return true
+    }
+  } else if (endNode === editor && endOffset === editor.childNodes.length) {
+    return true
+  }
+
+  const caret = selection.getRangeAt(0)
   const rest = document.createRange()
 
   rest.setStart(caret.endContainer, caret.endOffset)
@@ -63,7 +96,11 @@ function caretAtEnd(editor: HTMLElement): boolean {
 /** The suggestion for the editor as it is right now, or null. Plain-text drafts only: a chip's
  *  rendered width differs from its text, so the ghost could not line up behind it. */
 function ghostFor(editor: HTMLElement, entries: readonly string[]): Ghost | null {
-  if (document.activeElement !== editor || editor.querySelector('[data-ref-text]') || !caretAtEnd(editor)) {
+  if (
+    document.activeElement !== editor ||
+    (editor.firstElementChild !== null && editor.querySelector('[data-ref-text]')) ||
+    !caretAtEnd(editor)
+  ) {
     return null
   }
 
@@ -111,10 +148,18 @@ export function useHistorySuggestion({
     }
 
     // The owner keeps a credential shape out of the shared history; this chat's own copy follows the same rule.
-    return [
-      ...deriveUserHistory(scope.$messages.get(), chatMessageText).filter(text => !hasCredentialShape(text)),
-      ...promptHistoryEntries(owner, profile, gateway)
-    ]
+    const own = cachedUserHistory(scope.$messages.get())
+    const shared = promptHistoryEntries(owner, profile, gateway)
+
+    if (own.length === 0) {
+      return shared
+    }
+
+    if (shared.length === 0) {
+      return own
+    }
+
+    return [...own, ...shared]
   }, [gateway, profile, scope, sessionId])
 
   const remember = useCallback((text: string) => {

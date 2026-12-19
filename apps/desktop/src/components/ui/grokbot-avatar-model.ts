@@ -383,8 +383,9 @@ function blinkEnvelope(cycleT: number, duration = 0.24): number {
   return 1 - 0.92 * shut
 }
 
-/** Project one eye from virtual sphere coordinates (azimuth, elevation) rotated by (yaw, pitch). */
-function projectSphereEye(
+/** Project one eye from virtual sphere coordinates (azimuth, elevation) rotated by (yaw, pitch) into `out`. */
+function projectSphereEyeInto(
+  out: ProjectedEye,
   azimuthDeg: number,
   elevationDeg: number,
   yawDeg: number,
@@ -399,36 +400,70 @@ function projectSphereEye(
   const el = elevationDeg * DEG
 
   // Start point on unit sphere facing +Z
-  const x0 = Math.cos(el) * Math.sin(az)
+  const cosEl = Math.cos(el)
+  const x0 = cosEl * Math.sin(az)
   const y0 = Math.sin(el)
-  const z0 = Math.cos(el) * Math.cos(az)
+  const z0 = cosEl * Math.cos(az)
 
   // Rotate around X (pitch) then Y (yaw)
   const pRad = pitchDeg * DEG
-  const y1 = y0 * Math.cos(pRad) - z0 * Math.sin(pRad)
-  const z1 = y0 * Math.sin(pRad) + z0 * Math.cos(pRad)
+  const cosP = Math.cos(pRad)
+  const sinP = Math.sin(pRad)
+  const y1 = y0 * cosP - z0 * sinP
+  const z1 = y0 * sinP + z0 * cosP
 
   const yRad = yawDeg * DEG
-  const x2 = x0 * Math.cos(yRad) + z1 * Math.sin(yRad)
-  const z2 = -x0 * Math.sin(yRad) + z1 * Math.cos(yRad)
+  const cosY = Math.cos(yRad)
+  const sinY = Math.sin(yRad)
+  const x2 = x0 * cosY + z1 * sinY
+  const z2 = -x0 * sinY + z1 * cosY
 
   // Orthographic foreshortening: eyes narrow smoothly as they curve toward the silhouette edge
   const foreshortenX = Math.max(0.42, Math.sqrt(Math.max(0, 1 - x2 * x2 * 0.72)))
   const foreshortenY = Math.max(0.55, Math.sqrt(Math.max(0, 1 - y1 * y1 * 0.45)))
 
+  out.cx = 32 + x2 * sphereR
+  out.cy = spec.eyeY + y1 * sphereR * 0.78
+  out.rx = baseRx * spec.eyeScale * foreshortenX
+  out.ry = Math.max(0.9, baseRy * spec.eyeScale * foreshortenY * openness)
+  out.tiltDeg = -x2 * y1 * 18
+  out.openness = openness
+  out.visible = z2 > 0.08
+
+  return out
+}
+
+/** Create a reusable pose frame buffer for zero-allocation animation ticks. */
+export function createGrokbotPoseFrame(): GrokbotPoseFrame {
   return {
-    cx: 32 + x2 * sphereR,
-    cy: spec.eyeY + y1 * sphereR * 0.78,
-    rx: baseRx * spec.eyeScale * foreshortenX,
-    ry: Math.max(0.9, baseRy * spec.eyeScale * foreshortenY * openness),
-    tiltDeg: -x2 * y1 * 18,
-    openness,
-    visible: z2 > 0.08
+    dx: 0,
+    dy: 0,
+    scaleX: 1,
+    scaleY: 1,
+    rollDeg: 0,
+    yawDeg: 0,
+    pitchDeg: 0,
+    leftEye: { cx: 0, cy: 0, rx: 0, ry: 0, tiltDeg: 0, openness: 1, visible: true },
+    rightEye: { cx: 0, cy: 0, rx: 0, ry: 0, tiltDeg: 0, openness: 1, visible: true },
+    activeExpression: 'calm'
   }
 }
 
-/** Compute one full animation frame for a Grokbot avatar at time `t` (seconds). */
-export function computeGrokbotFrame(
+const EXPRESSION_EYE_METRICS: Readonly<
+  Partial<Record<GrokbotExpression, readonly [baseRx: number, baseRy: number, leftMult: number, rightMult: number]>>
+> = {
+  cute: [3.45, 3.85, 1, 1],
+  surprised: [3.5, 7.2, 1, 1],
+  curious: [3.1, 5.9, 0.88, 1.12],
+  sleepy: [3.55, 3.2, 1, 1],
+  focused: [3.25, 5.3, 1, 1],
+  happy: [3.8, 4.1, 1, 1]
+}
+const DEFAULT_EYE_METRICS = [3.05, 6.1, 1, 1] as const
+
+/** Compute one full animation frame into `out` (zero object allocations per tick). */
+export function computeGrokbotFrameInto(
+  out: GrokbotPoseFrame,
   shape: GrokbotBodyShape,
   expression: GrokbotExpression,
   mood: GrokbotMood,
@@ -529,46 +564,11 @@ export function computeGrokbotFrame(
     activeExpression = 'happy'
   }
 
-  // Base capsule dimensions per expression
-  let baseRx = 3.1
-  let baseRy = 6.2
-  let leftScaleMult = 1
-  let rightScaleMult = 1
+  const [baseRx, baseRy, leftScaleMult, rightScaleMult] =
+    EXPRESSION_EYE_METRICS[activeExpression] ?? DEFAULT_EYE_METRICS
 
-  switch (activeExpression) {
-    case 'cute':
-      baseRx = 3.45
-      baseRy = 3.85
-      break
-    case 'surprised':
-      baseRx = 3.5
-      baseRy = 7.2
-      break
-    case 'curious':
-      baseRx = 3.1
-      baseRy = 5.9
-      leftScaleMult = 0.88
-      rightScaleMult = 1.12
-      break
-    case 'sleepy':
-      baseRx = 3.55
-      baseRy = 3.2
-      break
-    case 'focused':
-      baseRx = 3.25
-      baseRy = 5.3
-      break
-    case 'happy':
-      baseRx = 3.8
-      baseRy = 4.1
-      break
-    default:
-      baseRx = 3.05
-      baseRy = 6.1
-      break
-  }
-
-  const leftEye = projectSphereEye(
+  projectSphereEyeInto(
+    out.leftEye,
     -spec.eyeAzimuthDeg,
     0,
     yawDeg,
@@ -578,7 +578,8 @@ export function computeGrokbotFrame(
     baseRy * leftScaleMult,
     leftOpen
   )
-  const rightEye = projectSphereEye(
+  projectSphereEyeInto(
+    out.rightEye,
     spec.eyeAzimuthDeg,
     0,
     yawDeg,
@@ -589,18 +590,28 @@ export function computeGrokbotFrame(
     rightOpen
   )
 
-  return {
-    dx,
-    dy,
-    scaleX,
-    scaleY,
-    rollDeg,
-    yawDeg,
-    pitchDeg,
-    leftEye,
-    rightEye,
-    activeExpression
-  }
+  out.dx = dx
+  out.dy = dy
+  out.scaleX = scaleX
+  out.scaleY = scaleY
+  out.rollDeg = rollDeg
+  out.yawDeg = yawDeg
+  out.pitchDeg = pitchDeg
+  out.activeExpression = activeExpression
+
+  return out
+}
+
+/** Compute one full animation frame for a Grokbot avatar at time `t` (seconds). */
+export function computeGrokbotFrame(
+  shape: GrokbotBodyShape,
+  expression: GrokbotExpression,
+  mood: GrokbotMood,
+  t: number,
+  phase = 0,
+  pokeElapsed = Infinity
+): GrokbotPoseFrame {
+  return computeGrokbotFrameInto(createGrokbotPoseFrame(), shape, expression, mood, t, phase, pokeElapsed)
 }
 
 /** Build the SVG path string for one eye given its projected ellipse & active expression. */
@@ -625,7 +636,7 @@ export function eyeShapePath(eye: ProjectedEye, expression: GrokbotExpression, s
     const h = Math.max(1.6, ry * 0.72)
     const archY = cy + h * 0.45
 
-    return `M ${(cx - w).toFixed(2)} ${archY.toFixed(2)} Q ${cx.toFixed(2)} ${(cy - h * 1.25).toFixed(2)} ${(cx + w).toFixed(2)} ${archY.toFixed(2)} Q ${cx.toFixed(2)} ${(cy - h * 0.18).toFixed(2)} ${(cx - w).toFixed(2)} ${archY.toFixed(2)} Z`
+    return `M ${(cx - w).toFixed(1)} ${archY.toFixed(1)} Q ${cx.toFixed(1)} ${(cy - h * 1.25).toFixed(1)} ${(cx + w).toFixed(1)} ${archY.toFixed(1)} Q ${cx.toFixed(1)} ${(cy - h * 0.18).toFixed(1)} ${(cx - w).toFixed(1)} ${archY.toFixed(1)} Z`
   }
 
   if (expression === 'sleepy') {
@@ -634,7 +645,7 @@ export function eyeShapePath(eye: ProjectedEye, expression: GrokbotExpression, s
     const topY = cy - ry * 0.25
     const botY = cy + ry * 1.05
 
-    return `M ${(cx - w).toFixed(2)} ${topY.toFixed(2)} L ${(cx + w).toFixed(2)} ${topY.toFixed(2)} C ${(cx + w).toFixed(2)} ${botY.toFixed(2)} ${(cx - w).toFixed(2)} ${botY.toFixed(2)} ${(cx - w).toFixed(2)} ${topY.toFixed(2)} Z`
+    return `M ${(cx - w).toFixed(1)} ${topY.toFixed(1)} L ${(cx + w).toFixed(1)} ${topY.toFixed(1)} C ${(cx + w).toFixed(1)} ${botY.toFixed(1)} ${(cx - w).toFixed(1)} ${botY.toFixed(1)} ${(cx - w).toFixed(1)} ${topY.toFixed(1)} Z`
   }
 
   if (expression === 'focused') {
@@ -648,7 +659,7 @@ export function eyeShapePath(eye: ProjectedEye, expression: GrokbotExpression, s
     const tr = side === 'left' ? topBase + slant : topBase
     const r = Math.min(rx, ry * 0.65)
 
-    return `M ${x1.toFixed(2)} ${(tl + r * 0.5).toFixed(2)} Q ${x1.toFixed(2)} ${tl.toFixed(2)} ${(x1 + r * 0.6).toFixed(2)} ${tl.toFixed(2)} L ${(x2 - r * 0.6).toFixed(2)} ${tr.toFixed(2)} Q ${x2.toFixed(2)} ${tr.toFixed(2)} ${x2.toFixed(2)} ${(tr + r * 0.5).toFixed(2)} L ${x2.toFixed(2)} ${(bot - r).toFixed(2)} Q ${x2.toFixed(2)} ${bot.toFixed(2)} ${(x2 - r).toFixed(2)} ${bot.toFixed(2)} L ${(x1 + r).toFixed(2)} ${bot.toFixed(2)} Q ${x1.toFixed(2)} ${bot.toFixed(2)} ${x1.toFixed(2)} ${(bot - r).toFixed(2)} Z`
+    return `M ${x1.toFixed(1)} ${(tl + r * 0.5).toFixed(1)} Q ${x1.toFixed(1)} ${tl.toFixed(1)} ${(x1 + r * 0.6).toFixed(1)} ${tl.toFixed(1)} L ${(x2 - r * 0.6).toFixed(1)} ${tr.toFixed(1)} Q ${x2.toFixed(1)} ${tr.toFixed(1)} ${x2.toFixed(1)} ${(tr + r * 0.5).toFixed(1)} L ${x2.toFixed(1)} ${(bot - r).toFixed(1)} Q ${x2.toFixed(1)} ${bot.toFixed(1)} ${(x2 - r).toFixed(1)} ${bot.toFixed(1)} L ${(x1 + r).toFixed(1)} ${bot.toFixed(1)} Q ${x1.toFixed(1)} ${bot.toFixed(1)} ${x1.toFixed(1)} ${(bot - r).toFixed(1)} Z`
   }
 
   // Iconic Grokbot rounded capsule pill (or cute round dot when rx ≈ ry)
@@ -659,19 +670,17 @@ function roundedRectPath(x: number, y: number, w: number, h: number, r: number):
   const cr = Math.min(r, w / 2, h / 2)
   const x2 = x + w
   const y2 = y + h
+  const c = cr.toFixed(1)
+  const x1s = x.toFixed(1)
+  const y1s = y.toFixed(1)
+  const x2s = x2.toFixed(1)
+  const y2s = y2.toFixed(1)
+  const x1c = (x + cr).toFixed(1)
+  const x2c = (x2 - cr).toFixed(1)
+  const y1c = (y + cr).toFixed(1)
+  const y2c = (y2 - cr).toFixed(1)
 
-  return [
-    `M ${(x + cr).toFixed(2)} ${y.toFixed(2)}`,
-    `L ${(x2 - cr).toFixed(2)} ${y.toFixed(2)}`,
-    `A ${cr.toFixed(2)} ${cr.toFixed(2)} 0 0 1 ${x2.toFixed(2)} ${(y + cr).toFixed(2)}`,
-    `L ${x2.toFixed(2)} ${(y2 - cr).toFixed(2)}`,
-    `A ${cr.toFixed(2)} ${cr.toFixed(2)} 0 0 1 ${(x2 - cr).toFixed(2)} ${y2.toFixed(2)}`,
-    `L ${(x + cr).toFixed(2)} ${y2.toFixed(2)}`,
-    `A ${cr.toFixed(2)} ${cr.toFixed(2)} 0 0 1 ${x.toFixed(2)} ${(y2 - cr).toFixed(2)}`,
-    `L ${x.toFixed(2)} ${(y + cr).toFixed(2)}`,
-    `A ${cr.toFixed(2)} ${cr.toFixed(2)} 0 0 1 ${(x + cr).toFixed(2)} ${y.toFixed(2)}`,
-    'Z'
-  ].join(' ')
+  return `M ${x1c} ${y1s} L ${x2c} ${y1s} A ${c} ${c} 0 0 1 ${x2s} ${y1c} L ${x2s} ${y2c} A ${c} ${c} 0 0 1 ${x2c} ${y2s} L ${x1c} ${y2s} A ${c} ${c} 0 0 1 ${x1s} ${y2c} L ${x1s} ${y1c} A ${c} ${c} 0 0 1 ${x1c} ${y1s} Z`
 }
 
 /** Generate a standalone crisp SVG string for export / PNG rasterization. */

@@ -122,6 +122,12 @@ function useAgentScroll({ agents, allSessions, revealSession }: SimplifiedAgentL
       return
     }
 
+    if (initialScroll.current <= 0) {
+      restored.current = true
+
+      return
+    }
+
     scroller.scrollTop = initialScroll.current
     // Roster/session loading can temporarily make the list shorter than its saved position.
     restored.current = scroller.scrollHeight - scroller.clientHeight >= initialScroll.current

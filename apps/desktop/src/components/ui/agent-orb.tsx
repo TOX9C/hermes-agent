@@ -1,9 +1,9 @@
 import './agent-orb.css'
 
-import { useStore } from '@nanostores/react'
-import type { CSSProperties } from 'react'
+import { type CSSProperties, memo, useMemo } from 'react'
 
 import avatarSheet from '@/assets/agent-avatars-sheet.avif'
+import { useStoresSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import {
   $portalAgentAvatars,
@@ -13,8 +13,8 @@ import {
 } from '@/store/portal-agent-avatar'
 import { $profileColors } from '@/store/profile'
 
-import { GrokbotAvatar } from './grokbot-avatar'
-import type { GrokbotAvatarConfig, GrokbotMood } from './grokbot-avatar-model'
+import { BibleStrongAvatar } from './bible-strong-avatar'
+import { formatGrokbotShape, type GrokbotAvatarConfig, type GrokbotMood } from './grokbot-avatar-model'
 
 export interface AgentOrbProps {
   /** Agent/profile name used to resolve stored artwork, invert flag, and mask color. */
@@ -29,6 +29,14 @@ export interface AgentOrbProps {
   grokbot?: GrokbotAvatarConfig | null
   /** Animation mood when rendering a Grokbot avatar (`idle` or `working`). */
   mood?: GrokbotMood
+  /** Optional Hermes reaction mapped to a reference-runtime state and gesture. */
+  reaction?: string
+  /** Optional explicit reference-runtime gesture. */
+  gesture?: 'bounce' | 'nod' | 'spin' | null
+  /** Increment this value to trigger the explicit gesture again. */
+  gestureToken?: number
+  /** Poke the reference avatar when this selection state becomes true. */
+  selected?: boolean
   /** Optional synced `BotMeta.shape` (`orb:<index>` / `orb:<index>:inv` / `grokbot:...`). */
   shape?: null | string
   /** Optional custom uploaded/generated image URL; when set, renders circular photo. */
@@ -40,63 +48,94 @@ export interface AgentOrbProps {
   className?: string
 }
 
+const AVATAR_STORES = [$portalAgentAvatars, $portalAgentPhotos, $profileColors] as const
+
 /** Circular cyanotype artwork orb, uploaded photo, or animated Grokbot silhouette (HADESK-232/233). */
-export function AgentOrb({
+export const AgentOrb = memo(function AgentOrb({
   className,
   color,
   connectionId,
   grokbot,
+  gesture,
+  gestureToken,
   image,
   index,
   inverted,
   mood = 'idle',
   profile,
+  reaction,
+  selected,
   shape,
   size
 }: AgentOrbProps) {
-  const storedAvatars = useStore($portalAgentAvatars)
-  useStore($portalAgentPhotos)
-  const profileColors = useStore($profileColors)
-  const resolved = resolvePortalAgentAvatar(
-    profile,
-    storedAvatars,
-    profileColors,
-    {
+  const overrides = useMemo(
+    () => ({
       ...(color !== undefined ? { color } : {}),
       ...(grokbot !== undefined ? { grokbot } : {}),
       ...(image !== undefined ? { image } : {}),
       ...(index !== undefined ? { index } : {}),
       ...(inverted !== undefined ? { inverted } : {}),
       ...(shape !== undefined ? { shape } : {})
-    },
-    connectionId
+    }),
+    [color, grokbot, image, index, inverted, shape]
   )
 
-  const showGrokbot = Boolean(resolved.grokbot && !resolved.image)
+  // Subscribe narrowly to a primitive signature of THIS agent's resolved appearance so
+  // editing or loading another agent's avatar/photo/color never re-renders sibling orbs.
+  const signature = useStoresSelector(AVATAR_STORES, () => {
+    const r = resolvePortalAgentAvatar(
+      profile,
+      $portalAgentAvatars.get(),
+      $profileColors.get(),
+      overrides,
+      connectionId
+    )
+
+    return `${r.image ?? ''}\0${r.index}\0${r.inverted ? 1 : 0}\0${r.mask.id}\0${r.mask.token}\0${r.grokbot ? formatGrokbotShape(r.grokbot) : ''}`
+  })
+
+  const resolved = useMemo(() => {
+    void signature
+
+    return resolvePortalAgentAvatar(profile, $portalAgentAvatars.get(), $profileColors.get(), overrides, connectionId)
+  }, [connectionId, overrides, profile, signature])
+
+  const showBibleStrong = Boolean(!resolved.image && profile?.trim())
+  const hasLegacyGrokbot = Boolean(resolved.grokbot && !resolved.image)
   const row = Math.floor(resolved.index / PORTAL_AVATAR_GRID)
   const col = resolved.index % PORTAL_AVATAR_GRID
   const posX = `${(col / (PORTAL_AVATAR_GRID - 1)) * 100}%`
   const posY = `${(row / (PORTAL_AVATAR_GRID - 1)) * 100}%`
   const style: CSSProperties = {
     ...(size ? { height: size, width: size } : {}),
-    ['--agent-orb-mask' as string]: showGrokbot && resolved.grokbot ? resolved.grokbot.color : resolved.mask.token
+    ['--agent-orb-mask' as string]: hasLegacyGrokbot && resolved.grokbot ? resolved.grokbot.color : resolved.mask.token
   }
 
   return (
     <span
-      aria-hidden
+      aria-hidden={showBibleStrong ? undefined : true}
       className={cn('portal-agent-orb', className)}
-      data-avatar-index={resolved.image || showGrokbot ? undefined : resolved.index}
-      data-grokbot={showGrokbot ? 'true' : undefined}
-      data-inverted={resolved.inverted && !resolved.image && !showGrokbot ? 'true' : undefined}
+      data-avatar-index={resolved.image || showBibleStrong ? undefined : resolved.index}
+      data-grokbot={hasLegacyGrokbot ? 'true' : undefined}
+      data-inverted={resolved.inverted && !resolved.image && !showBibleStrong ? 'true' : undefined}
       data-mask={resolved.mask.id}
       data-slot="agent-orb"
       style={style}
     >
       {resolved.image ? (
         <img alt="" className="portal-agent-orb-photo" src={resolved.image} />
-      ) : showGrokbot && resolved.grokbot ? (
-        <GrokbotAvatar config={resolved.grokbot} mood={mood} seed={profile} />
+      ) : showBibleStrong ? (
+        <BibleStrongAvatar
+          followPointer
+          gesture={gesture}
+          gestureToken={gestureToken}
+          legacyShape={resolved.grokbot?.shape ?? shape ?? undefined}
+          lifecycle={mood}
+          profile={profile}
+          reaction={reaction}
+          selected={selected}
+          size={size ?? '100%'}
+        />
       ) : (
         <>
           <span
@@ -111,4 +150,4 @@ export function AgentOrb({
       )}
     </span>
   )
-}
+})

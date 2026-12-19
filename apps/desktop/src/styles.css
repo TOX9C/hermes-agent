@@ -4277,14 +4277,14 @@ html[data-hermes-desktop-host='browser'] [data-remote-screen-cursor] {
    `visibility: visible`) can paint through the hidden pane over the active
    view (#79833). Force every descendant to follow the pane's visibility; an
    author `!important` rule beats the widget's inline non-important style. */
-[data-pane-hidden] [style*='visibility'] {
+:is([data-pane-hidden], [data-route-covered]) [style*='visibility'] {
   visibility: inherit !important;
 }
 
-/* Pause CSS animations inside inactive keep-alive tabs without a universal
-   `[data-pane-hidden] *` selector (which invalidated all ~4,000 descendants
+/* Pause CSS animations inside inactive keep-alive tabs and covered route layers
+   without a universal `*` selector (which invalidated all ~4,000 descendants
    of both tabs on every single tab switch). */
-[data-pane-hidden] :is(
+:is([data-pane-hidden], [data-route-covered]) :is(
   .animate-spin,
   .animate-pulse,
   .animate-bounce,
@@ -4299,8 +4299,8 @@ html[data-hermes-desktop-host='browser'] [data-remote-screen-cursor] {
 
 /* A paused animation still holds its layer hint; drop it so a parked pane
    keeps no promoted compositor layer for a spinner or arc that cannot move. */
-[data-pane-hidden] .glyph-spinner__strip,
-[data-pane-hidden] .arc-border::before {
+:is([data-pane-hidden], [data-route-covered]) .glyph-spinner__strip,
+:is([data-pane-hidden], [data-route-covered]) .arc-border::before {
   will-change: auto !important;
 }
 

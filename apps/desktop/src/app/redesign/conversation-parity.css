@@ -29,8 +29,9 @@
   --conversation-composer-border: #2e2e2e;
 }
 
-/* Conversation header: centered agent hero (no bar, no border) + top-right floating action pill. */
-:root[data-shell='portal'] div:has(> [data-slot='portal-chat-bar-tools']) {
+/* Conversation header: centered agent hero (no bar, no border) + top-right floating action pill.
+   Scoped to `[data-panel-header]` instead of `div` so Blink never evaluates `:has()` on every div in the DOM. */
+:root[data-shell='portal'] [data-panel-header]:has(> [data-slot='portal-chat-bar-tools']) {
   height: auto !important;
   min-height: 7.25rem !important;
   max-height: none !important;

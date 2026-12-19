@@ -199,6 +199,8 @@ export const isChatWindow = (search = typeof window === 'undefined' ? '' : windo
 let railObserver: null | ResizeObserver = null
 let railTarget: Element | null = null
 let railTrackingOn = false
+let lastRailEdge: string | null = null
+let railResizeRaf = 0
 
 const measureRailEdge = (): void => {
   const root = document.documentElement
@@ -220,7 +222,10 @@ const measureRailEdge = (): void => {
     // No rail in this window (e.g. a pane-only layout): the seam sits at the
     // window edge and the whole field stays opaque — glass simply waits for
     // a rail to exist.
-    root.style.setProperty('--glass-rail-edge', '0px')
+    if (lastRailEdge !== '0px') {
+      lastRailEdge = '0px'
+      root.style.setProperty('--glass-rail-edge', '0px')
+    }
 
     return
   }
@@ -228,8 +233,23 @@ const measureRailEdge = (): void => {
   const rect = rail.getBoundingClientRect()
   const rtl = getComputedStyle(root).direction === 'rtl'
   const edge = rtl ? window.innerWidth - rect.left : rect.right
+  const next = `${Math.max(0, Math.round(edge))}px`
 
-  root.style.setProperty('--glass-rail-edge', `${Math.max(0, Math.round(edge))}px`)
+  if (next !== lastRailEdge) {
+    lastRailEdge = next
+    root.style.setProperty('--glass-rail-edge', next)
+  }
+}
+
+const scheduleRailEdgeMeasure = (): void => {
+  if (railResizeRaf !== 0) {
+    return
+  }
+
+  railResizeRaf = requestAnimationFrame(() => {
+    railResizeRaf = 0
+    measureRailEdge()
+  })
 }
 
 const startRailTracking = (): void => {
@@ -256,7 +276,7 @@ const startRailTracking = (): void => {
     railObserver = new ResizeObserver(() => measureRailEdge())
   }
 
-  window.addEventListener('resize', measureRailEdge)
+  window.addEventListener('resize', scheduleRailEdgeMeasure)
   measureRailEdge()
 }
 
@@ -267,12 +287,18 @@ const stopRailTracking = (): void => {
 
   railTrackingOn = false
 
+  if (railResizeRaf !== 0) {
+    cancelAnimationFrame(railResizeRaf)
+    railResizeRaf = 0
+  }
+
   if (railObserver && railTarget) {
     railObserver.unobserve(railTarget)
   }
 
   railTarget = null
-  window.removeEventListener('resize', measureRailEdge)
+  lastRailEdge = null
+  window.removeEventListener('resize', scheduleRailEdgeMeasure)
   document.documentElement.style.removeProperty('--glass-rail-edge')
 }
 
