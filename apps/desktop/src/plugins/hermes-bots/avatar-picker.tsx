@@ -33,9 +33,14 @@ import { useBots } from './i18n'
 
 const AgentOrb = typeof sdk !== 'undefined' && 'AgentOrb' in sdk ? sdk.AgentOrb : undefined
 const AgentOrbPicker = typeof sdk !== 'undefined' && 'AgentOrbPicker' in sdk ? sdk.AgentOrbPicker : undefined
+const GrokbotAvatarStudio =
+  typeof sdk !== 'undefined' && 'GrokbotAvatarStudio' in sdk ? sdk.GrokbotAvatarStudio : undefined
 const defaultAvatarIndexFor =
   typeof sdk !== 'undefined' && 'defaultAvatarIndexFor' in sdk ? sdk.defaultAvatarIndexFor : undefined
+const formatGrokbotShape =
+  typeof sdk !== 'undefined' && 'formatGrokbotShape' in sdk ? sdk.formatGrokbotShape : undefined
 const formatOrbShape = typeof sdk !== 'undefined' && 'formatOrbShape' in sdk ? sdk.formatOrbShape : undefined
+const parseGrokbotShape = typeof sdk !== 'undefined' && 'parseGrokbotShape' in sdk ? sdk.parseGrokbotShape : undefined
 const parseOrbShape = typeof sdk !== 'undefined' && 'parseOrbShape' in sdk ? sdk.parseOrbShape : undefined
 const usePortalShell = typeof sdk !== 'undefined' && 'usePortalShell' in sdk ? sdk.usePortalShell : undefined
 
@@ -140,6 +145,8 @@ function AvatarStyleTab({
 interface AvatarPickerProps {
   /** `null` = no explicit pick, i.e. the name's deterministic hue. */
   color: null | string
+  /** Optional initial tab override (`'grokbot'` opens directly on the animated Grokbot Studio). */
+  defaultTab?: 'bot' | 'grokbot'
   /** Feeds the Generate tab when the user leaves the description blank. */
   generateSeed?: { description?: string; name?: string; title?: string } | null
   image: null | string
@@ -157,6 +164,7 @@ interface AvatarPickerProps {
 export function AvatarPicker({
   shape,
   color,
+  defaultTab,
   image,
   lookName,
   onShape,
@@ -165,9 +173,14 @@ export function AvatarPicker({
   generateSeed
 }: AvatarPickerProps) {
   const b = useBots()
+  const portal = usePortalShell?.() ?? false
+  const hasGrokbotStudio = Boolean(portal && GrokbotAvatarStudio && formatGrokbotShape)
+  const parsedGrokbot = parseGrokbotShape?.(shape) ?? null
   const pickerName = lookName || generateSeed?.name || 'agent'
   const imagen = useValue($imagenAvailable)
-  const [tab, setTab] = useState('bot')
+  const [tab, setTab] = useState(() =>
+    hasGrokbotStudio && (defaultTab === 'grokbot' || Boolean(parsedGrokbot)) ? 'grokbot' : 'bot'
+  )
   const [describe, setDescribe] = useState('')
   const [genBusy, setGenBusy] = useState(false)
 
@@ -232,17 +245,40 @@ export function AvatarPicker({
       <SegmentedControl
         className="[&_button]:text-sm"
         onChange={goTab}
-        options={[
-          { id: 'bot', label: b.avatar.tabBot },
-          { id: 'upload', label: b.avatar.upload },
-          { id: 'generate', label: b.avatar.tabGenerate }
-        ]}
+        options={
+          hasGrokbotStudio
+            ? [
+                { id: 'grokbot', label: 'Bot avatar' },
+                { id: 'bot', label: 'Artwork' },
+                { id: 'upload', label: b.avatar.upload },
+                { id: 'generate', label: b.avatar.tabGenerate }
+              ]
+            : [
+                { id: 'bot', label: b.avatar.tabBot },
+                { id: 'upload', label: b.avatar.upload },
+                { id: 'generate', label: b.avatar.tabGenerate }
+              ]
+        }
         value={tab}
       />
       {image && tab !== 'generate' ? (
         <Button className="text-sm" onClick={() => onImage(null)} size="sm" type="button" variant="ghost">
           {b.avatar.removeImage}
         </Button>
+      ) : null}
+      {tab === 'grokbot' && hasGrokbotStudio && GrokbotAvatarStudio && formatGrokbotShape ? (
+        <div className="w-full" data-slot="bot-grokbot-picker-frame">
+          <GrokbotAvatarStudio
+            active={Boolean(parsedGrokbot && !image)}
+            onChange={next => {
+              onImage(null)
+              onColor(next.color)
+              onShape(formatGrokbotShape(next))
+            }}
+            profile={pickerName}
+            value={parsedGrokbot}
+          />
+        </div>
       ) : null}
       {tab === 'bot' ? (
         <AvatarStyleTab

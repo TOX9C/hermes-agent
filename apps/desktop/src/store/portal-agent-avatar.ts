@@ -248,6 +248,10 @@ export function setPortalAgentAvatar(
 
   if (patch.index !== undefined) {
     merged.index = clampAvatarIndex(patch.index)
+
+    if (!('grokbot' in patch)) {
+      delete merged.grokbot
+    }
   }
 
   if (patch.inverted !== undefined) {

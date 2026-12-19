@@ -194,6 +194,7 @@ export function EditProfileDialog({ bot, open, onClose }: EditProfileDialogProps
           </div>
           <AvatarPicker
             color={color}
+            defaultTab="grokbot"
             generateSeed={{
               name: bot.name,
               title,

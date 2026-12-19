@@ -6,6 +6,7 @@
  * on routing.ts, for the owner descriptors it dispatches through.
  */
 
+import * as sdk from '@hermes/plugin-sdk'
 import {
   atom,
   host,
@@ -526,27 +527,32 @@ export function mirrorOrbAppearanceToPortal(
 
   const isLocalScope = !connectionId || connectionId === 'local'
 
-  if (patch.color !== undefined && isLocalScope && setProfileColor) {
-    setProfileColor(name, patch.color || null)
+  const orb = parseOrbShape?.(patch.shape)
+  const parseGrokbot = typeof sdk !== 'undefined' && 'parseGrokbotShape' in sdk ? sdk.parseGrokbotShape : undefined
+  const grokbot = parseGrokbot?.(patch.shape)
+  const nextColor = patch.color !== undefined ? patch.color || null : grokbot?.color
+
+  if (nextColor !== undefined && isLocalScope && setProfileColor) {
+    setProfileColor(name, nextColor)
   }
 
   if (!setPortalAgentAvatar) {
     return
   }
 
-  const orb = parseOrbShape?.(patch.shape)
   const hasImageUpdate = 'image' in patch
   // A rasterized classic face is not a photo: when one arrives, leave any
   // already-mirrored custom photo alone instead of clearing it.
   const removeImage = hasImageUpdate && !patch.image
   const cleanImage = patch.image && !isBackfilledFacePng(patch.image) ? patch.image : null
   const imagePatch = removeImage ? { image: null } : cleanImage ? { image: cleanImage } : {}
-  const colorPatch = patch.color !== undefined ? { color: patch.color || null } : {}
+  const colorPatch = nextColor !== undefined ? { color: nextColor } : {}
 
-  if (orb || 'image' in imagePatch || 'color' in colorPatch) {
+  if (grokbot || orb || 'image' in imagePatch || 'color' in colorPatch) {
     setPortalAgentAvatar(
       name,
       {
+        ...(grokbot ? { grokbot } : {}),
         ...(orb ? { index: orb.index, inverted: orb.inverted } : {}),
         ...colorPatch,
         ...imagePatch

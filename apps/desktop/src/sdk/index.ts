@@ -1635,6 +1635,7 @@ export { EmptyState } from '@/components/ui/empty-state'
 export { ErrorState } from '@/components/ui/error-state'
 export { FadeScroll } from '@/components/ui/fade-scroll'
 export { GlyphSpinner } from '@/components/ui/glyph-spinner'
+export { GrokbotAvatarStudio } from '@/components/ui/grokbot-avatar-studio'
 export { Input } from '@/components/ui/input'
 export { Kbd, KbdGroup } from '@/components/ui/kbd'
 /** The app's canonical loader (animated curves; `lemniscate-bloom` for long
@@ -1833,7 +1834,9 @@ export {
 } from '@/store/overview-contributions'
 export {
   defaultAvatarIndexFor,
+  formatGrokbotShape,
   formatOrbShape,
+  parseGrokbotShape,
   parseOrbShape,
   type PortalAgentAvatarConfig,
   setPortalAgentAvatar

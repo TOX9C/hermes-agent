@@ -6,14 +6,8 @@
  * Render-only. The editor UI that picks these lives in `avatar-picker.tsx`.
  */
 
-import {
-  AgentMark,
-  AgentOrb,
-  blobatarSvg,
-  createBudgetedLoop,
-  parseOrbShape,
-  profileColor
-} from '@hermes/plugin-sdk'
+import * as sdk from '@hermes/plugin-sdk'
+import { AgentMark, AgentOrb, blobatarSvg, createBudgetedLoop, profileColor } from '@hermes/plugin-sdk'
 
 import { isBackfilledFacePng } from './avatar-image'
 import type { AvatarAppearance, AvatarShape, BotMeta, FaceMood } from './types'
@@ -1020,7 +1014,19 @@ export function BotFace({ shape, color, image, size = 36, name = 'agent', mood =
     )
   }
 
-  const orb = parseOrbShape?.(shape)
+  const parseGrokbot = typeof sdk !== 'undefined' && 'parseGrokbotShape' in sdk ? sdk.parseGrokbotShape : undefined
+  const grokbot = parseGrokbot?.(shape)
+
+  if (grokbot && AgentOrb) {
+    return (
+      <span data-bot-face={name} style={{ display: 'inline-flex' }}>
+        <AgentOrb color={grokbot.color} grokbot={grokbot} image={null} profile={name} size={size} />
+      </span>
+    )
+  }
+
+  const parseOrb = typeof sdk !== 'undefined' && 'parseOrbShape' in sdk ? sdk.parseOrbShape : undefined
+  const orb = parseOrb?.(shape)
 
   if (orb && AgentOrb) {
     return (
