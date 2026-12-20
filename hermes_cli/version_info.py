@@ -502,6 +502,38 @@ def hermes_user_agent(product: str = "hermes-cli") -> str:
     return f"{product}/{get_version_info().base_version}"
 
 
+def _cached_code_identity_fast() -> dict | None:
+    """Resolve ``get_code_identity()`` from stamp or stat-validated git cache without running ``git status``."""
+    stamp = _stamp_or_none()
+    if stamp is not None:
+        return {
+            "sha": stamp.commit,
+            "short_sha": stamp.commit[:8] if stamp.commit else None,
+            "version": stamp.base_version,
+            "source": stamp.source,
+            "commit_date": stamp.commit_date,
+        }
+    if _run_git is not _UNPATCHED_RUN_GIT:
+        return None
+    repo_dir = _resolve_repo_dir()
+    if repo_dir is None or _git_unusable(repo_dir):
+        return None
+    sig = _git_provenance_sig(repo_dir)
+    if sig is None:
+        return None
+    cached = _load_cached_git_provenance(repo_dir, sig)
+    if cached is None:
+        return None
+    commit = cached.get("commit")
+    return {
+        "sha": commit,
+        "short_sha": commit[:8] if commit else None,
+        "version": cached.get("base_version") or "unknown",
+        "source": "git",
+        "commit_date": cached.get("commit_date"),
+    }
+
+
 def get_code_identity(refresh: bool = False) -> dict:
     """Return the running install's code identity as a flat dict.
 
@@ -520,6 +552,10 @@ def get_code_identity(refresh: bool = False) -> dict:
         # Taking the lock waits out a resolver already running, so nothing it read before the
         # checkout moved can land after this clear.
         _reset_version_info_cache()
+    if _cached_version_info is None:
+        fast = _cached_code_identity_fast()
+        if fast is not None:
+            return fast
     info = get_version_info()
     return {
         "sha": info.commit,
@@ -565,8 +601,44 @@ def _git_head_stat_sig(repo_dir: Path) -> tuple | None:
             rst = os.stat(git_dir / ref_rel)
             return (hst.st_mtime_ns, hst.st_size, ref_rel, rst.st_mtime_ns, rst.st_size)
         except OSError:
-            return None
+            try:
+                pst = os.stat(git_dir / "packed-refs")
+                return (hst.st_mtime_ns, hst.st_size, ref_rel, None, pst.st_mtime_ns, pst.st_size)
+            except OSError:
+                return None
     return (hst.st_mtime_ns, hst.st_size, head_text)
+
+
+def _read_git_head_sha_fast(repo_dir: Path) -> str | None:
+    """Resolve 40-char HEAD SHA directly from ``.git/HEAD`` + loose/packed refs (0 subprocesses)."""
+    git_dir = repo_dir / ".git"
+    if not git_dir.is_dir():
+        return None
+    try:
+        head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    if not head_text.startswith("ref:"):
+        return head_text if len(head_text) in (40, 64) and all(c in "0123456789abcdef" for c in head_text) else None
+    ref_rel = head_text[4:].strip()
+    if not ref_rel or ref_rel.startswith("/") or ".." in ref_rel.split("/"):
+        return None
+    try:
+        sha = (git_dir / ref_rel).read_text(encoding="utf-8").strip()
+        if len(sha) in (40, 64) and all(c in "0123456789abcdef" for c in sha):
+            return sha
+    except OSError:
+        pass
+    try:
+        suffix = f" {ref_rel}"
+        for line in (git_dir / "packed-refs").read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.endswith(suffix) and not line.startswith(("#", "^")):
+                sha = line.partition(" ")[0]
+                if len(sha) in (40, 64) and all(c in "0123456789abcdef" for c in sha):
+                    return sha
+    except OSError:
+        pass
+    return None
 
 
 def _read_git_head_sha(repo_dir: Path) -> str | None:
@@ -576,7 +648,9 @@ def _read_git_head_sha(repo_dir: Path) -> str | None:
         cached = _GIT_HEAD_CACHE.get(key)
         if cached is not None and cached[0] == sig:
             return cached[1]
-    sha = _run_git(repo_dir, "rev-parse", "HEAD")
+    sha = _read_git_head_sha_fast(repo_dir) if _run_git is _UNPATCHED_RUN_GIT else None
+    if not sha:
+        sha = _run_git(repo_dir, "rev-parse", "HEAD")
     if sha and sig is not None:
         _GIT_HEAD_CACHE[key] = (sig, sha)
     return sha

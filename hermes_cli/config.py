@@ -3478,42 +3478,23 @@ def platform_manifest_stamp(home: Optional[Path] = None) -> tuple:
 
 def _platform_plugin_manifests(home: Optional[Path] = None, source: PlatformManifestSource = "all", *,
                                strict: bool = False, skipped: list | None = None):
-    """Yield ``(dir_name, manifest_dict)`` for every platform plugin manifest (see
-    :func:`_platform_manifest_paths`). ``strict`` raises when a manifest cannot be read instead of
-    skipping it: the child-env scrub must not lose a declared secret to an I/O error. Only a
-    manifest known to be a platform's counts (the bundled and ``plugins/platforms/`` dirs); a
-    flat ``plugins/*`` manifest proves it is one only by its content, so an unreadable one is
-    skipped with a warning, as is an unsearchable plugin directory. A manifest that does not
-    parse declares nothing (its adapter cannot load either) and is skipped. Every skip is appended
-    to ``skipped``, so a caller can tell a complete scan from a partial one. A safe worker reads
-    no plugin manifest at all."""
+    """Yield ``(dir_name, manifest_dict)`` for every platform plugin manifest."""
     from agent.safe_worker_policy import safe_worker_enabled
+    from hermes_cli.platform_manifest_cache import iter_platform_manifests_cached
 
     if safe_worker_enabled():
         return
-    for dir_name, manifest_path, require_kind, st in _platform_manifest_paths(home, source):
-        if manifest_path is None:
-            logger.warning("Skipping unreadable plugin directory %s: %s", dir_name, st)
-            if skipped is not None:
-                skipped.append(dir_name)
-            continue
-        try:
-            with open(manifest_path, "r", encoding="utf-8-sig") as f:
-                manifest = fast_safe_load(f) or {}
-        except OSError as exc:
-            if strict and not require_kind:
-                raise
-            logger.warning("Skipping unreadable plugin manifest %s: %s", manifest_path, exc)
-            if skipped is not None:
-                skipped.append(str(manifest_path))
-            continue
-        except Exception:
-            if skipped is not None:
-                skipped.append(str(manifest_path))
-            continue
-        if not isinstance(manifest, dict) or (require_kind and manifest.get("kind") != "platform"):
-            continue
-        yield dir_name, manifest
+    resolved_home = home if home is not None else get_hermes_home()
+    yield from iter_platform_manifests_cached(
+        list(_platform_manifest_paths(resolved_home, source)),
+        home=resolved_home,
+        source=source,
+        project_root=get_project_root(),
+        strict=strict,
+        skipped=skipped,
+        load_yaml=fast_safe_load,
+        allow_cache=fast_safe_load is _UNPATCHED_FAST_SAFE_LOAD,
+    )
 
 
 # Env-name suffixes that make a platform variable a secret unless its declaration says otherwise.
@@ -3595,10 +3576,7 @@ def _manifest_env_info(manifests) -> dict[str, dict[str, Any]]:
     return info
 
 
-# Names declared in core, before any platform manifest is read. A manifest never reclassifies
-# one: the config form keeps the core entry, and the child-env scrub keeps a plugin that lists
-# OPENAI_API_KEY from turning a provider key into an adapter secret. CORE_DECLARED_ENV_NAMES adds
-# the provider profiles' names on first use (module __getattr__): listing them reads config.
+_UNPATCHED_FAST_SAFE_LOAD = fast_safe_load
 _STATIC_CORE_ENV_NAMES: frozenset[str] = frozenset(dict.keys(OPTIONAL_ENV_VARS))
 BUNDLED_PLATFORM_SECRET_ENVS: frozenset[str] | None = _inject_platform_plugin_env_vars()
 _config_provider_env.arm(OPTIONAL_ENV_VARS, _STATIC_CORE_ENV_NAMES)

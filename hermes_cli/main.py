@@ -171,44 +171,37 @@ def _early_interface_config_path() -> str:
 
 
 def _config_default_interface_early() -> str:
-    """Return the configured default interface ("cli"/"tui") via a minimal
-    YAML read. Best-effort: any error falls back to "cli" (legacy behavior)."""
+    """Return the configured default interface ("cli"/"tui") via a cached minimal YAML read."""
     global _EARLY_INTERFACE_CACHE
-    from hermes_cli.config_backend import config_exists, read_config_doc
+    from hermes_cli.config_backend import config_exists, read_config_doc_readonly
     cfg_path = _early_interface_config_path()
     if _EARLY_INTERFACE_CACHE is not None and _EARLY_INTERFACE_CACHE[0] == cfg_path:
         return _EARLY_INTERFACE_CACHE[1]
     value = "cli"
     try:
         if config_exists(cfg_path):
-            raw = read_config_doc(cfg_path) or {}
+            raw = read_config_doc_readonly(cfg_path) or {}
             disp = raw.get("display", {})
             if isinstance(disp, dict):
                 iface = disp.get("interface")
                 if isinstance(iface, str) and iface.strip().lower() == "tui":
                     value = "tui"
     except Exception:
-        value = "cli"  # best-effort — default to classic REPL on any error
+        value = "cli"
     _EARLY_INTERFACE_CACHE = (cfg_path, value)
     return value
 
 
 def _wants_tui_early(argv: list[str] | None = None) -> bool:
-    """Earliest TUI decision, usable before argparse/config imports.
-
-    Precedence: ``--cli`` wins, then ``--tui``/``HERMES_TUI=1``, then a
-    real-TTY gate, then ``display.interface``. The TTY gate is load-bearing
-    for headless spawners (kanban workers, cron, pipes running ``chat -q``):
-    a ``display.interface: tui`` default used to boot the TUI here, whose
-    no-TTY bail-out exits 0 without doing the task. An explicit ``--tui``
-    still reaches that informative bail-out.
-    """
+    """Earliest TUI decision, usable before argparse/config imports."""
     if argv is None:
         argv = sys.argv[1:]
     if "--cli" in argv:
         return False
     if os.environ.get("HERMES_TUI") == "1" or any(flag in argv for flag in ("--tui", "--native", "--tui-native")):
         return True
+    if _startup_fast.argv_is_non_tui_subcommand(argv):
+        return False
     try:
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
             return False
@@ -217,12 +210,6 @@ def _wants_tui_early(argv: list[str] | None = None) -> bool:
     return _config_default_interface_early() == "tui"
 
 
-# Mouse-tracking residue suppression — runs BEFORE every other import on the
-# TUI hot path: while the launcher is still importing (~100-300ms, cooked+echo
-# mode, before the Node TUI takes stdin raw) incoming SGR/X10 mouse reports
-# echo into the shell scrollback as ``^[[<…M``. entry.tsx's
-# `resetTerminalModes()` is the later cousin. ``HERMES_TUI_NO_EARLY_DISABLE``
-# escapes the behaviour for diagnostics.
 def _suppress_mouse_residue_early() -> None:
     if os.environ.get("HERMES_TUI_NO_EARLY_DISABLE") == "1":
         return
@@ -231,7 +218,6 @@ def _suppress_mouse_residue_early() -> None:
     try:
         if not os.isatty(1):  # redirected stdout: raw CSI would pollute the log
             return
-        # Every mouse-tracking variant we know about; idempotent.
         os.write(
             1,
             b"\x1b[?1003l\x1b[?1002l\x1b[?1001l\x1b[?1000l\x1b[?9l"
@@ -241,14 +227,13 @@ def _suppress_mouse_residue_early() -> None:
         pass
 
 
-_suppress_mouse_residue_early()
-
-
 _startup_fast.ensure_project_root_on_path()
 
-# ``hermes --version`` is answered before config/logging imports.
+# ``hermes --version`` is answered before config/logging/TUI-probe imports.
 if _startup_fast.try_fast_version():
     raise SystemExit(0)
+
+_suppress_mouse_residue_early()
 
 import argparse
 import contextlib
@@ -525,8 +510,9 @@ if server_process_argv(sys.argv[1:]):
 # Centralized file logging for every subcommand (agent.log + errors.log).
 # Dashboard entrypoints use GUI mode so gui.log captures pre-dispatch failures.
 try:
-    from hermes_logging import setup_logging as _setup_logging
+    from hermes_logging import setup_logging as _setup_logging, snapshot_redact_env as _snapshot_redact_env
 
+    _snapshot_redact_env(os.environ.get("HERMES_REDACT_SECRETS"))
     _setup_logging(
         mode=(
             "gui"
@@ -536,7 +522,7 @@ try:
         )
     )
 except Exception:
-    pass  # best-effort — don't crash the CLI if logging setup fails
+    pass
 
 # Apply IPv4 preference before any HTTP client is created.
 if _FORCE_IPV4_EARLY:
@@ -3052,11 +3038,11 @@ def main():
         os.environ.setdefault("PYTHONUTF8", "1")
         os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
-    # One TLS authority: trust the OS store before any outbound call resolves a
-    # CA bundle (agent/ssl_verify.py). Never raises; False just means OpenSSL's paths.
-    from agent.ssl_verify import install_truststore
+    # One TLS authority: trust the OS store before any outbound call resolves a CA bundle.
+    if not _startup_fast.argv_is_local_only_cli(sys.argv[1:]):
+        from agent.ssl_verify import install_truststore
 
-    install_truststore()
+        install_truststore()
 
     # Sweep stale ``hermes.exe.old.*`` quarantine files from previous Windows
     # updates. No-op elsewhere.

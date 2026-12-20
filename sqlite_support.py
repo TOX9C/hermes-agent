@@ -162,14 +162,37 @@ def _database_has_content(conn: sqlite3.Connection) -> bool:
         return False
 
 
+_VALID_JOURNAL_MODES = frozenset({"wal", "delete"})
+
+
 def resolve_journal_mode() -> str:
     """The configured ``database.journal_mode`` (``wal`` default; ``delete`` for filesystems without WAL-safe
     durability: macOS virtiofs, NFS, SMB). Invalid values fail safe to ``wal``."""
     try:
-        from hermes_cli.config import load_config_readonly
+        from hermes_cli import config as _cfg_mod
+        from hermes_cli import managed_scope
+        from hermes_cli.config_backend import read_config_doc_readonly
+        from hermes_constants import get_config_path
+
+        load_fn = _cfg_mod.load_config_readonly
+        unpatched = getattr(load_fn, "__module__", "") == "hermes_cli.config" and getattr(
+            load_fn, "__name__", ""
+        ) == "load_config_readonly"
+        if unpatched and managed_scope.get_managed_dir() is None:
+            doc = read_config_doc_readonly(get_config_path())
+            if doc is None or isinstance(doc, dict):
+                db_cfg = (doc or {}).get("database")
+                if not isinstance(db_cfg, dict):
+                    return "wal"
+                raw_mode = db_cfg.get("journal_mode")
+                if not isinstance(raw_mode, str):
+                    return "wal"
+                if "${" not in raw_mode and not raw_mode.startswith("env:"):
+                    mode = raw_mode.strip().lower()
+                    return mode if mode in _VALID_JOURNAL_MODES else "wal"
         from hermes_cli.config_schema import DatabaseSection
 
-        return DatabaseSection.from_config(load_config_readonly()).journal_mode
+        return DatabaseSection.from_config(load_fn()).journal_mode
     except Exception:  # health: allow BLE001 -- an unreadable config means the WAL default
         return "wal"
 

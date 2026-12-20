@@ -36,9 +36,9 @@ LOCK_STALE_SECONDS = 600
 # ---------------------------------------------------------------------------
 
 def _fast_read_git_head(root: Path) -> str | None:
-    """Fast-path read of ``.git/HEAD`` for standard loose-ref/detached-SHA checkouts (0.03ms vs
-    spawning ``xcode-select`` + ``git rev-parse HEAD``). Returns None on worktrees, packed-refs,
-    reftable, or anything non-standard so callers fall back to ``git rev-parse HEAD``."""
+    """Fast-path read of ``.git/HEAD`` for standard loose/packed-ref or detached-SHA checkouts
+    (0.03ms vs spawning ``git rev-parse HEAD``). Returns None on worktrees, reftable, or anything
+    non-standard so callers fall back to ``git rev-parse HEAD``."""
     git_dir = root / ".git"
     if not git_dir.is_dir():
         return None
@@ -53,7 +53,15 @@ def _fast_read_git_head(root: Path) -> str | None:
         try:
             sha = (git_dir / ref_rel).read_text(encoding="utf-8").strip()
         except OSError:
-            return None
+            sha = ""
+            try:
+                suffix = f" {ref_rel}"
+                for line in (git_dir / "packed-refs").read_text(encoding="utf-8", errors="replace").splitlines():
+                    if line.endswith(suffix) and not line.startswith(("#", "^")):
+                        sha = line.partition(" ")[0]
+                        break
+            except OSError:
+                return None
     else:
         sha = head_text
     if len(sha) in (40, 64) and all(c in "0123456789abcdefABCDEF" for c in sha):

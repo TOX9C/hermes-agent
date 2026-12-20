@@ -31,6 +31,8 @@ import zipimport
 __all__ = [
     "ROOT_CONTAINER_MODE",
     "active_profile_may_override_home",
+    "argv_is_local_only_cli",
+    "argv_is_non_tui_subcommand",
     "container_mode_may_be_active",
     "ensure_project_root_on_path",
     "is_container_startup_environment",
@@ -107,6 +109,47 @@ def ensure_project_root_on_path() -> None:
     sys.path[:] = [entry for entry in sys.path
                    if not entry or os.path.normcase(_realpath_or_self(entry)) != normalized_root]
     sys.path.insert(0, project_root)
+
+
+_NON_TUI_SUBCOMMANDS = frozenset({
+    "acp", "auth", "config", "cron", "dashboard", "desktop", "doctor", "gateway",
+    "help", "hooks", "insights", "logs", "mcp", "memory", "model", "monitoring",
+    "plugin", "plugins", "pm", "profile", "profiles", "serve", "sessions", "setup",
+    "skills", "status", "tools", "uninstall", "update", "version",
+})
+
+
+def _first_command_word(argv: list[str]) -> tuple[str | None, str | None]:
+    """Return the first two positional tokens, skipping ``-p``/``--profile`` values and flags."""
+    words: list[str] = []
+    skip_next = False
+    for token in argv:
+        if skip_next:
+            skip_next = False
+            continue
+        if token in ("-p", "--profile"):
+            skip_next = True
+            continue
+        if token.startswith("-"):
+            continue
+        words.append(token)
+        if len(words) >= 2:
+            break
+    return (words[0] if words else None, words[1] if len(words) > 1 else None)
+
+
+def argv_is_non_tui_subcommand(argv: list[str]) -> bool:
+    """True when *argv* invokes a subcommand that never launches the interactive TUI."""
+    first, _ = _first_command_word(argv)
+    return first in _NON_TUI_SUBCOMMANDS
+
+
+def argv_is_local_only_cli(argv: list[str]) -> bool:
+    """True for local-socket / metadata probes that never make outbound TLS connections."""
+    if argv in (["-h"], ["--help"], ["-V"], ["--version"], ["serve", "-h"], ["serve", "--help"]):
+        return True
+    first, second = _first_command_word(argv)
+    return first == "gateway" and second in {"ensure", "attach", "service-status"}
 
 
 def is_global_fast_version_argv(argv: list[str]) -> bool:

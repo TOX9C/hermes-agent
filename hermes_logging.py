@@ -24,7 +24,37 @@ from typing import Optional, Sequence
 from hermes_constants import (
     get_config_path, get_hermes_home, mkdir_under_hermes_home, named_profile_is_deleted,
 )
-from storage_errors import is_disk_full_error
+
+# Startup snapshot of HERMES_REDACT_SECRETS recorded before lazy agent.redact import so
+# an LLM/tool mutating os.environ later cannot disable redaction before the first log line.
+_PINNED_REDACT_ENABLED: bool | None = None
+
+
+def snapshot_redact_env(raw: str | None) -> None:
+    """Pin the startup redaction flag once before lazy formatter initialization."""
+    global _PINNED_REDACT_ENABLED
+    if _PINNED_REDACT_ENABLED is None:
+        _PINNED_REDACT_ENABLED = (raw if raw is not None else "true").lower() in {"1", "true", "yes", "on"}
+
+
+class _LazyRedactingFormatter(logging.Formatter):
+    """Defers importing ``agent.redact`` (~25-60 ms of regex compilation) until the first log record."""
+
+    def __init__(self, fmt: str | None = None, datefmt: str | None = None) -> None:
+        super().__init__(fmt, datefmt=datefmt)
+        self._delegate: logging.Formatter | None = None
+
+    def format(self, record: logging.LogRecord) -> str:
+        delegate = self._delegate
+        if delegate is None:
+            fresh_import = "agent.redact" not in sys.modules
+            import agent.redact as _redact_mod  # health: allow PLC0415 -- lazy to keep CLI startup fast
+
+            if fresh_import and _PINNED_REDACT_ENABLED is not None:
+                _redact_mod._REDACT_ENABLED = _PINNED_REDACT_ENABLED
+            delegate = _redact_mod.RedactingFormatter(self._fmt, datefmt=self.datefmt)
+            self._delegate = delegate
+        return delegate.format(record)
 
 # setup_logging() is idempotent: a second call is a no-op unless ``force=True``.
 _logging_initialized = False
@@ -233,11 +263,15 @@ def _warn_windows_lock_timeout_once() -> None:
 def _is_unavailable_log_stream(exc: BaseException | None) -> bool:
     """True when a file handler lost its backing stream during teardown or I/O, or its disk is full:
     every write fails until someone fixes it, and a traceback per record buries the line that says why."""
-    return (
-        is_disk_full_error(exc)
-        or (isinstance(exc, OSError) and exc.errno == errno.EIO)
-        or (isinstance(exc, ValueError) and "closed file" in str(exc).lower())
-    )
+    if exc is None:
+        return False
+    if isinstance(exc, OSError) and exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC), errno.EIO):
+        return True
+    if isinstance(exc, ValueError) and "closed file" in str(exc).lower():
+        return True
+    from storage_errors import is_disk_full_error  # health: allow PLC0415 -- only needed on write failure
+
+    return is_disk_full_error(exc)
 
 
 # Third-party loggers that are noisy at DEBUG/INFO level.
@@ -421,8 +455,6 @@ def setup_logging(
     max_bytes = (max_size_mb or cfg_max_size or 5) * 1024 * 1024
     backups = backup_count or cfg_backup or 3
 
-    from agent.redact import RedactingFormatter  # lazy: circular at module load
-
     root = logging.getLogger()
 
     # (filename, level, max_bytes, backup_count, component) — a component gates
@@ -438,7 +470,7 @@ def setup_logging(
             continue
         _add_rotating_handler(
             log_dir / filename, level=lvl, max_bytes=size, backup_count=count,
-            formatter=RedactingFormatter(_LOG_FORMAT),
+            formatter=_LazyRedactingFormatter(_LOG_FORMAT),
             log_filter=_ComponentFilter(COMPONENT_PREFIXES[component]) if component else None,
         )
 

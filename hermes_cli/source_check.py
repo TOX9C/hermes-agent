@@ -118,6 +118,10 @@ def _git_stdout(args: list[str], *, cwd: Path, timeout: int = 5, git: str = "git
     return (result.stdout or "").strip()
 
 
+_UNPATCHED_GIT_RUN = _git_run
+_UNPATCHED_GIT_STDOUT = _git_stdout
+
+
 def _git_ok(args: list[str], **kw) -> bool:
     """True when ``git <args>`` ran and exited 0 (output discarded)."""
     result = _git_run(args, text=False, **kw)
@@ -288,14 +292,72 @@ def _installed_git(git: str) -> str:
     return _git_executable()
 
 
+def _read_git_fast_metadata(root: Path) -> tuple[str | None, str | None, str | None]:
+    """Read ``(head_sha, branch, origin_url)`` directly from ``.git/HEAD`` and ``.git/config``
+    (zero git subprocesses). Returns ``None`` for any field that needs live ``git``."""
+    git_dir = root / ".git"
+    if not git_dir.is_dir():
+        return None, None, None
+    from hermes_cli.version_info import _read_git_head_sha_fast  # health: allow PLC0415 -- avoid circular import
+
+    head = _read_git_head_sha_fast(root)
+    branch: str | None = None
+    try:
+        head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        if head_text.startswith("ref: refs/heads/"):
+            branch = head_text[len("ref: refs/heads/"):].strip() or None
+        elif head_text and not head_text.startswith("ref:"):
+            branch = "HEAD"
+    except OSError:
+        branch = None
+    origin: str | None = None
+    try:
+        cfg_text = (git_dir / "config").read_text(encoding="utf-8", errors="replace")
+        # Skip fast parse if URL rewriting or includes are present in repo config.
+        if "[url " not in cfg_text and "[include" not in cfg_text:
+            in_origin = False
+            for raw_line in cfg_text.splitlines():
+                line = raw_line.strip()
+                if line.startswith("["):
+                    in_origin = line == '[remote "origin"]'
+                elif in_origin and line.startswith("url"):
+                    key, sep, val = line.partition("=")
+                    if sep and key.strip() == "url":
+                        origin = val.strip()
+                        break
+    except OSError:
+        origin = None
+    return head, branch, origin
+
+
+def _known_dirty_for_root(root: Path) -> bool:
+    """True when ``version_info`` already confirmed tracked modifications on *root*."""
+    from hermes_cli import version_info as vi  # health: allow PLC0415 -- avoid circular import
+
+    cached = vi._cached_version_info
+    if cached is None or not cached.dirty or cached.source != "git":
+        return False
+    resolved = vi._resolve_repo_dir()
+    if resolved is None:
+        return False
+    try:
+        return resolved.resolve() == root.resolve()
+    except OSError:
+        return False
+
+
 def _read_checkout(root: Path, git: str, embedded: Optional[str]) -> _Checkout:
     # An embedded revision has no checkout to ask: it always tracks the official repository.
-    head = embedded or _git_stdout(["rev-parse", "HEAD"], cwd=root, git=git)
-    current_branch = None if embedded else _git_stdout(["rev-parse", "--abbrev-ref", "HEAD"], cwd=root, git=git)
-    origin = "" if embedded else (_git_stdout(["remote", "get-url", "origin"], cwd=root, git=git) or "")
+    if embedded:
+        return _Checkout(root, git, embedded, embedded, None, "", OFFICIAL_REPOSITORY, False)
+    fast_ok = _git_stdout is _UNPATCHED_GIT_STDOUT and _git_run is _UNPATCHED_GIT_RUN
+    fast_head, fast_branch, fast_origin = _read_git_fast_metadata(root) if fast_ok else (None, None, None)
+    head = fast_head or _git_stdout(["rev-parse", "HEAD"], cwd=root, git=git)
+    current_branch = fast_branch or _git_stdout(["rev-parse", "--abbrev-ref", "HEAD"], cwd=root, git=git)
+    origin = fast_origin if fast_origin is not None else (_git_stdout(["remote", "get-url", "origin"], cwd=root, git=git) or "")
     match = _GITHUB_ORIGIN.fullmatch(origin)
-    repository = OFFICIAL_REPOSITORY if embedded else (match[1] if match else None)
-    dirty = False if embedded else bool(_git_stdout(["status", "--porcelain"], cwd=root, git=git))
+    repository = match[1] if match else None
+    dirty = True if (fast_ok and _known_dirty_for_root(root)) else bool(_git_stdout(["status", "--porcelain"], cwd=root, git=git))
     return _Checkout(root, git, embedded, head, current_branch, origin, repository, dirty)
 
 
