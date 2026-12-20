@@ -275,12 +275,9 @@
   }
 }
 
-/* Medium (breakpoints.ts: max-width 1023.98px). */
-@media (max-width: 1023.98px) {
-  :root[data-shell='portal'] {
-    --portal-settings-top: var(--portal-page-top);
-  }
-}
+/* Medium (breakpoints.ts: max-width 1023.98px): --portal-settings-top overrides live on
+   [data-page-surface] [data-slot='overlay-main'] in portal-layout.css rather than :root so
+   crossing the 1024px breakpoint never invalidates styles across the entire document. */
 
 /* Compact (breakpoints.ts: max-width 639.98px): no rail column, and every page inset is one 16px
    gutter. */

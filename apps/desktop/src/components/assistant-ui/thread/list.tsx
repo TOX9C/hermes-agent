@@ -484,7 +484,7 @@ function SecondaryTitlebarStrip() {
   )
 }
 
-function TranscriptEdgeButton({
+const TranscriptEdgeButton = memo(function TranscriptEdgeButton({
   label,
   marginClass,
   onClick,
@@ -511,9 +511,9 @@ function TranscriptEdgeButton({
       {label}
     </button>
   )
-}
+})
 
-function ThreadComposerClearance({
+const ThreadComposerClearance = memo(function ThreadComposerClearance({
   clearanceRef,
   visible
 }: {
@@ -533,7 +533,7 @@ function ThreadComposerClearance({
       style={{ height: 'calc(var(--thread-last-message-clearance) + var(--chat-overlay-clearance, 0px))' }}
     />
   )
-}
+})
 
 function useThreadSessionScrollId(sessionId: string | null): string | null {
   const surfaceId = useComposerSurfaceId()

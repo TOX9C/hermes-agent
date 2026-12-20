@@ -528,22 +528,19 @@ export function PageTabs({ label, onChange, tabs, value, variant = 'underline' }
       return
     }
 
-    let frame = 0
+    // Inside ResizeObserver, Blink's layout is already clean and runs before
+    // first paint — measuring directly avoids a 50ms+ synchronous forced layout
+    // that deferring into requestAnimationFrame caused on every page switch.
     const observer = new ResizeObserver(() => {
-      if (frame !== 0) {
+      if (target.closest('[data-pane-hidden], [data-route-covered]')) {
         return
       }
-      frame = requestAnimationFrame(() => {
-        frame = 0
-        measure()
-      })
+
+      measure()
     })
     observer.observe(target)
 
     return () => {
-      if (frame !== 0) {
-        cancelAnimationFrame(frame)
-      }
       observer.disconnect()
     }
   }, [measure])

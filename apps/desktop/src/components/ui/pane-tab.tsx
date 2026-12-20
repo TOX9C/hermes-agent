@@ -316,9 +316,8 @@ function useLabelTruncated(): { setLabel: (node: HTMLSpanElement | null) => void
     let lastWidth = -1
     let lastHeight = -1
 
-    // Truncation only gates hover tooltips/fade edges; deferring MutationObserver
-    // checks to browser idle (after session-switch backfill settles) avoids
-    // forcing a full-document scrollWidth reflow on every session switch.
+    // Truncation only gates hover tooltips/fade edges; wait for genuine idle
+    // headroom so rapid tab switches never pay a forced scrollWidth reflow.
     const schedulePostPaintMeasure = () => {
       if (idleId !== 0 || timerId !== 0) {
         return
@@ -326,11 +325,18 @@ function useLabelTruncated(): { setLabel: (node: HTMLSpanElement | null) => void
 
       if (typeof window.requestIdleCallback === 'function') {
         idleId = window.requestIdleCallback(
-          () => {
+          deadline => {
             idleId = 0
+
+            if (!deadline.didTimeout && deadline.timeRemaining() < 4) {
+              schedulePostPaintMeasure()
+
+              return
+            }
+
             measure()
           },
-          { timeout: 250 }
+          { timeout: 1000 }
         )
       } else {
         timerId = window.setTimeout(() => {

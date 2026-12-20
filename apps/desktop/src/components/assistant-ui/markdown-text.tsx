@@ -696,6 +696,142 @@ function MarkdownCodeBlock({ artifacts, previewOnly, ...props }: MarkdownCodeBlo
   )
 }
 
+const MarkdownH1 = ({ className, ...props }: ComponentProps<'h1'>) => (
+  <h1 className={cn('my-1 font-semibold', HEADING_SIZES.h1, className)} {...props} />
+)
+const MarkdownH2 = ({ className, ...props }: ComponentProps<'h2'>) => (
+  <h2 className={cn('my-1 font-semibold', HEADING_SIZES.h2, className)} {...props} />
+)
+const MarkdownH3 = ({ className, ...props }: ComponentProps<'h3'>) => (
+  <h3 className={cn('my-1 font-semibold', HEADING_SIZES.h3, className)} {...props} />
+)
+const MarkdownH4 = ({ className, ...props }: ComponentProps<'h4'>) => (
+  <h4 className={cn('my-1 font-semibold', HEADING_SIZES.h4, className)} {...props} />
+)
+// Inline code must not vote when an ancestor resolves `dir="auto"`.
+const MarkdownInlineCode = ({ className, ...props }: ComponentProps<'code'>) => (
+  <code className={className} dir="ltr" {...props} />
+)
+// `---` as quiet spacing, not a heavy full-width rule.
+const MarkdownHr = (_props: ComponentProps<'hr'>) => <div aria-hidden className="my-3" />
+const MarkdownThead = ({ className, ...props }: ComponentProps<'thead'>) => (
+  <thead className={cn('m-0 bg-muted/35 text-muted-foreground', className)} {...props} />
+)
+const MarkdownPreviewImg = ({ alt }: ComponentProps<'img'>) => <span>{alt}</span>
+
+const staticComponentsCache = new Map<string, StreamdownTextComponents>()
+
+function buildMarkdownComponents({
+  boxDir,
+  decorateText,
+  disableArtifacts,
+  previewOnly,
+  scratchpad
+}: {
+  boxDir: 'auto' | 'ltr' | 'rtl'
+  decorateText?: MarkdownTextSurfaceProps['decorateText']
+  disableArtifacts?: boolean
+  previewOnly?: boolean
+  scratchpad?: boolean
+}): StreamdownTextComponents {
+  if (!decorateText) {
+    const key = `${boxDir}|${disableArtifacts ? 1 : 0}|${previewOnly ? 1 : 0}|${scratchpad ? 1 : 0}`
+    const cached = staticComponentsCache.get(key)
+
+    if (cached) {
+      return cached
+    }
+
+    const built = createMarkdownComponents({ boxDir, disableArtifacts, previewOnly, scratchpad })
+    staticComponentsCache.set(key, built)
+
+    return built
+  }
+
+  return createMarkdownComponents({ boxDir, decorateText, disableArtifacts, previewOnly, scratchpad })
+}
+
+function createMarkdownComponents({
+  boxDir,
+  decorateText,
+  disableArtifacts,
+  previewOnly,
+  scratchpad
+}: {
+  boxDir: 'auto' | 'ltr' | 'rtl'
+  decorateText?: MarkdownTextSurfaceProps['decorateText']
+  disableArtifacts?: boolean
+  previewOnly?: boolean
+  scratchpad?: boolean
+}): StreamdownTextComponents {
+  const artifacts = !(disableArtifacts || previewOnly || scratchpad)
+
+  return {
+    h1: MarkdownH1,
+    h2: MarkdownH2,
+    h3: MarkdownH3,
+    h4: MarkdownH4,
+    p: ({ children, ...props }: ComponentProps<'p'>) =>
+      previewOnly ? (
+        <p {...props}>{decorateText ? decorateText(children) : children}</p>
+      ) : (
+        <MarkdownParagraph {...props} scratchpad={scratchpad}>
+          {decorateText ? decorateText(children) : children}
+        </MarkdownParagraph>
+      ),
+    a: previewOnly ? PreviewOnlyMarkdownLink : MarkdownLink,
+    inlineCode: MarkdownInlineCode,
+    hr: MarkdownHr,
+    // A `> [!NOTE]`/`[!WARNING]`/... blockquote renders as a GFM alert callout.
+    blockquote: ({ children, className, ...props }: ComponentProps<'blockquote'>) => {
+      const alert = extractAlert(children)
+
+      if (alert) {
+        return <MarkdownAlert type={alert.type}>{alert.body}</MarkdownAlert>
+      }
+
+      return (
+        <blockquote
+          className={cn('border-s-2 border-(--ui-stroke-tertiary) ps-3 text-muted-foreground italic', className)}
+          dir={boxDir}
+          {...props}
+        >
+          {children}
+        </blockquote>
+      )
+    },
+    ul: ({ className, ...props }: ComponentProps<'ul'>) => (
+      <ul className={cn('my-1 gap-0', className)} dir={boxDir} {...props} />
+    ),
+    ol: ({ className, ...props }: ComponentProps<'ol'>) => (
+      <ol className={cn('my-1 gap-0', className)} dir={boxDir} {...props} />
+    ),
+    li: ({ children, className, ...props }: ComponentProps<'li'>) => (
+      <li className={cn('leading-(--dt-line-height)', className)} {...props}>
+        {decorateText ? decorateText(children) : children}
+      </li>
+    ),
+    table: ResizableMarkdownTable,
+    thead: MarkdownThead,
+    th: ResizableMarkdownTh,
+    td: ({ children, className, ...props }: ComponentProps<'td'>) => (
+      <td
+        className={cn(
+          'px-2.5 py-1.5 align-top text-[length:var(--conversation-text-font-size)] leading-snug',
+          className
+        )}
+        {...props}
+      >
+        {decorateText ? decorateText(children) : children}
+      </td>
+    ),
+    img: previewOnly ? MarkdownPreviewImg : MarkdownImage,
+    SyntaxHighlighter: (props: SyntaxHighlighterProps) => (
+      <MarkdownCodeBlock {...props} artifacts={artifacts} previewOnly={previewOnly} />
+    )
+  } as StreamdownTextComponents
+}
+
 function MarkdownTextSurface({
   containerClassName,
   containerProps,
@@ -746,106 +882,7 @@ function MarkdownTextSurface({
   const plugins = wantsMath && mathPlugins ? mathPlugins : EMPTY_PLUGINS
 
   const components = useMemo(
-    () =>
-      ({
-        h1: ({ className, ...props }: ComponentProps<'h1'>) => (
-          <h1 className={cn('my-1 font-semibold', HEADING_SIZES.h1, className)} {...props} />
-        ),
-        h2: ({ className, ...props }: ComponentProps<'h2'>) => (
-          <h2 className={cn('my-1 font-semibold', HEADING_SIZES.h2, className)} {...props} />
-        ),
-        h3: ({ className, ...props }: ComponentProps<'h3'>) => (
-          <h3 className={cn('my-1 font-semibold', HEADING_SIZES.h3, className)} {...props} />
-        ),
-        h4: ({ className, ...props }: ComponentProps<'h4'>) => (
-          <h4 className={cn('my-1 font-semibold', HEADING_SIZES.h4, className)} {...props} />
-        ),
-        p: ({ children, ...props }: ComponentProps<'p'>) =>
-          previewOnly ? (
-            <p {...props}>{decorateText ? decorateText(children) : children}</p>
-          ) : (
-            <MarkdownParagraph {...props} scratchpad={scratchpad}>
-              {decorateText ? decorateText(children) : children}
-            </MarkdownParagraph>
-          ),
-        a: previewOnly ? PreviewOnlyMarkdownLink : MarkdownLink,
-        // Inline code must not vote when an ancestor resolves `dir="auto"`
-        // (HTML's algorithm skips descendants that carry their own dir),
-        // mirroring the CSS isolate that already keeps it out of the
-        // plaintext scan. Fenced code never reaches this override; it goes
-        // through the code plugin's CodeCard path.
-        inlineCode: ({ className, ...props }: ComponentProps<'code'>) => (
-          <code className={className} dir="ltr" {...props} />
-        ),
-        // `---` as quiet spacing, not a heavy full-width rule.
-        hr: (_props: ComponentProps<'hr'>) => <div aria-hidden className="my-3" />,
-        // Lists and blockquotes have chrome that sits *beside* the text
-        // (markers, the quote border), and that side is driven by the CSS
-        // `direction` of the box, which `unicode-bidi: plaintext` never
-        // touches — an RTL list otherwise renders its numbers stranded at
-        // the far left. `dir="auto"` lets the browser resolve the box
-        // direction from content; the plaintext rules in styles.css keep
-        // owning per-line text direction. Inline code carries `dir="ltr"`
-        // (see the `code` override) so it doesn't vote here either, same
-        // contract as the CSS isolate.
-        // A `> [!NOTE]`/`[!WARNING]`/... blockquote renders as a GFM alert
-        // callout; everything else stays a plain quote.
-        blockquote: ({ children, className, ...props }: ComponentProps<'blockquote'>) => {
-          const alert = extractAlert(children)
-
-          if (alert) {
-            return <MarkdownAlert type={alert.type}>{alert.body}</MarkdownAlert>
-          }
-
-          return (
-            <blockquote
-              className={cn('border-s-2 border-(--ui-stroke-tertiary) ps-3 text-muted-foreground italic', className)}
-              dir={boxDir}
-              {...props}
-            >
-              {children}
-            </blockquote>
-          )
-        },
-        ul: ({ className, ...props }: ComponentProps<'ul'>) => (
-          <ul className={cn('my-1 gap-0', className)} dir={boxDir} {...props} />
-        ),
-        ol: ({ className, ...props }: ComponentProps<'ol'>) => (
-          <ol className={cn('my-1 gap-0', className)} dir={boxDir} {...props} />
-        ),
-        li: ({ children, className, ...props }: ComponentProps<'li'>) => (
-          <li className={cn('leading-(--dt-line-height)', className)} {...props}>
-            {decorateText ? decorateText(children) : children}
-          </li>
-        ),
-        // Columns are drag-resizable; the widths live outside the transcript
-        // (see markdown-table-widths.ts) so a new turn or a session switch
-        // doesn't undo a resize.
-        table: ResizableMarkdownTable,
-        thead: ({ className, ...props }: ComponentProps<'thead'>) => (
-          <thead className={cn('m-0 bg-muted/35 text-muted-foreground', className)} {...props} />
-        ),
-        th: ResizableMarkdownTh,
-        td: ({ children, className, ...props }: ComponentProps<'td'>) => (
-          <td
-            className={cn(
-              'px-2.5 py-1.5 align-top text-[length:var(--conversation-text-font-size)] leading-snug',
-              className
-            )}
-            {...props}
-          >
-            {decorateText ? decorateText(children) : children}
-          </td>
-        ),
-        img: previewOnly ? ({ alt }: ComponentProps<'img'>) => <span>{alt}</span> : MarkdownImage,
-        SyntaxHighlighter: (props: SyntaxHighlighterProps) => (
-          <MarkdownCodeBlock
-            {...props}
-            artifacts={!(disableArtifacts || previewOnly || scratchpad)}
-            previewOnly={previewOnly}
-          />
-        )
-      }) as StreamdownTextComponents,
+    () => buildMarkdownComponents({ boxDir, decorateText, disableArtifacts, previewOnly, scratchpad }),
     [boxDir, decorateText, disableArtifacts, previewOnly, scratchpad]
   )
 

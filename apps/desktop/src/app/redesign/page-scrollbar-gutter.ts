@@ -13,6 +13,8 @@
  *  exactly the gutter, so a ResizeObserver re-reads it whenever that changes — the redesign's
  *  stylesheets arriving after boot, browser zoom rescaling a native scrollbar, the OS switching
  *  scrollbar styles. */
+import { queueRootStyleProperty } from '@/lib/root-style-batch'
+
 export const PAGE_SCROLLBAR_GUTTER_PROPERTY = '--portal-page-scrollbar-gutter'
 
 export function installPageScrollbarGutter(): void {
@@ -34,7 +36,7 @@ export function installPageScrollbarGutter(): void {
 
     if (gutter !== lastGutter) {
       lastGutter = gutter
-      document.documentElement.style.setProperty(PAGE_SCROLLBAR_GUTTER_PROPERTY, `${gutter}px`)
+      queueRootStyleProperty(PAGE_SCROLLBAR_GUTTER_PROPERTY, `${gutter}px`)
     }
   }
 

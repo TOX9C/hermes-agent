@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 
 import { useRootAttribute } from './root-attribute'
+import { clearQueuedRootStyleProperty, queueRootStyleProperty } from './root-style-batch'
 
 /** The floor's height on <html>, read by the redesign's toast region (redesign/portal-shell.css). */
 export const TOAST_FLOOR_HEIGHT = '--toast-floor-height'
@@ -30,7 +31,7 @@ export function useToastFloor<T extends HTMLElement>() {
 
       if (next !== lastHeight) {
         lastHeight = next
-        root.style.setProperty(TOAST_FLOOR_HEIGHT, `${next}px`)
+        queueRootStyleProperty(TOAST_FLOOR_HEIGHT, `${next}px`)
       }
     }
     const observer = new ResizeObserver(publish)
@@ -40,6 +41,7 @@ export function useToastFloor<T extends HTMLElement>() {
 
     return () => {
       observer.disconnect()
+      clearQueuedRootStyleProperty(TOAST_FLOOR_HEIGHT)
       root.style.removeProperty(TOAST_FLOOR_HEIGHT)
     }
   }, [])

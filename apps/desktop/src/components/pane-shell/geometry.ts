@@ -17,6 +17,7 @@ import { isElementInHiddenPane } from '@/components/pane-shell/pane-visibility'
 import { $layoutTree } from '@/components/pane-shell/tree/store'
 import { browserUiScale, onBrowserZoomSettled } from '@/lib/browser-zoom'
 import { hasNativeResizeObserver } from '@/lib/native-observer'
+import { clearQueuedRootStyleProperty, queueRootStyleProperty } from '@/lib/root-style-batch'
 import { $paneStates } from '@/store/panes'
 import { $connection } from '@/store/session'
 import { $portalShell } from '@/store/shell-variant'
@@ -280,16 +281,17 @@ export function publishWorkspaceGeometry(): () => void {
     const left = Math.round(r.left / scale)
     const right = Math.round((window.innerWidth - r.right) / scale)
 
-    // Skip unchanged writes: a sash drag fires the RO every frame, and each
-    // :root custom-property set dirties style for everything that reads them.
+    // Skip unchanged writes and microtask-batch :root writes so sibling
+    // ResizeObservers (e.g. useWindowControlsOverlap) all read clean layout
+    // before :root custom properties invalidate document styles.
     if (left !== lastLeft) {
       lastLeft = left
-      root.style.setProperty('--workspace-left', `${left}px`)
+      queueRootStyleProperty('--workspace-left', `${left}px`)
     }
 
     if (right !== lastRight) {
       lastRight = right
-      root.style.setProperty('--workspace-right', `${right}px`)
+      queueRootStyleProperty('--workspace-right', `${right}px`)
     }
   }
 
@@ -356,6 +358,8 @@ export function publishWorkspaceGeometry(): () => void {
     onSashDragEnd = null
     window.removeEventListener('resize', onWindowResize)
     ro.disconnect()
+    clearQueuedRootStyleProperty('--workspace-left')
+    clearQueuedRootStyleProperty('--workspace-right')
     root.style.removeProperty('--workspace-left')
     root.style.removeProperty('--workspace-right')
     root.style.removeProperty('--portal-sidebar-width')
@@ -413,7 +417,9 @@ export function useWindowControlsOverlap(ref: RefObject<HTMLElement | null>, ena
       })
     }
 
-    update()
+    if (!nativeRO) {
+      update()
+    }
 
     // Inside ResizeObserver, Blink's layout is already clean, so update() is free;
     // coalesce window.resize into rAF so cross-window moves don't force layout ahead of RO.

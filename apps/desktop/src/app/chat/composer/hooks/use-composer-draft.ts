@@ -317,31 +317,39 @@ export function useComposerDraft({
       if (isTouchInteraction() || keepsFocus) {
         markActiveComposer(target)
       } else if ($portalShell.get()) {
-        // Claim the composer bus synchronously, then defer DOM .focus() until
-        // right after Frame 2 paints (after Frame 1's settle() clears
-        // data-session-switching and Blink has clean layout) so focus() never
-        // forces a 100ms+ synchronous layout on a newly-revealed tab.
+        // Claim the composer bus synchronously so type-to-focus works at 0ms,
+        // then defer DOM .focus() until Blink finishes layout/backfill idle
+        // so focus() never forces a 100ms+ synchronous layout mid-tab-switch.
         markActiveComposer(target)
-        let raf2 = 0
+        let idleId = 0
         let timer = 0
         const raf1 = window.requestAnimationFrame(() => {
-          if (hasNativeResizeObserver()) {
-            raf2 = window.requestAnimationFrame(() => {
-              raf2 = 0
-              timer = window.setTimeout(() => {
-                timer = 0
-                focusInput()
-              }, 0)
-            })
-          } else {
+          if (!hasNativeResizeObserver()) {
             focusInput()
+
+            return
+          }
+
+          if (typeof window.requestIdleCallback === 'function') {
+            idleId = window.requestIdleCallback(
+              () => {
+                idleId = 0
+                focusInput()
+              },
+              { timeout: 150 }
+            )
+          } else {
+            timer = window.setTimeout(() => {
+              timer = 0
+              focusInput()
+            }, 60)
           }
         })
 
         return () => {
           window.cancelAnimationFrame(raf1)
-          if (raf2) {
-            window.cancelAnimationFrame(raf2)
+          if (idleId && typeof window.cancelIdleCallback === 'function') {
+            window.cancelIdleCallback(idleId)
           }
           if (timer) {
             window.clearTimeout(timer)

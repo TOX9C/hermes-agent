@@ -1,9 +1,11 @@
+import { memo } from 'react'
+
 import { type BranchForkInfo, BranchForkMarker } from './fork-marker'
 import { VoiceCallLines } from './voice-spoken-lines'
 
 /** What opens the transcript, above its first row: an empty branch's fork marker, and what a
  *  voice call said in the chat before its first prompt (`callLines`: that prompt is on screen). */
-export function TranscriptOpening({
+export const TranscriptOpening = memo(function TranscriptOpening({
   callLines,
   fork,
   renderEmpty
@@ -18,4 +20,4 @@ export function TranscriptOpening({
       {callLines && <VoiceCallLines />}
     </>
   )
-}
+})

@@ -1,5 +1,6 @@
 import { ActionBarPrimitive, BranchPickerPrimitive, MessagePrimitive, useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
+import { computed } from 'nanostores'
 import { type FC, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 
 import { useComposerScope } from '@/app/chat/composer/scope'
@@ -32,6 +33,7 @@ import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
 import { StopFilled } from '@/lib/icons'
 import { LruCache } from '@/lib/lru-cache'
+import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { $touchPointer, isTouchInteraction } from '@/lib/touch-interaction'
 import { cn } from '@/lib/utils'
 import { $gateway } from '@/store/gateway'
@@ -508,6 +510,11 @@ function CornerPromptPin({ offered, touch }: { offered: boolean; touch: boolean 
  *  not on every frame while the outer max-height animates open, and compare it
  *  with the clamp's own max-height so the fade and toggle only appear when
  *  text is actually hidden. */
+// Compact (< 640px) is the only width class that changes `.sticky-human-clamp`'s
+// max-height (1 line vs desktop's 4 lines). Listening to this derived boolean
+// skips medium <-> wide (1024px) crossings completely.
+const $compactWidth = computed($widthClass, width => width === 'compact')
+
 function useUserBubbleClamp(readOnly: boolean, touch: boolean) {
   const clampInnerRef = useRef<HTMLDivElement | null>(null)
   const [bodyClamped, setBodyClamped] = useState(false)
@@ -528,6 +535,14 @@ function useUserBubbleClamp(readOnly: boolean, touch: boolean) {
       return
     }
 
+    if (outer.closest('[data-pane-hidden], [data-route-covered]')) {
+      if (force) {
+        lastClampHeightRef.current = -1
+      }
+
+      return
+    }
+
     // Read `scrollHeight` only when no observed size came in (see measureClamp).
     const fullHeight = Math.ceil(measuredHeight ?? (inner.scrollHeight || Math.max(0, lastClampHeightRef.current)))
 
@@ -538,7 +553,7 @@ function useUserBubbleClamp(readOnly: boolean, touch: boolean) {
     lastClampHeightRef.current = fullHeight
 
     // The clamp height is stable within a width class (font settings don't
-    // change under it), so read it from the stylesheet once per width class.
+    // change under it), so read it from the stylesheet once per compact state.
     // An expanded bubble has the clamp class off; put it back for the read (no
     // paint in between) so a width-class change still learns the collapsed
     // limit. Without a resolved max-height (jsdom) fall back to two lines of
@@ -546,15 +561,40 @@ function useUserBubbleClamp(readOnly: boolean, touch: boolean) {
     if (!clampHeightRef.current) {
       const clamped = outer.classList.contains('sticky-human-clamp')
 
-      outer.classList.add('sticky-human-clamp')
+      if (!clamped) {
+        outer.classList.add('sticky-human-clamp')
+      }
+
       const max = parseFloat(getComputedStyle(outer).maxHeight)
-      outer.classList.toggle('sticky-human-clamp', clamped)
+
+      if (!clamped) {
+        outer.classList.remove('sticky-human-clamp')
+      }
+
       const lineHeight = parseFloat(getComputedStyle(inner).lineHeight) || 20
 
       clampHeightRef.current = Number.isFinite(max) ? max : lineHeight * 2
     }
 
-    outer.style.setProperty('--human-msg-full', `${fullHeight}px`)
+    const nextFull = `${fullHeight}px`
+
+    // In real browsers, defer the style write to a microtask so all sibling
+    // UserMessage ResizeObserver callbacks share one clean layout pass before
+    // any bubble writes `--human-msg-full` and invalidates styles.
+    if (hasNativeResizeObserver()) {
+      queueMicrotask(() => {
+        if (
+          outer.isConnected &&
+          lastClampHeightRef.current === fullHeight &&
+          outer.style.getPropertyValue('--human-msg-full') !== nextFull
+        ) {
+          outer.style.setProperty('--human-msg-full', nextFull)
+        }
+      })
+    } else if (outer.style.getPropertyValue('--human-msg-full') !== nextFull) {
+      outer.style.setProperty('--human-msg-full', nextFull)
+    }
+
     setBodyClamped(fullHeight > clampHeightRef.current + 1)
   }, [])
 
@@ -577,11 +617,11 @@ function useUserBubbleClamp(readOnly: boolean, touch: boolean) {
   useResizeObserver(measureClamp, clampInnerRef)
 
   // Compact (< 640px) clamps to 1 line vs desktop's 4 lines; drop the cached
-  // max-height on width-class transitions so 3–4 line prompts update their
-  // fade and touch expand toggle across 639 <-> 640 resizes.
+  // max-height only when entering/leaving compact (639 <-> 640px), never on
+  // medium <-> wide (1024px) where the 4-line clamp is unchanged.
   useEffect(
     () =>
-      $widthClass.listen(() => {
+      $compactWidth.listen(() => {
         clampHeightRef.current = 0
         syncClamp(undefined, true)
       }),

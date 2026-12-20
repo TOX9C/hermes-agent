@@ -47,6 +47,7 @@ import { atom, computed } from 'nanostores'
 
 import { hostHas } from '@/lib/host-capabilities'
 import { isMacPlatform, isWindowsPlatform } from '@/lib/platform'
+import { clearQueuedRootStyleProperty, queueRootStyleProperty } from '@/lib/root-style-batch'
 import { readJson, readKey, writeJson, writeKey } from '@/lib/storage'
 
 export {
@@ -224,7 +225,7 @@ const measureRailEdge = (): void => {
     // a rail to exist.
     if (lastRailEdge !== '0px') {
       lastRailEdge = '0px'
-      root.style.setProperty('--glass-rail-edge', '0px')
+      queueRootStyleProperty('--glass-rail-edge', '0px')
     }
 
     return
@@ -237,7 +238,7 @@ const measureRailEdge = (): void => {
 
   if (next !== lastRailEdge) {
     lastRailEdge = next
-    root.style.setProperty('--glass-rail-edge', next)
+    queueRootStyleProperty('--glass-rail-edge', next)
   }
 }
 
@@ -299,6 +300,7 @@ const stopRailTracking = (): void => {
   railTarget = null
   lastRailEdge = null
   window.removeEventListener('resize', scheduleRailEdgeMeasure)
+  clearQueuedRootStyleProperty('--glass-rail-edge')
   document.documentElement.style.removeProperty('--glass-rail-edge')
 }
 

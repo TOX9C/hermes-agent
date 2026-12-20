@@ -487,8 +487,16 @@ function useGlobalNavResize() {
   // Mirror live sidebar width onto :root so workspace frames, overlays, and status bar stay aligned.
   useLayoutEffect(() => {
     const root = document.documentElement
-    root.style.setProperty('--portal-rail-width', `${effectiveWidth}px`)
-    root.dataset.globalNavCollapsed = collapsed ? 'true' : 'false'
+    const nextWidth = `${effectiveWidth}px`
+    const nextCollapsed = collapsed ? 'true' : 'false'
+
+    if (root.style.getPropertyValue('--portal-rail-width') !== nextWidth) {
+      root.style.setProperty('--portal-rail-width', nextWidth)
+    }
+
+    if (root.dataset.globalNavCollapsed !== nextCollapsed) {
+      root.dataset.globalNavCollapsed = nextCollapsed
+    }
 
     return () => {
       root.style.removeProperty('--portal-rail-width')

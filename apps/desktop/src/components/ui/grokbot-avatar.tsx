@@ -10,6 +10,7 @@ import {
   eyeShapePath,
   type GrokbotAvatarConfig,
   type GrokbotMood,
+  type GrokbotPoseFrame,
   grokbotSeedHash,
   grokbotShapeSpec,
   isNearBlackHex,
