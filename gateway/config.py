@@ -679,7 +679,7 @@ def _discovered_registry_entry(platform: Platform):
     with contextlib.suppress(Exception):
         from hermes_cli.plugins import discover_plugins
         from hermes_cli.plugins_discovery import platform_only_plugin_discovery
-        with platform_only_plugin_discovery():
+        with platform_only_plugin_discovery(platforms=(platform.value,)):
             discover_plugins()
     with contextlib.suppress(Exception):  # registry not initialised yet during early import
         from gateway.platform_registry import platform_registry

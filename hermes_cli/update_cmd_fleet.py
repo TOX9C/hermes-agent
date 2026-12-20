@@ -270,7 +270,14 @@ def _fleet_covered_gateways(fleet: list) -> set[tuple[str, str]] | None:
     return covered
 
 
-def _live_fleet_covers_receipt(expected_sha: str | None, receipt: dict, owed: set[tuple[str, str]] | None, *, accept_states: tuple = ("current",)) -> bool:
+def _live_fleet_covers_receipt(
+    expected_sha: str | None,
+    receipt: dict,
+    owed: set[tuple[str, str]] | None,
+    *,
+    accept_states: tuple = ("current",),
+    fleet: list[dict] | None = None,
+) -> bool:
     """Require a successor at the expected SHA for every owed gateway identity."""
     if not expected_sha:
         return False
@@ -281,7 +288,8 @@ def _live_fleet_covers_receipt(expected_sha: str | None, receipt: dict, owed: se
             return False
         if not owed:
             return bool((receipt.get("plan") or {}).get("runtimes"))
-        fleet = collect_fleet_versions()
+        if fleet is None:
+            fleet = collect_fleet_versions()
         # State labels are checkout-relative; completed restarts may accept stale rows at the pulled SHA.
         if not fleet or any(
             row.get("state") not in accept_states or row.get("code_sha") != expected_sha
@@ -487,11 +495,19 @@ def _update_owes_fleet_restart(*, receipt: dict | None = None, pending_manual: l
     if not _receipt_reports_stale_runtime(receipt):
         return False
     restarted_to = _receipt_restart_phase_completed(receipt)
+    fleet: list[dict] | None = None
+    if restarted_to and owed:
+        from hermes_cli.update_receipt import collect_fleet_versions
+
+        with suppress(Exception):
+            fleet = collect_fleet_versions()
     # A fleet an operator has since restarted onto a moved checkout (``hermes gateway restart`` —
     # the remedy this warning names) has nothing of the update left to owe either.
-    if restarted_to and _live_fleet_covers_receipt(restarted_to, receipt, owed, accept_states=("current", "stale")):
+    if restarted_to and _live_fleet_covers_receipt(
+        restarted_to, receipt, owed, accept_states=("current", "stale"), fleet=fleet
+    ):
         return False
-    return not _live_fleet_covers_receipt(_current_checkout_sha(), receipt, owed)
+    return not _live_fleet_covers_receipt(_current_checkout_sha(), receipt, owed, fleet=fleet)
 
 
 def _warn_pending_fleet_restart(*, startup: bool = False) -> None:

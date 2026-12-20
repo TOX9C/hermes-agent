@@ -652,9 +652,13 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         return False
 
     def _discover_platform_plugins_inner(self) -> None:
-        """Fast path for gateway config reads: discover and load only platform-capable plugins,
-        skipping heavy standalone/backend plugins (e.g. tools, memory, browser, auth) while
-        leaving full discovery pending for later callers."""
+        """Fast path for gateway config reads: discover and load only configured/requested
+        platform-capable plugins, skipping unused bundled adapters and heavy standalone/backend
+        plugins while leaving full discovery pending for later callers."""
+        from hermes_cli.plugins_discovery import (
+            collect_active_platform_hints, requested_platform_plugins, should_load_platform_candidate,
+        )
+
         manifests: list[PluginManifest] = self._collect_directory_manifests()
         directory_keys = {manifest_key(m) for m in manifests}
         ep_manifests = [m for m in self._scan_entry_points() if manifest_key(m) not in directory_keys]
@@ -662,7 +666,13 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
         disabled = _get_disabled_plugins()
         enabled = _get_enabled_plugins()
         winners = resolve_manifest_winners(manifests)
-        platform_winners = {k: m for k, m in winners.items() if self._may_register_platform(m)}
+        requested = requested_platform_plugins()
+        active_keys, env_keys = collect_active_platform_hints()
+        platform_winners = {
+            k: m for k, m in winners.items()
+            if self._may_register_platform(m)
+            and should_load_platform_candidate(m, requested=requested, active_keys=active_keys, env_keys=env_keys)
+        }
         to_load = {
             k: m for k, m in platform_winners.items()
             if k not in self._plugins and self._gate_manifest(m, disabled, enabled, frozenset(winners))

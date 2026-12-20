@@ -18,6 +18,7 @@ from typing import Any, Callable, Optional
 from agent.delegation_context import owned_kanban_task
 from agent.redact import redact_sensitive_text
 from hermes_cli.goals import judge_goal
+from tools.kanban_toolset_context import profile_has_kanban_toolset
 from tools.registry import no_cache_check_fn, registry, tool_error
 from hermes_cli.config import cfg_get, load_config
 from hermes_cli.kanban_db_project_link import same_dir_workspace
@@ -34,30 +35,7 @@ logger = logging.getLogger(__name__)
 # --- Gating ---
 
 def _profile_has_kanban_toolset() -> bool:
-    from tools.kanban_toolset_context import kanban_toolset_requested
-
-    requested = kanban_toolset_requested()
-    if requested:
-        return True
-    try:
-        config = load_config()
-        # Preserve the legacy profile-wide opt-in for callers using bundles.
-        if "kanban" in (config.get("toolsets") or []):
-            return True
-        if requested is not None:
-            # Never borrow another platform's opt-in during schema assembly.
-            return False
-        # Offer-time skill discovery has no platform selection. A saved opt-in
-        # makes the playbook relevant; actual schemas still use the scope above.
-        from tools.toolsets import _get_platform_tools
-
-        platforms = config.get("platform_toolsets") or {}
-        return any(
-            "kanban" in _get_platform_tools(config, platform, include_default_mcp_servers=False)
-            for platform, names in platforms.items() if isinstance(names, list)
-        )
-    except Exception:
-        return False
+    return profile_has_kanban_toolset()
 
 
 def _delegation_ctx(predicate: str, default: bool) -> bool:

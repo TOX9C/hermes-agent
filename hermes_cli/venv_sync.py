@@ -576,15 +576,21 @@ def _launch_venv_is_current(root: Path) -> bool:
     that must bind its policy before runtime imports, or one that cannot import the checker,
     asks the worker. Only a current verdict answered here is kept, for :func:`check_runtime`.
     """
-    import pm
-
     if _is_managed_worker_launch():
+        import pm
         return pm.venv_is_current(project_root=root)
+    from pm.stamp_cache import mark_launch_venv_current, try_fast_launch_venv_current
+
+    if try_fast_launch_venv_current(root) is True:
+        _LAUNCH_CURRENCY[root] = True
+        return True
     current = _in_process_venv_is_current(root)
     if current is None:
+        import pm
         return pm.venv_is_current(project_root=root)
     if current:
         _LAUNCH_CURRENCY[root] = True
+        mark_launch_venv_current(root)
     return current
 
 
@@ -700,9 +706,7 @@ def prepare_launch(project_root: Path, argv: list[str]) -> Path | None:
     if stamp.get("updateMechanism") != "self":
         return None  # Developer checkouts and packaged runtimes retain their owner.
 
-    import pm
     from hermes_cli._launchers import resolve_store_python
-    from hermes_cli.update_lock import UpdateLock, read_live_update
 
     current = _launch_venv_is_current(root)
     from pm.environments import owning_home_root
@@ -719,6 +723,9 @@ def prepare_launch(project_root: Path, argv: list[str]) -> Path | None:
             # dependency generation, as a launch whose sync failed does.
             return None
     elif not owed_to_cli and (not current or pending.is_file()):
+        import pm
+        from hermes_cli.update_lock import UpdateLock, read_live_update
+
         # The marker alone first (a process the live update spawned runs under its claim and
         # inherits no checkout lock); install_root still names the checkout whose held lock
         # keeps a dead update's marker (R6: refused as held, never reclaimed).

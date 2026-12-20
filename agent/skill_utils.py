@@ -131,9 +131,9 @@ def _detect_kanban() -> bool:
         if owned:
             return True
     try:
-        from tools.kanban_tools import _profile_has_kanban_toolset
-        return bool(_profile_has_kanban_toolset())
-    except Exception:
+        from tools.kanban_toolset_context import profile_has_kanban_toolset
+        return bool(profile_has_kanban_toolset())
+    except Exception:  # health: allow BLE001 -- fail-closed offer-time skill filter
         return False
 
 

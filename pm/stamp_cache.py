@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-_STAMP_CACHE_VERSION = 1
+_STAMP_CACHE_VERSION = 2
 
 
 def _stamp_stat_sig(path: Path) -> list[int] | None:
@@ -148,6 +148,7 @@ def save_cached_expected_stamp(project_root: Path, sorted_extras: list[str], tar
     managed_dir_path = _managed_dir_path()
     watched: list[list] = []
     home_configs: list[list] = []
+    home_config_stats: list[list] = []
     dep_root = dependency_home_root()
     for p in (
         lockfile_path(),
@@ -155,7 +156,7 @@ def save_cached_expected_stamp(project_root: Path, sorted_extras: list[str], tar
         project_root / "pyproject.toml",
         project_root / "setup.py",
         project_root / "setup.cfg",
-        dep_root,
+        dep_root / ".env",
         dep_root / "profiles",
         runtime_facts_path(project_root),
     ):
@@ -164,18 +165,21 @@ def save_cached_expected_stamp(project_root: Path, sorted_extras: list[str], tar
     comm = committed_venv(project_root)
     if comm is not None:
         watched.append([str(comm), _stamp_stat_sig(comm)])
+        watched.append([str(comm / "pyvenv.cfg"), _stamp_stat_sig(comm / "pyvenv.cfg")])
     if managed_dir_path is not None:
         watched.append([str(managed_dir_path), _stamp_stat_sig(managed_dir_path)])
 
     _collect_plugin_tree_stats(project_root / "plugins", watched, max_depth=2)
     for home in dependency_homes():
+        cfg_file = home / "config.yaml"
         try:
-            ver = _json_safe_version(config_version(home / "config.yaml"))
+            ver = _json_safe_version(config_version(cfg_file))
         except FileNotFoundError:
             ver = None
         except OSError:
             return
         home_configs.append([str(home), ver])
+        home_config_stats.append([str(cfg_file), _stamp_stat_sig(cfg_file)])
         _collect_plugin_tree_stats(home / "plugins", watched, max_depth=2)
 
     payload = {
@@ -188,6 +192,8 @@ def save_cached_expected_stamp(project_root: Path, sorted_extras: list[str], tar
         "managed_dir": str(managed_dir_path or ""),
         "watched": watched,
         "home_configs": home_configs,
+        "home_config_stats": home_config_stats,
+        "committed_venv": str(comm) if comm is not None else None,
         "stamp": stamp,
     }
     cache_path = _stamp_cache_path(project_root)
@@ -237,3 +243,76 @@ def compute_venv_expected_stamp(
     if plugin_dirs is None:
         save_cached_expected_stamp(project_root, sorted_extras, target, digest)
     return digest
+
+
+def _fast_launch_env_blocked() -> bool:
+    """True when process env opts out of local file-backend fast launch."""
+    if os.environ.get("HERMES_CONFIG_BACKEND", "").strip().lower() not in ("", "file"):
+        return True
+    if os.environ.get("IN_NIX_SHELL"):
+        return True
+    return False
+
+
+def try_fast_launch_venv_current(project_root: Path) -> bool | None:
+    """Stdlib-only fast path for ``_launch_venv_is_current(root)`` before importing ``pm`` /
+    ``ruamel.yaml`` / ``packaging`` / ``urllib``. Returns True only when every watched file,
+    ``.env``, profile ``config.yaml``, plugin tree, facts file, and committed venv stat matches
+    a previously verified ``launch_current=True`` stamp cache; otherwise None."""
+    if _fast_launch_env_blocked():
+        return None
+    from pm.environments import committed_venv, dependency_home_root, site_packages, venv_python_version
+
+    try:
+        data = json.loads(_stamp_cache_path(project_root).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if (
+        not isinstance(data, dict)
+        or data.get("version") != _STAMP_CACHE_VERSION
+        or data.get("launch_current") is not True
+        or data.get("project_root") != str(project_root)
+        or data.get("dependency_home_root") != str(dependency_home_root())
+        or data.get("python_ver") != list(sys.version_info[:2])
+        or data.get("managed_dir") != str(_managed_dir_path() or "")
+    ):
+        return None
+
+    comm = committed_venv(project_root)
+    if (
+        comm is None
+        or str(comm) != data.get("committed_venv")
+        or venv_python_version(comm) != sys.version_info[:2]
+        or not site_packages(comm).is_dir()
+        or not (comm / "pyvenv.cfg").is_file()
+    ):
+        return None
+
+    watched = data.get("watched")
+    home_stats = data.get("home_config_stats")
+    if not isinstance(watched, list) or not isinstance(home_stats, list):
+        return None
+    if not _validate_watched_paths(watched) or not _validate_watched_paths(home_stats):
+        return None
+    return True
+
+
+def mark_launch_venv_current(project_root: Path) -> None:
+    """Record ``launch_current=True`` in the already-written stamp cache after a real
+    ``venv_is_current(project_root=root)`` returned True."""
+    if _fast_launch_env_blocked():
+        return
+    cache_path = _stamp_cache_path(project_root)
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict) or data.get("version") != _STAMP_CACHE_VERSION or data.get("launch_current") is True:
+        return
+    try:
+        from pm.filesystem import durable_write_bytes
+
+        data["launch_current"] = True
+        durable_write_bytes(cache_path, json.dumps(data).encode("utf-8"))
+    except (ImportError, OSError):
+        pass

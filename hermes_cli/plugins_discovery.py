@@ -12,7 +12,7 @@ import importlib.metadata
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from hermes_constants import get_hermes_home
 from hermes_cli.config import cfg_get
@@ -56,22 +56,149 @@ def plugin_discovery_suppressed() -> bool:
 
 _platform_only_discovery: contextvars.ContextVar[bool] = contextvars.ContextVar(
     "hermes_platform_only_plugin_discovery", default=False)
+_requested_platforms: contextvars.ContextVar[frozenset[str]] = contextvars.ContextVar(
+    "hermes_requested_platform_plugins", default=frozenset())
 
 
 @contextlib.contextmanager
-def platform_only_plugin_discovery():
-    """Limit ``discover_plugins()`` inside this block to platform-registering plugins only.
+def platform_only_plugin_discovery(platforms: Optional[Iterable[str]] = None):
+    """Limit ``discover_plugins()`` inside this block to configured/requested platform plugins.
     Leaves full discovery pending (``_discovered`` stays False), so later callers still load
-    all remaining standalone/backend plugins without re-loading already-loaded platforms."""
+    all remaining standalone/backend/platform plugins without re-loading already-loaded ones."""
     token = _platform_only_discovery.set(True)
+    extra = frozenset(p.strip().lower() for p in (platforms or ()) if isinstance(p, str) and p.strip())
+    ptoken = _requested_platforms.set(_requested_platforms.get() | extra)
     try:
         yield
     finally:
+        _requested_platforms.reset(ptoken)
         _platform_only_discovery.reset(token)
 
 
 def is_platform_only_discovery() -> bool:
     return _platform_only_discovery.get()
+
+
+def requested_platform_plugins() -> frozenset[str]:
+    return _requested_platforms.get()
+
+
+def _normalize_platform_aliases(manifest: PluginManifest) -> frozenset[str]:
+    names: set[str] = set()
+    for raw in (manifest.name, manifest.key, Path(manifest.path).name if manifest.path else ""):
+        if not raw:
+            continue
+        low = raw.strip().lower()
+        names.add(low)
+        if "/" in low:
+            low = low.rsplit("/", 1)[-1]
+            names.add(low)
+        if low.endswith("-platform"):
+            low = low[: -len("-platform")]
+            names.add(low)
+        names.add(low.replace("_", "-"))
+        names.add(low.replace("-", "_"))
+    return frozenset(names)
+
+
+def _manifest_env_names(manifest: PluginManifest) -> frozenset[str]:
+    out: set[str] = set()
+    for items in (manifest.requires_env, manifest.optional_env):
+        for entry in items or ():
+            if isinstance(entry, str) and entry.strip():
+                out.add(entry.strip())
+            elif isinstance(entry, dict):
+                name = entry.get("name")
+                if isinstance(name, str) and name.strip():
+                    out.add(name.strip())
+    return frozenset(out)
+
+
+def _add_dict_keys(target: set[str], mapping: object) -> None:
+    if not isinstance(mapping, dict):
+        return
+    for key in mapping:
+        if isinstance(key, str) and key:
+            low = key.strip().lower()
+            target.add(low)
+            if ":" in low:
+                target.add(low.rsplit(":", 1)[-1])
+
+
+def collect_active_platform_hints() -> tuple[frozenset[str], frozenset[str]]:
+    """Collect active platform names and non-empty env keys for the current profile home
+    without importing any platform plugin modules."""
+    import json
+    import os
+
+    home = get_hermes_home()
+    active_keys: set[str] = set()
+    env_keys: set[str] = {k for k, v in os.environ.items() if v}
+
+    try:
+        from hermes_cli.config_backend import read_config_doc_readonly
+        cfg = read_config_doc_readonly(home / "config.yaml")
+        if isinstance(cfg, dict):
+            _add_dict_keys(active_keys, cfg)
+            _add_dict_keys(active_keys, cfg.get("platforms"))
+            gw = cfg.get("gateway")
+            if isinstance(gw, dict):
+                _add_dict_keys(active_keys, gw)
+                _add_dict_keys(active_keys, gw.get("platforms"))
+    except (OSError, ValueError, RuntimeError):
+        pass
+
+    for filename in ("gateway.json", "gateway_state.json"):
+        try:
+            data = json.loads((home / filename).read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                _add_dict_keys(active_keys, data.get("platforms"))
+        except (OSError, ValueError):
+            pass
+
+    try:
+        from hermes_cli.env_loader import _dotenv_assignments
+        for key, val in _dotenv_assignments(home / ".env"):
+            if val:
+                env_keys.add(key)
+    except (ImportError, OSError, ValueError):
+        pass
+
+    return frozenset(active_keys), frozenset(env_keys)
+
+
+def _manifest_req_env_names(manifest: PluginManifest) -> frozenset[str]:
+    out: set[str] = set()
+    for entry in manifest.requires_env or ():
+        if isinstance(entry, str) and entry.strip():
+            out.add(entry.strip())
+        elif isinstance(entry, dict):
+            name = entry.get("name")
+            if isinstance(name, str) and name.strip():
+                out.add(name.strip())
+    return frozenset(out)
+
+
+def should_load_platform_candidate(
+    manifest: PluginManifest,
+    *,
+    requested: frozenset[str],
+    active_keys: frozenset[str],
+    env_keys: frozenset[str],
+) -> bool:
+    """True when *manifest* is worth importing during fast platform-only discovery."""
+    if manifest.kind != "platform":
+        return True
+    declared_env = _manifest_env_names(manifest)
+    req_env = _manifest_req_env_names(manifest)
+    # Non-bundled platform plugins without declared required env vars (e.g. mobile push connector
+    # that registers a platform name different from its plugin name) always load.
+    if manifest.source != "bundled" and not req_env:
+        return True
+    if not declared_env:
+        return True
+    aliases = _normalize_platform_aliases(manifest)
+    return bool((aliases & requested) or (aliases & active_keys) or (declared_env & env_keys))
 
 
 def _select_entry_point_group(entry_points: Any, group: str) -> list:

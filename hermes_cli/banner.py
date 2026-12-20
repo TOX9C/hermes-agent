@@ -176,16 +176,76 @@ def _baked_banner_state() -> Optional[dict]:
     return {"upstream": baked, "local": baked, "ahead": 0} if baked else None
 
 
+_UNPATCHED_BANNER_GIT_STDOUT = source_check._git_stdout
+
+
+def _banner_git_stat_sig(repo_dir: Path) -> Optional[list]:
+    git_dir = repo_dir / ".git"
+    if not git_dir.is_dir():
+        return None
+    try:
+        head_path = git_dir / "HEAD"
+        hst = head_path.stat()
+        head_text = head_path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    refs: list[Path] = [git_dir / "packed-refs", git_dir / "refs" / "remotes" / "origin" / "main"]
+    if head_text.startswith("ref:"):
+        ref_rel = head_text[4:].strip()
+        if not ref_rel or ref_rel.startswith("/") or ".." in ref_rel.split("/"):
+            return None
+        refs.insert(0, git_dir / ref_rel)
+    sig: list = [hst.st_mtime_ns, hst.st_size, head_text]
+    for p in refs:
+        try:
+            st = p.stat()
+            sig.append([st.st_mtime_ns, st.st_size])
+        except OSError:
+            sig.append(None)
+    return sig
+
+
+def _banner_git_cache_path(repo_dir: Path) -> Optional[Path]:
+    try:
+        from hermes_cli._startup_fast import project_root_str
+        if repo_dir.resolve() != Path(project_root_str()).resolve():
+            return None
+        from pm.environments import install_state_dir
+        return install_state_dir(repo_dir) / "cache" / "git-banner-state.json"
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return None
+
+
 def _compute_git_banner_state(repo_dir: Optional[Path] = None) -> Optional[dict]:
     repo_dir = repo_dir or _resolve_repo_dir()
     if repo_dir is None:
         return _baked_banner_state()
+    can_cache = source_check._git_stdout is _UNPATCHED_BANNER_GIT_STDOUT
+    sig = _banner_git_stat_sig(repo_dir) if can_cache else None
+    cache_path = _banner_git_cache_path(repo_dir) if sig is not None else None
+    if cache_path is not None:
+        try:
+            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(cached, dict) and cached.get("version") == 1 and cached.get("sig") == sig:
+                state = cached.get("state")
+                if isinstance(state, dict):
+                    return state
+        except (OSError, ValueError):
+            pass
     upstream, local = (source_check._git_stdout(["rev-parse", "--short=8", rev], cwd=repo_dir) for rev in ("origin/main", "HEAD"))
     if not upstream or not local:
         # Live-git lookup failed (e.g. shallow clone without origin/main).
         return _baked_banner_state()
     ahead = source_check._git_count(["rev-list", "--count", "origin/main..HEAD"], cwd=repo_dir) or 0
-    return {"upstream": upstream, "local": local, "ahead": max(ahead, 0)}
+    result = {"upstream": upstream, "local": local, "ahead": max(ahead, 0)}
+    if cache_path is not None and sig is not None:
+        try:
+            from pm.filesystem import durable_write_bytes
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            durable_write_bytes(cache_path, json.dumps({"version": 1, "sig": sig, "state": result}).encode("utf-8"))
+        except (ImportError, OSError):
+            pass
+    return result
 
 
 _RELEASE_URL_BASE = "https://github.com/NousResearch/hermes-agent/releases/tag"

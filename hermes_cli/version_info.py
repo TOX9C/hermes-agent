@@ -90,6 +90,9 @@ def _run_git(repo_dir: Path, *args: str) -> str | None:
     return value if result.returncode == 0 and value else None
 
 
+_UNPATCHED_RUN_GIT = _run_git
+
+
 def _resolve_repo_dir() -> Path | None:
     """Use the executing checkout before a profile's optional clone."""
     repo_dir = Path(project_root_str())
@@ -291,25 +294,95 @@ def _stamp_version_info() -> VersionInfo | None:
 # --- Git provenance (source/dev installs) -----------------------------------
 
 
+def _git_provenance_cache_path(repo_dir: Path) -> Path | None:
+    try:
+        if repo_dir.resolve() != Path(project_root_str()).resolve():
+            return None
+        from pm.environments import install_state_dir
+        return install_state_dir(repo_dir) / "cache" / "git-provenance.json"
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return None
+
+
+def _git_provenance_sig(repo_dir: Path) -> list | None:
+    """Stat signature of every ref/tag/pyproject input that can change git commit/branch/release."""
+    head_sig = _git_head_stat_sig(repo_dir)
+    if head_sig is None:
+        return None
+    git_dir = repo_dir / ".git"
+    extra: list = []
+    for p in (git_dir / "packed-refs", git_dir / "refs" / "tags", git_dir / "shallow", repo_dir / "pyproject.toml"):
+        try:
+            st = os.stat(p)
+            extra.append([st.st_mtime_ns, st.st_size])
+        except OSError:
+            extra.append(None)
+    return [list(head_sig), extra]
+
+
+def _load_cached_git_provenance(repo_dir: Path, sig: list) -> dict | None:
+    cache_path = _git_provenance_cache_path(repo_dir)
+    if cache_path is None:
+        return None
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and data.get("version") == 1 and data.get("sig") == sig:
+        return data
+    return None
+
+
+def _save_cached_git_provenance(repo_dir: Path, sig: list, fields: dict) -> None:
+    cache_path = _git_provenance_cache_path(repo_dir)
+    if cache_path is None:
+        return
+    try:
+        from pm.filesystem import durable_write_bytes
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        durable_write_bytes(cache_path, json.dumps({"version": 1, "sig": sig, **fields}).encode("utf-8"))
+    except (ImportError, OSError):
+        pass
+
+
+def _dirty_probe_repo(repo_dir: Path, *, include_untracked: bool) -> bool:
+    try:
+        # -uno: skip the untracked-file scan. Read-only probe takes no optional lock (#132089).
+        status_command = ["git", "--no-optional-locks", "status", "--porcelain"]
+        if not include_untracked:
+            status_command.append("-uno")
+        dirty_result = subprocess.run(
+            status_command, capture_output=True, stdin=subprocess.DEVNULL, text=True,
+            encoding="utf-8", errors="replace", timeout=3, cwd=str(repo_dir), check=False,
+        )
+        return dirty_result.returncode == 0 and bool((dirty_result.stdout or "").strip())
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def _git_version_info(repo_dir: Path, *, include_untracked: bool = False) -> VersionInfo:
     from concurrent.futures import ThreadPoolExecutor
 
     if _git_unusable(repo_dir):
         return VersionInfo("unknown", "unknown", None, None, None, "git", False, None)
 
-    def _dirty_probe() -> bool:
-        try:
-            # -uno: skip the untracked-file scan. Read-only probe takes no optional lock (#132089).
-            status_command = ["git", "--no-optional-locks", "status", "--porcelain"]
-            if not include_untracked:
-                status_command.append("-uno")
-            dirty_result = subprocess.run(
-                status_command, capture_output=True, stdin=subprocess.DEVNULL, text=True,
-                encoding="utf-8", errors="replace", timeout=3, cwd=str(repo_dir), check=False,
-            )
-            return dirty_result.returncode == 0 and bool((dirty_result.stdout or "").strip())
-        except (OSError, subprocess.SubprocessError):
-            return False
+    can_cache = _run_git is _UNPATCHED_RUN_GIT
+    sig = _git_provenance_sig(repo_dir) if can_cache else None
+    cached = _load_cached_git_provenance(repo_dir, sig) if sig is not None else None
+    if cached is not None:
+        dirty = _dirty_probe_repo(repo_dir, include_untracked=include_untracked)
+        base_version = cached.get("base_version") or "unknown"
+        distance = cached.get("distance")
+        commit = cached.get("commit")
+        short_commit = cached.get("short_commit")
+        branch = cached.get("branch")
+        commit_date = cached.get("commit_date")
+        display_version = (
+            f"git.{short_commit}{'.dirty' if dirty else ''}"
+            if base_version == "unknown" and short_commit
+            else _derived_version(base_version, distance, dirty, short_commit)
+        )
+        return VersionInfo(base_version, display_version, distance, commit, branch, "git", dirty, commit_date)
 
     # Run independent git probes concurrently, and one log call supplies commit + short commit +
     # commit timestamp instead of three spawns. The release lookup needs only the tag probes, so
@@ -317,7 +390,7 @@ def _git_version_info(repo_dir: Path, *, include_untracked: bool = False) -> Ver
     with ThreadPoolExecutor(max_workers=5) as pool:
         f_head = pool.submit(_run_git, repo_dir, "log", "--no-show-signature", "-1", "--abbrev=7", "--format=%H%n%h%n%ct", "HEAD")
         f_branch = pool.submit(_run_git, repo_dir, "branch", "--show-current")
-        f_dirty = pool.submit(_dirty_probe)
+        f_dirty = pool.submit(_dirty_probe_repo, repo_dir, include_untracked=include_untracked)
         f_tags = pool.submit(_run_git, repo_dir, "tag", "--list", "v[0-9]*")
         f_nearest = pool.submit(_run_git, repo_dir, *_NEAREST_RELEASE_DESCRIBE)
         release = _merged_release(repo_dir, f_tags.result(), f_nearest.result())
@@ -331,6 +404,11 @@ def _git_version_info(repo_dir: Path, *, include_untracked: bool = False) -> Ver
     commit_date: int | None = int(commit_date_raw) if commit_date_raw and commit_date_raw.isdigit() else None
 
     base_version, distance = release or _calver_release_version(repo_dir) or ("unknown", None)
+    if sig is not None and commit:
+        _save_cached_git_provenance(repo_dir, sig, {
+            "base_version": base_version, "distance": distance, "commit": commit,
+            "short_commit": short_commit, "branch": branch, "commit_date": commit_date,
+        })
     if base_version == "unknown" and short_commit:
         display_version = f"git.{short_commit}{'.dirty' if dirty else ''}"
     else:
