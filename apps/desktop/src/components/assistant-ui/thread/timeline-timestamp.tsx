@@ -77,42 +77,57 @@ export const TimelineTimestamp: FC<{
 }
 
 /** Timestamp for the current assistant-ui message lifecycle. */
+const EnabledMessageTimelineTimestamp: FC<{
+  className?: string
+  suppressIfDuplicatePart: boolean
+}> = ({ className, suppressIfDuplicatePart }) => {
+  const packed = useAuiState(s => {
+    const custom = s.message.metadata?.custom as
+      | { timelineCompletedAt?: unknown; timelineTimestamp?: unknown }
+      | undefined
+    const timestamp = validUnixSeconds(custom?.timelineTimestamp) ? custom.timelineTimestamp : undefined
+    const completedAt = validUnixSeconds(custom?.timelineCompletedAt) ? custom.timelineCompletedAt : undefined
+
+    let duplicatePart = false
+
+    if (suppressIfDuplicatePart && s.message.parts.length === 1) {
+      const solePart = s.message.parts[0] as { completedAt?: unknown; timestamp?: unknown }
+
+      duplicatePart =
+        solePart?.timestamp === custom?.timelineTimestamp &&
+        (solePart?.completedAt === custom?.timelineCompletedAt ||
+          (!validUnixSeconds(solePart?.completedAt) && !validUnixSeconds(custom?.timelineCompletedAt)))
+    }
+
+    return `${timestamp ?? ''}|${completedAt ?? ''}|${duplicatePart ? 1 : 0}`
+  })
+
+  const [tsRaw, completedRaw, dupRaw] = packed.split('|')
+
+  if (suppressIfDuplicatePart && dupRaw === '1') {
+    return null
+  }
+
+  return (
+    <TimelineTimestamp
+      className={className}
+      completedAt={completedRaw ? Number(completedRaw) : undefined}
+      timestamp={tsRaw ? Number(tsRaw) : undefined}
+    />
+  )
+}
+
 export const MessageTimelineTimestamp: FC<{
   className?: string
   suppressIfDuplicatePart?: boolean
 }> = ({ className, suppressIfDuplicatePart = false }) => {
-  const timestamp = useAuiState(s => {
-    const value = (s.message.metadata?.custom as { timelineTimestamp?: unknown } | undefined)?.timelineTimestamp
+  // Gate on the display flag before subscribing to the assistant-ui store:
+  // timestamps default off, so settled rows avoid 3 store subscriptions each.
+  const enabled = useStore($displayTimestamps)
 
-    return validUnixSeconds(value) ? value : undefined
-  })
-
-  const completedAt = useAuiState(s => {
-    const value = (s.message.metadata?.custom as { timelineCompletedAt?: unknown } | undefined)?.timelineCompletedAt
-
-    return validUnixSeconds(value) ? value : undefined
-  })
-
-  const duplicatePart = useAuiState(s => {
-    const custom = (s.message.metadata?.custom ?? {}) as {
-      timelineCompletedAt?: unknown
-      timelineTimestamp?: unknown
-    }
-
-    const solePart =
-      s.message.parts.length === 1 ? (s.message.parts[0] as { completedAt?: unknown; timestamp?: unknown }) : null
-
-    return (
-      Boolean(solePart) &&
-      solePart?.timestamp === custom.timelineTimestamp &&
-      (solePart?.completedAt === custom.timelineCompletedAt ||
-        (!validUnixSeconds(solePart?.completedAt) && !validUnixSeconds(custom.timelineCompletedAt)))
-    )
-  })
-
-  if (suppressIfDuplicatePart && duplicatePart) {
+  if (!enabled) {
     return null
   }
 
-  return <TimelineTimestamp className={className} completedAt={completedAt} timestamp={timestamp} />
+  return <EnabledMessageTimelineTimestamp className={className} suppressIfDuplicatePart={suppressIfDuplicatePart} />
 }

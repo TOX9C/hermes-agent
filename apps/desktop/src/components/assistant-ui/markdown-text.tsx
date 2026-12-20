@@ -1,26 +1,24 @@
 'use client'
 
-import { type TextMessagePartProps, TextMessagePartProvider, useMessagePartText } from '@assistant-ui/react'
+import { type TextMessagePartProps, useMessagePartText } from '@assistant-ui/react'
+import { type SyntaxHighlighterProps, tailBoundedRemend } from '@assistant-ui/react-streamdown'
 import {
-  type StreamdownTextComponents,
-  StreamdownTextPrimitive,
-  type SyntaxHighlighterProps,
-  tailBoundedRemend
-} from '@assistant-ui/react-streamdown'
-import {
-  Children,
+  cloneElement,
   type ComponentProps,
   createContext,
   isValidElement,
   memo,
+  type MouseEvent,
+  type ReactElement,
   type ReactNode,
+  useCallback,
   useContext,
   useDeferredValue,
   useEffect,
   useMemo,
   useState
 } from 'react'
-import { defaultRemarkPlugins } from 'streamdown'
+import { defaultRehypePlugins, defaultRemarkPlugins, Streamdown } from 'streamdown'
 
 import { ExpandableBlock } from '@/components/chat/expandable-block'
 import {
@@ -77,8 +75,11 @@ import { paragraphPlainText, TranscriptDirectiveLeaf, useResolvedParagraph } fro
 // without equations never download/parse the ~253 KB KaTeX bundle on cold boot.
 // Once loaded, the memoized plugin stays cached at module scope (see katex-memo.ts).
 type MathPlugin = ReturnType<typeof createMemoizedMathPlugin>
+type StreamdownProps = ComponentProps<typeof Streamdown>
+type StreamdownComponents = NonNullable<StreamdownProps['components']>
+type UnifiedPluginFn = (this: unknown, options?: unknown) => unknown
+type UnifiedPluginEntry = readonly [UnifiedPluginFn, unknown] | UnifiedPluginFn
 
-const EMPTY_PLUGINS: Record<string, never> = {}
 let cachedMathPlugins: { math: MathPlugin } | null = null
 let mathPluginLoader: Promise<{ math: MathPlugin }> | null = null
 
@@ -98,12 +99,94 @@ function textMayContainMath(text: string): boolean {
   return text.includes('$') || text.includes('\\(') || text.includes('\\[') || text.includes('```math')
 }
 
+// Wrap `[plugin, options]` tuples into zero-arg bound attachers so Streamdown's
+// ProcessorCache hashes each plugin via O(1) WeakMap identity instead of running
+// `JSON.stringify` over the entire rehype-sanitize schema on every Block render.
+function bindUnifiedPlugin(entry: UnifiedPluginEntry, overrideOptions?: unknown): UnifiedPluginFn {
+  if (Array.isArray(entry)) {
+    const [plugin, defaultOptions] = entry
+    const options = overrideOptions !== undefined ? overrideOptions : defaultOptions
+
+    return function boundUnifiedPlugin(this: unknown) {
+      return plugin.call(this, options)
+    }
+  }
+
+  return entry as UnifiedPluginFn
+}
+
+const CLOBBER_PREFIX = 'user-content-'
+
 const REMARK_PLUGINS = [
-  ...Object.values(defaultRemarkPlugins),
+  ...Object.values(defaultRemarkPlugins).map(entry => bindUnifiedPlugin(entry as UnifiedPluginEntry)),
   remarkTranscriptDirectives,
   remarkSoftBreaks,
   remarkWrittenListNumbers
-]
+] as unknown as NonNullable<StreamdownProps['remarkPlugins']>
+
+const SANITIZE_ENTRY = defaultRehypePlugins.sanitize as UnifiedPluginEntry
+const SANITIZE_SCHEMA = Array.isArray(SANITIZE_ENTRY)
+  ? { ...(SANITIZE_ENTRY[1] as Record<string, unknown>), clobberPrefix: CLOBBER_PREFIX }
+  : { clobberPrefix: CLOBBER_PREFIX }
+
+const REHYPE_PLUGINS = [
+  defaultRehypePlugins.raw,
+  bindUnifiedPlugin(SANITIZE_ENTRY, SANITIZE_SCHEMA),
+  bindUnifiedPlugin(defaultRehypePlugins.harden as UnifiedPluginEntry)
+] as unknown as NonNullable<StreamdownProps['rehypePlugins']>
+
+const parseLanguageClass = (className?: string): string => /(?:^|\s)language-([^\s]+)/.exec(className ?? '')?.[1] ?? ''
+
+function followPrefixedFragment(event: MouseEvent<HTMLDivElement>): void {
+  if (
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return
+  }
+
+  const anchor = (event.target as Element | null)?.closest?.("a[href^='#']")
+
+  if (!anchor || !event.currentTarget.contains(anchor)) {
+    return
+  }
+
+  let id: string
+
+  try {
+    id = decodeURIComponent(anchor.getAttribute('href')?.slice(1) ?? '')
+  } catch {
+    return
+  }
+
+  if (!id) {
+    return
+  }
+
+  const target = [...event.currentTarget.querySelectorAll('[id]')].find(
+    element => element.id === CLOBBER_PREFIX + id
+  )
+
+  if (!target) {
+    return
+  }
+
+  event.preventDefault()
+
+  if (target instanceof HTMLElement || target instanceof SVGElement) {
+    if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) {
+      target.tabIndex = -1
+    }
+
+    target.focus({ preventScroll: true })
+  }
+
+  target.scrollIntoView?.()
+}
 
 // Replaces Streamdown's `parseIncompleteMarkdown` (full-text remend per
 // flush) with a tail-bounded repair. Must stay module-scope so the prop
@@ -589,29 +672,26 @@ const MarkdownStreamingContext = createContext(false)
 
 const parseSettledMarkdownIntoBlocksCached = (markdown: string) => parseMarkdownIntoBlocksCached(markdown, false)
 
-/**
- * Paragraph override. Almost always a plain `<p>` — but a paragraph that is
- * exactly one `::name{...}` directive claimed by a plugin renders as that
- * plugin's transcript component instead (`transcript.directives` area). The
- * claim check subscribes to the registry, so hot-loading a plugin upgrades
- * already-rendered directives in place; unclaimed directives stay prose.
- */
-function MarkdownParagraph({
+const PARAGRAPH_BASE_CLASS = 'wrap-anywhere leading-(--dt-line-height)'
+
+function StreamingTranscriptDirectiveLeaf({ text }: { text: string }) {
+  const streaming = useContext(MarkdownStreamingContext)
+
+  return <TranscriptDirectiveLeaf streaming={streaming} text={text} />
+}
+
+function RichMarkdownParagraph({
   children,
   className,
-  scratchpad,
+  needsMediaCheck,
+  plain,
   ...props
-}: ComponentProps<'p'> & { scratchpad?: boolean }) {
-  const streaming = useContext(MarkdownStreamingContext)
-  const plain = paragraphPlainText(children)
-  const resolved = useResolvedParagraph(scratchpad ? null : plain)
+}: ComponentProps<'p'> & { needsMediaCheck: boolean; plain: null | string }) {
+  const resolved = useResolvedParagraph(plain)
   // A plugin's tool media renderer draws block content (a card, a viewer), which
   // a <p> cannot hold; a paragraph delivering a MEDIA: file becomes a <div> then.
-  const blockMedia = useContributions(TOOL_MEDIA_RENDERER_AREA).length > 0 && holdsMediaLink(children)
-
-  // Vertical rhythm is owned by styles.css (`--paragraph-gap`), which must
-  // out-specify Tailwind Typography's `prose` margins — so no `my-*` here.
-  const paragraphClass = cn('wrap-anywhere leading-(--dt-line-height)', className)
+  const blockMedia = useContributions(TOOL_MEDIA_RENDERER_AREA).length > 0 && needsMediaCheck
+  const paragraphClass = className ? cn(PARAGRAPH_BASE_CLASS, className) : PARAGRAPH_BASE_CLASS
 
   // A paragraph that is one directive renders as the card alone; one that
   // ends in a directive renders as its sentence followed by the card.
@@ -620,7 +700,7 @@ function MarkdownParagraph({
       <>
         {resolved.map((segment, index) =>
           segment.kind === 'directive' ? (
-            <TranscriptDirectiveLeaf key={index} streaming={streaming} text={segment.source} />
+            <StreamingTranscriptDirectiveLeaf key={index} text={segment.source} />
           ) : (
             <p className={paragraphClass} key={index} {...props}>
               {segment.text.trim()}
@@ -646,21 +726,80 @@ function MarkdownParagraph({
   )
 }
 
+/**
+ * Paragraph override. Almost always a plain `<p>` — but a paragraph that is
+ * exactly one `::name{...}` directive claimed by a plugin renders as that
+ * plugin's transcript component instead (`transcript.directives` area).
+ * Common prose paragraphs stay hook-free so streaming and long-transcript mounts
+ * avoid per-paragraph context/store subscriptions and twMerge work.
+ */
+function MarkdownParagraph({
+  children,
+  className,
+  scratchpad,
+  ...props
+}: ComponentProps<'p'> & { scratchpad?: boolean }) {
+  const plain = scratchpad ? null : paragraphPlainText(children)
+  const needsDirective = plain !== null && plain.includes('::')
+  const needsMediaCheck = !needsDirective && holdsMediaLink(children)
+
+  if (needsDirective || needsMediaCheck) {
+    return (
+      <RichMarkdownParagraph
+        {...props}
+        className={className}
+        needsMediaCheck={needsMediaCheck}
+        plain={needsDirective ? plain : null}
+      >
+        {children}
+      </RichMarkdownParagraph>
+    )
+  }
+
+  return (
+    <p className={className ? cn(PARAGRAPH_BASE_CLASS, className) : PARAGRAPH_BASE_CLASS} {...props}>
+      {children}
+    </p>
+  )
+}
+
+function MarkdownScratchpadParagraph(props: ComponentProps<'p'>) {
+  return <MarkdownParagraph {...props} scratchpad />
+}
+
 // Every link `MarkdownLink` may hand to a `ToolMediaSlot` (a `MEDIA:` href or a
 // bare file path), at any depth (`**[model](/out/a.glb)**`).
 function holdsMediaLink(children: ReactNode): boolean {
-  return Children.toArray(children).some(child => {
-    if (!isValidElement<{ children?: ReactNode; href?: unknown }>(child)) {
-      return false
+  if (
+    children === null ||
+    children === undefined ||
+    typeof children === 'string' ||
+    typeof children === 'number' ||
+    typeof children === 'boolean'
+  ) {
+    return false
+  }
+
+  if (Array.isArray(children)) {
+    for (const child of children) {
+      if (holdsMediaLink(child)) {
+        return true
+      }
     }
 
-    const href = typeof child.props.href === 'string' ? child.props.href : ''
+    return false
+  }
 
-    return (
-      (href !== '' && (mediaPathFromMarkdownHref(href) !== null || (!href.startsWith('#') && isFileMediaPath(href)))) ||
-      holdsMediaLink(child.props.children)
-    )
-  })
+  if (!isValidElement<{ children?: ReactNode; href?: unknown }>(children)) {
+    return false
+  }
+
+  const href = typeof children.props.href === 'string' ? children.props.href : ''
+
+  return (
+    (href !== '' && (mediaPathFromMarkdownHref(href) !== null || (!href.startsWith('#') && isFileMediaPath(href)))) ||
+    holdsMediaLink(children.props.children)
+  )
 }
 
 interface MarkdownCodeBlockProps extends SyntaxHighlighterProps {
@@ -696,30 +835,101 @@ function MarkdownCodeBlock({ artifacts, previewOnly, ...props }: MarkdownCodeBlo
   )
 }
 
+const H1_BASE_CLASS = `my-1 font-semibold ${HEADING_SIZES.h1}`
+const H2_BASE_CLASS = `my-1 font-semibold ${HEADING_SIZES.h2}`
+const H3_BASE_CLASS = `my-1 font-semibold ${HEADING_SIZES.h3}`
+const H4_BASE_CLASS = `my-1 font-semibold ${HEADING_SIZES.h4}`
+const THEAD_BASE_CLASS = 'm-0 bg-muted/35 text-muted-foreground'
+const BLOCKQUOTE_BASE_CLASS = 'border-s-2 border-(--ui-stroke-tertiary) ps-3 text-muted-foreground italic'
+const LIST_BASE_CLASS = 'my-1 gap-0'
+const LI_BASE_CLASS = 'leading-(--dt-line-height)'
+const TD_BASE_CLASS = 'px-2.5 py-1.5 align-top text-[length:var(--conversation-text-font-size)] leading-snug'
+
 const MarkdownH1 = ({ className, ...props }: ComponentProps<'h1'>) => (
-  <h1 className={cn('my-1 font-semibold', HEADING_SIZES.h1, className)} {...props} />
+  <h1 className={className ? cn(H1_BASE_CLASS, className) : H1_BASE_CLASS} {...props} />
 )
 const MarkdownH2 = ({ className, ...props }: ComponentProps<'h2'>) => (
-  <h2 className={cn('my-1 font-semibold', HEADING_SIZES.h2, className)} {...props} />
+  <h2 className={className ? cn(H2_BASE_CLASS, className) : H2_BASE_CLASS} {...props} />
 )
 const MarkdownH3 = ({ className, ...props }: ComponentProps<'h3'>) => (
-  <h3 className={cn('my-1 font-semibold', HEADING_SIZES.h3, className)} {...props} />
+  <h3 className={className ? cn(H3_BASE_CLASS, className) : H3_BASE_CLASS} {...props} />
 )
 const MarkdownH4 = ({ className, ...props }: ComponentProps<'h4'>) => (
-  <h4 className={cn('my-1 font-semibold', HEADING_SIZES.h4, className)} {...props} />
-)
-// Inline code must not vote when an ancestor resolves `dir="auto"`.
-const MarkdownInlineCode = ({ className, ...props }: ComponentProps<'code'>) => (
-  <code className={className} dir="ltr" {...props} />
+  <h4 className={className ? cn(H4_BASE_CLASS, className) : H4_BASE_CLASS} {...props} />
 )
 // `---` as quiet spacing, not a heavy full-width rule.
 const MarkdownHr = (_props: ComponentProps<'hr'>) => <div aria-hidden className="my-3" />
 const MarkdownThead = ({ className, ...props }: ComponentProps<'thead'>) => (
-  <thead className={cn('m-0 bg-muted/35 text-muted-foreground', className)} {...props} />
+  <thead className={className ? cn(THEAD_BASE_CLASS, className) : THEAD_BASE_CLASS} {...props} />
 )
 const MarkdownPreviewImg = ({ alt }: ComponentProps<'img'>) => <span>{alt}</span>
+const MarkdownPreviewP = ({ children, ...props }: ComponentProps<'p'>) => <p {...props}>{children}</p>
 
-const staticComponentsCache = new Map<string, StreamdownTextComponents>()
+function MarkdownCodePre({ node: _node, ...props }: ComponentProps<'pre'> & { node?: unknown }) {
+  return <pre {...props} />
+}
+
+function MarkdownCodeEl({ node: _node, ...props }: ComponentProps<'code'> & { node?: unknown }) {
+  return <code {...props} />
+}
+
+const MARKDOWN_CODE_COMPONENTS = { Code: MarkdownCodeEl, Pre: MarkdownCodePre }
+
+interface HastPreNode {
+  children?: Array<{ tagName?: string; type?: string }>
+}
+
+function MarkdownPre({ children, node, ...rest }: ComponentProps<'pre'> & { node?: HastPreNode }) {
+  if (!(node?.children?.some(child => child.type === 'element' && child.tagName === 'code') ?? true)) {
+    return <pre {...rest}>{children}</pre>
+  }
+
+  return isValidElement(children)
+    ? cloneElement(children as ReactElement<{ 'data-block'?: string }>, { 'data-block': 'true' })
+    : children
+}
+
+function createMarkdownCode(artifacts: boolean, previewOnly?: boolean) {
+  return function MarkdownCode({
+    children,
+    className,
+    'data-block': dataBlock,
+    node,
+    ...props
+  }: ComponentProps<'code'> & { 'data-block'?: string; node?: unknown }) {
+    if (!dataBlock) {
+      // Inline code must not vote when an ancestor resolves `dir="auto"`.
+      return (
+        <code className={className} dir="ltr" {...props}>
+          {children}
+        </code>
+      )
+    }
+
+    if (children === null || children === undefined || typeof children === 'string') {
+      return (
+        <MarkdownCodeBlock
+          artifacts={artifacts}
+          code={children ?? ''}
+          components={MARKDOWN_CODE_COMPONENTS}
+          language={parseLanguageClass(className)}
+          node={node as SyntaxHighlighterProps['node']}
+          previewOnly={previewOnly}
+        />
+      )
+    }
+
+    return (
+      <pre>
+        <code className={className} {...props}>
+          {children}
+        </code>
+      </pre>
+    )
+  }
+}
+
+const staticComponentsCache = new Map<string, StreamdownComponents>()
 
 function buildMarkdownComponents({
   boxDir,
@@ -733,7 +943,7 @@ function buildMarkdownComponents({
   disableArtifacts?: boolean
   previewOnly?: boolean
   scratchpad?: boolean
-}): StreamdownTextComponents {
+}): StreamdownComponents {
   if (!decorateText) {
     const key = `${boxDir}|${disableArtifacts ? 1 : 0}|${previewOnly ? 1 : 0}|${scratchpad ? 1 : 0}`
     const cached = staticComponentsCache.get(key)
@@ -763,24 +973,32 @@ function createMarkdownComponents({
   disableArtifacts?: boolean
   previewOnly?: boolean
   scratchpad?: boolean
-}): StreamdownTextComponents {
+}): StreamdownComponents {
   const artifacts = !(disableArtifacts || previewOnly || scratchpad)
+  const paragraphComponent = decorateText
+    ? ({ children, ...props }: ComponentProps<'p'>) =>
+        previewOnly ? (
+          <p {...props}>{decorateText(children)}</p>
+        ) : (
+          <MarkdownParagraph {...props} scratchpad={scratchpad}>
+            {decorateText(children)}
+          </MarkdownParagraph>
+        )
+    : previewOnly
+      ? MarkdownPreviewP
+      : scratchpad
+        ? MarkdownScratchpadParagraph
+        : MarkdownParagraph
 
   return {
     h1: MarkdownH1,
     h2: MarkdownH2,
     h3: MarkdownH3,
     h4: MarkdownH4,
-    p: ({ children, ...props }: ComponentProps<'p'>) =>
-      previewOnly ? (
-        <p {...props}>{decorateText ? decorateText(children) : children}</p>
-      ) : (
-        <MarkdownParagraph {...props} scratchpad={scratchpad}>
-          {decorateText ? decorateText(children) : children}
-        </MarkdownParagraph>
-      ),
+    p: paragraphComponent,
     a: previewOnly ? PreviewOnlyMarkdownLink : MarkdownLink,
-    inlineCode: MarkdownInlineCode,
+    pre: MarkdownPre,
+    code: createMarkdownCode(artifacts, previewOnly),
     hr: MarkdownHr,
     // A `> [!NOTE]`/`[!WARNING]`/... blockquote renders as a GFM alert callout.
     blockquote: ({ children, className, ...props }: ComponentProps<'blockquote'>) => {
@@ -792,7 +1010,7 @@ function createMarkdownComponents({
 
       return (
         <blockquote
-          className={cn('border-s-2 border-(--ui-stroke-tertiary) ps-3 text-muted-foreground italic', className)}
+          className={className ? cn(BLOCKQUOTE_BASE_CLASS, className) : BLOCKQUOTE_BASE_CLASS}
           dir={boxDir}
           {...props}
         >
@@ -801,13 +1019,13 @@ function createMarkdownComponents({
       )
     },
     ul: ({ className, ...props }: ComponentProps<'ul'>) => (
-      <ul className={cn('my-1 gap-0', className)} dir={boxDir} {...props} />
+      <ul className={className ? cn(LIST_BASE_CLASS, className) : LIST_BASE_CLASS} dir={boxDir} {...props} />
     ),
     ol: ({ className, ...props }: ComponentProps<'ol'>) => (
-      <ol className={cn('my-1 gap-0', className)} dir={boxDir} {...props} />
+      <ol className={className ? cn(LIST_BASE_CLASS, className) : LIST_BASE_CLASS} dir={boxDir} {...props} />
     ),
     li: ({ children, className, ...props }: ComponentProps<'li'>) => (
-      <li className={cn('leading-(--dt-line-height)', className)} {...props}>
+      <li className={className ? cn(LI_BASE_CLASS, className) : LI_BASE_CLASS} {...props}>
         {decorateText ? decorateText(children) : children}
       </li>
     ),
@@ -815,21 +1033,12 @@ function createMarkdownComponents({
     thead: MarkdownThead,
     th: ResizableMarkdownTh,
     td: ({ children, className, ...props }: ComponentProps<'td'>) => (
-      <td
-        className={cn(
-          'px-2.5 py-1.5 align-top text-[length:var(--conversation-text-font-size)] leading-snug',
-          className
-        )}
-        {...props}
-      >
+      <td className={className ? cn(TD_BASE_CLASS, className) : TD_BASE_CLASS} {...props}>
         {decorateText ? decorateText(children) : children}
       </td>
     ),
-    img: previewOnly ? MarkdownPreviewImg : MarkdownImage,
-    SyntaxHighlighter: (props: SyntaxHighlighterProps) => (
-      <MarkdownCodeBlock {...props} artifacts={artifacts} previewOnly={previewOnly} />
-    )
-  } as StreamdownTextComponents
+    img: previewOnly ? MarkdownPreviewImg : MarkdownImage
+  } as StreamdownComponents
 }
 
 function MarkdownTextSurface({
@@ -837,28 +1046,22 @@ function MarkdownTextSurface({
   containerProps,
   decorateText,
   disableArtifacts,
+  isRunning,
   previewOnly,
   scratchpad,
+  text,
   textDirection
-}: MarkdownTextSurfaceProps) {
-  // The whole surface renders the DEFERRED part. StreamdownTextPrimitive runs
-  // `preprocess` (full-text regex passes + the remend boundary scan, O(N)) on
-  // its context part before its own `defer`, i.e. at urgent priority on every
-  // flush. Deferring the part here and republishing it below means the urgent
-  // render sees an unchanged part and bails out; all text work (preprocess,
-  // split, parse) runs only in the interruptible deferred render.
-  const { status, text } = useDeferredValue(useMessagePartText())
+}: MarkdownTextSurfaceProps & { isRunning: boolean; text: string }) {
+  // Defer before preprocessing/parsing so urgent flushes bail out at Streamdown's
+  // memo boundary and all markdown work runs on the interruptible deferred lane.
+  const deferredText = useDeferredValue(text)
+  const deferredRunning = useDeferredValue(isRunning)
   // List/quote boxes resolve from content under Auto (see the ul/ol/blockquote
   // notes below); an explicit choice replaces that vote rather than nesting it.
   const boxDir = textDirection ?? 'auto'
 
-  const surfaceContainerProps = useMemo(
-    () => (textDirection ? { ...containerProps, dir: textDirection } : containerProps),
-    [containerProps, textDirection]
-  )
-
-  const isStreaming = status.type === 'running'
-  const wantsMath = textMayContainMath(text)
+  const preprocessed = useMemo(() => preprocessWithTailRepair(deferredText), [deferredText])
+  const wantsMath = textMayContainMath(deferredText)
   const [mathPlugins, setMathPlugins] = useState<{ math: MathPlugin } | null>(() => cachedMathPlugins)
 
   useEffect(() => {
@@ -879,15 +1082,45 @@ function MarkdownTextSurface({
     }
   }, [mathPlugins, wantsMath])
 
-  const plugins = wantsMath && mathPlugins ? mathPlugins : EMPTY_PLUGINS
+  const plugins = wantsMath && mathPlugins ? mathPlugins : undefined
 
   const components = useMemo(
     () => buildMarkdownComponents({ boxDir, decorateText, disableArtifacts, previewOnly, scratchpad }),
     [boxDir, decorateText, disableArtifacts, previewOnly, scratchpad]
   )
 
-  if (text.length > MAX_MARKDOWN_CHARS) {
-    return <HugeTextFallback containerClassName={containerClassName} text={text} />
+  const resolvedContainerClass = useMemo(() => {
+    const extra = containerProps?.className
+
+    if (!containerClassName && !extra) {
+      return MARKDOWN_CONTAINER_CLASS_NAME
+    }
+
+    const base = containerClassName ? cn(MARKDOWN_CONTAINER_CLASS_NAME, containerClassName) : MARKDOWN_CONTAINER_CLASS_NAME
+
+    return extra ? `${base} ${extra}` : base
+  }, [containerClassName, containerProps?.className])
+
+  const handleContainerClick = useMemo(() => {
+    const userOnClick = containerProps?.onClick
+
+    if (!userOnClick) {
+      return followPrefixedFragment
+    }
+
+    return (event: MouseEvent<HTMLDivElement>) => {
+      userOnClick(event)
+      followPrefixedFragment(event)
+    }
+  }, [containerProps?.onClick])
+
+  const renderHugeFallback = useCallback(
+    () => <HugeTextFallback containerClassName={containerClassName} text={deferredText} />,
+    [containerClassName, deferredText]
+  )
+
+  if (deferredText.length > MAX_MARKDOWN_CHARS) {
+    return <HugeTextFallback containerClassName={containerClassName} text={deferredText} />
   }
 
   return (
@@ -908,32 +1141,34 @@ function MarkdownTextSurface({
     // the transcript alive. The error stays latched for this surface: content
     // that overflowed the stack will overflow again, and remounting per token
     // during streaming would cost far more than the plain rendering saves.
-    <ErrorBoundary
-      fallback={() => <HugeTextFallback containerClassName={containerClassName} text={text} />}
-      label="markdown-render"
-    >
-      <MarkdownStreamingContext value={isStreaming}>
-        <TextMessagePartProvider isRunning={isStreaming} text={text}>
-          <StreamdownTextPrimitive
+    <ErrorBoundary fallback={renderHugeFallback} label="markdown-render">
+      <MarkdownStreamingContext value={deferredRunning}>
+        <div
+          data-status={deferredRunning ? 'running' : 'complete'}
+          {...containerProps}
+          className={resolvedContainerClass}
+          dir={textDirection ?? containerProps?.dir}
+          onClick={handleContainerClick}
+        >
+          <Streamdown
             components={components}
-            containerClassName={cn(MARKDOWN_CONTAINER_CLASS_NAME, containerClassName)}
-            containerProps={surfaceContainerProps}
+            isAnimating={deferredRunning}
             lineNumbers={false}
             mode="streaming"
             // Incomplete-markdown repair runs in preprocessWithTailRepair on the
-            // full accumulated text; the built-in tail-bounded remend is disabled
-            // because a custom parseMarkdownIntoBlocksFn is supplied, and
-            // parseIncompleteMarkdown stays false to avoid a second full-text
-            // remend pass.
+            // full accumulated text; parseIncompleteMarkdown stays false to avoid
+            // a second full-text remend pass.
             parseIncompleteMarkdown={false}
             parseMarkdownIntoBlocksFn={
-              isStreaming ? parseMarkdownIntoBlocksCached : parseSettledMarkdownIntoBlocksCached
+              deferredRunning ? parseMarkdownIntoBlocksCached : parseSettledMarkdownIntoBlocksCached
             }
             plugins={plugins}
-            preprocess={preprocessWithTailRepair}
+            rehypePlugins={REHYPE_PLUGINS}
             remarkPlugins={REMARK_PLUGINS}
-          />
-        </TextMessagePartProvider>
+          >
+            {preprocessed}
+          </Streamdown>
+        </div>
       </MarkdownStreamingContext>
     </ErrorBoundary>
   )
@@ -975,25 +1210,23 @@ export function MessageTextContent({
 }
 
 export function MarkdownTextContent({ isRunning, text, ...surfaceProps }: MarkdownTextContentProps) {
-  // No `smooth` on purpose — same as the assistant answer. `TextMessagePartProvider`
-  // mints a fresh part object on every `text` change, and useSmooth resets its
-  // reveal to empty whenever the part identity changes, so a smoothed reasoning
-  // stream re-types from the first character on every delta (the flash). Token-
-  // streaming reasoners (R1/Qwen/GLM/Claude thinking) hit it hardest; GPT-5's
-  // coarse summary updates too rarely to notice. Plain append matches the answer.
-  return (
-    <TextMessagePartProvider isRunning={isRunning} text={text}>
-      <MarkdownTextSurface {...surfaceProps} />
-    </TextMessagePartProvider>
-  )
+  return <MarkdownTextSurface {...surfaceProps} isRunning={isRunning} text={text} />
 }
 
 const MarkdownTextImpl = ({
   containerProps
 }: Partial<TextMessagePartProps> & Pick<MarkdownTextSurfaceProps, 'containerProps'> = {}) => {
+  const { status, text } = useMessagePartText()
   const textDirection = useForcedTextDirection()
 
-  return <MarkdownTextSurface containerProps={containerProps} textDirection={textDirection} />
+  return (
+    <MarkdownTextSurface
+      containerProps={containerProps}
+      isRunning={status.type === 'running'}
+      text={text}
+      textDirection={textDirection}
+    />
+  )
 }
 
 export const MarkdownText = memo(MarkdownTextImpl)

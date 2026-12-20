@@ -147,8 +147,11 @@ export function assistantTurnMessageIds(messages: readonly ThreadMessageLike[], 
  */
 export function useToolDrawerAutoRetract(messageId: string): void {
   const threadRuntime = useThreadRuntime()
-  const running = useAuiState(state => state.message.status?.type === 'running')
-  const step = useAuiState(state => (state.message.status?.type === 'running' ? toolStepSignature(state.message.parts) : ''))
+  const runningAndStep = useAuiState(state =>
+    state.message.status?.type === 'running' ? `1:${toolStepSignature(state.message.parts)}` : '0:'
+  )
+  const running = runningAndStep.startsWith('1:')
+  const step = running ? runningAndStep.slice(2) : ''
   const previous = useRef<null | { running: boolean; step: string }>(null)
 
   // Runs before paint: a message mounted from history is already collapsed,

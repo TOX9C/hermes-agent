@@ -11,6 +11,7 @@ type Row = { readonly id: string; readonly role: string }
 
 const indexCache = new WeakMap<readonly Row[], Map<string, number>>()
 const userOrdinalCache = new WeakMap<readonly Row[], Map<string, number>>()
+const latestUserIdCache = new WeakMap<readonly Row[], null | string>()
 
 function memo(
   cache: WeakMap<readonly Row[], Map<string, number>>,
@@ -55,4 +56,26 @@ export function threadUserOrdinal(messages: readonly Row[], id: string): null | 
       return map
     }).get(id) ?? null
   )
+}
+
+/** Id of the newest user row in `messages`, or null. Cached per array identity. */
+export function threadLatestUserId(messages: readonly Row[]): null | string {
+  const cached = latestUserIdCache.get(messages)
+
+  if (cached !== undefined) {
+    return cached
+  }
+
+  let latest: null | string = null
+
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]?.role === 'user') {
+      latest = messages[i]?.id ?? null
+      break
+    }
+  }
+
+  latestUserIdCache.set(messages, latest)
+
+  return latest
 }

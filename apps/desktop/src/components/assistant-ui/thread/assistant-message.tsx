@@ -243,58 +243,168 @@ const InterAgentAssistantMessage: FC<AssistantMessageProps & { sender: string }>
   )
 }
 
+interface AssistantBodyMeta {
+  activityOnly: boolean
+  branchable: boolean
+  hasResolvedError: boolean
+  hasVisibleText: boolean
+  isFirstInGroup: boolean
+  isInterim: boolean
+  isInterrupted: boolean
+  messageId: string
+  replyRowId?: number
+  turnDurationS?: number
+}
+
+interface AssistantBodyStateSlice {
+  message: {
+    content: readonly unknown[]
+    id: string
+    metadata?: { custom?: unknown }
+  }
+  thread: {
+    messages: readonly { id: string; role: string }[]
+  }
+}
+
+function selectAssistantBodyMeta(
+  s: AssistantBodyStateSlice,
+  approval: boolean,
+  branchTip: null | string,
+  portal: boolean
+): string {
+  const m = s.message
+  const custom = m.metadata?.custom as
+    | {
+        branchRowSessions?: string[]
+        durationS?: number
+        interrupted?: boolean
+        interim?: boolean
+        resolvedError?: unknown
+        rowId?: number
+      }
+    | undefined
+  const vis = contentHasVisibleText(m.content) ? 1 : 0
+  const act =
+    approval &&
+    isCurrentTurnMessage(s.thread.messages as Parameters<typeof isCurrentTurnMessage>[0], m.id) &&
+    m.content.some(
+      part =>
+        (part as { type?: string }).type === 'tool-call' &&
+        isApprovalActivity(part as Parameters<typeof isApprovalActivity>[0])
+    ) &&
+    m.content.every(part => {
+      const typed = part as { text?: string; type?: string }
+
+      return (
+        (typed.type === 'tool-call' && isApprovalActivity(part as Parameters<typeof isApprovalActivity>[0])) ||
+        (typed.type === 'text' && !typed.text?.trim())
+      )
+    })
+      ? 1
+      : 0
+  const interim = custom?.interim === true ? 1 : 0
+  const branch = branchableAt(custom?.branchRowSessions ?? null, branchTip) ? 1 : 0
+  const interrupted = custom?.interrupted === true ? 1 : 0
+  const hasResolvedError = custom?.resolvedError ? 1 : 0
+  let firstInGroup = 0
+
+  if (portal) {
+    const idx = threadMessageIndex(s.thread.messages, m.id)
+    firstInGroup = idx <= 0 || s.thread.messages[idx - 1]?.role !== 'assistant' ? 1 : 0
+  }
+
+  return `${m.id}\0${custom?.rowId ?? ''}\0${vis}${act}${interim}${branch}${interrupted}${hasResolvedError}${firstInGroup}\0${custom?.durationS ?? ''}`
+}
+
+function parseAssistantBodyMeta(packed: string): AssistantBodyMeta {
+  const [messageId, replyRowIdRaw, flags, durationRaw] = packed.split('\0')
+
+  return {
+    activityOnly: flags[1] === '1',
+    branchable: flags[3] === '1',
+    hasResolvedError: flags[5] === '1',
+    hasVisibleText: flags[0] === '1',
+    isFirstInGroup: flags[6] === '1',
+    isInterim: flags[2] === '1',
+    isInterrupted: flags[4] === '1',
+    messageId,
+    replyRowId: replyRowIdRaw ? Number(replyRowIdRaw) : undefined,
+    turnDurationS: durationRaw ? Number(durationRaw) : undefined
+  }
+}
+
+function assistantReplyAttrs(
+  canReply: boolean,
+  messageId: string,
+  sessionKey: null | string | undefined
+): Record<string, string | undefined> {
+  if (!canReply) {
+    return {}
+  }
+
+  return {
+    'data-reply-message-id': messageId,
+    'data-reply-role': 'assistant',
+    'data-reply-session-key': sessionKey ?? undefined
+  }
+}
+
+function shouldShowAssistantFooter(
+  hasVisibleText: boolean,
+  isInterim: boolean,
+  messageId: string,
+  responseIds: readonly string[]
+): boolean {
+  const responseTail = responseIds.length === 0 || responseIds.at(-1) === messageId
+
+  return hasVisibleText && responseTail && (!isInterim || (responseIds.length > 0 && responseIds.at(-1) === messageId))
+}
+
+const ASSISTANT_ROOT_CLASS = 'flex w-full min-w-0 max-w-full flex-col gap-0 self-start overflow-hidden'
+const ASSISTANT_ROOT_COLLAPSED_CLASS = `${ASSISTANT_ROOT_CLASS} pb-(--conversation-turn-gap)`
+
 const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null | ReactNode }> = ({
   collapsedNotice = null,
   onBranchInNewChat,
   onDismissError
 }) => {
-  const messageId = useAuiState(s => s.message.id)
   const scope = useComposerScope()
-  const replyRowId = useAuiState(s => s.message.metadata?.custom?.rowId as number | undefined)
+  const portal = usePortalShell()
+  const view = useSessionView()
+  const storedId = useStore(view.$storedId)
+  const sessionId = useStore(view.$runtimeId)
+  // A folder or site card never collapses the turn's terminal rows.
+  const approval = useStore(useMemo(() => sessionCommandApprovalPending(sessionId), [sessionId]))
+  // The chat's newest reply was stopped only to be continued (store/paused-replies.ts).
+  const paused = useReplyAwaitingContinuation(storedId, sessionId)
+  const branchTip = useBranchTip()
+
+  // PERF: ONE packed primitive subscription for every message-level metadata
+  // flag instead of 9+ separate useAuiState subscriptions per mounted row.
+  // Every field stays referentially stable across the 30 Hz delta stream
+  // (booleans, ids, completion metadata), so streaming only re-renders the
+  // markdown part and tiny status leaves.
+  const bodyMeta = useAuiState(s => selectAssistantBodyMeta(s, approval, branchTip, portal))
+  const {
+    activityOnly,
+    branchable,
+    hasResolvedError,
+    hasVisibleText,
+    isFirstInGroup,
+    isInterim,
+    isInterrupted,
+    messageId,
+    replyRowId,
+    turnDurationS
+  } = parseAssistantBodyMeta(bodyMeta)
+
   // Tool drawers retract when this message's agent moves on, and a message
   // mounted out of history rests with every drawer closed (HADESK-328).
   // Subscribed in a leaf so status/step flips never re-render this root.
   const messageRuntime = useMessageRuntime()
   const threadRuntime = useThreadRuntime()
   const responseIds = useContext(ResponseMessageIds)
-  const responseTail = responseIds.length === 0 || responseIds.at(-1) === messageId
-  const { t } = useI18n()
-
-  // PERF: this component must NOT subscribe to the streaming text, and no
-  // longer subscribes to the streaming STATUS either. Every selector here
-  // returns a value that stays referentially stable across token flushes
-  // (booleans, '' while running), so the 30 Hz delta stream only re-renders
-  // the markdown part and the tiny status leaves — not the footer, the
-  // preview block, or this root.
-  const hasVisibleText = useAuiState(s => contentHasVisibleText(s.message.content))
-  const sessionId = useStore(useSessionView().$runtimeId)
-  // A folder or site card never collapses the turn's terminal rows.
-  const approval = useStore(useMemo(() => sessionCommandApprovalPending(sessionId), [sessionId]))
-
-  const activityOnly = useAuiState(
-    state =>
-      isCurrentTurnMessage(state.thread.messages, state.message.id) &&
-      state.message.content.some(part => part.type === 'tool-call' && isApprovalActivity(part)) &&
-      state.message.content.every(
-        part => (part.type === 'tool-call' && isApprovalActivity(part)) || (part.type === 'text' && !part.text.trim())
-      )
-  )
-
-  // Sealed mid-turn commentary keeps its text but not the footer, so a
-  // tool-heavy turn doesn't grow a copy/refresh bar per paragraph (see
-  // ChatMessage.interim).
-  const isInterim = useAuiState(s => s.message.metadata?.custom?.interim === true)
-  // A pre-compression reply shown from display history (archived in place, or an ancestor
-  // segment of a rotated chat) has no row the authority can branch through, so it offers no
-  // Branch (it would only be refused).
-  const branchTip = useBranchTip()
-  const branchable = useAuiState(s =>
-    branchableAt((s.message.metadata?.custom?.branchRowSessions as string[] | undefined) ?? null, branchTip)
-  )
-
-  // Whole-turn wall-clock seconds (set once at completion — referentially
-  // stable across the 30 Hz delta stream, so this adds no per-token renders).
-  const turnDurationS = useAuiState(s => s.message.metadata?.custom?.durationS as number | undefined)
 
   // Response-scope text accessors (#118864). The DEFAULT copy/read-aloud reads
   // only THIS message's text: joining the whole response group mixed sealed
@@ -307,9 +417,10 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
 
   // Watch windows spectate; an empty/tool-only reply has no quotable line. Such
   // a message is not a reply target and offers no Reply action.
-  const readOnly = isWatchWindow()
   const canReply =
-    !readOnly && Boolean(scope.sessionKey) && Boolean(replyExcerpt(messageContentText(messageRuntime.getState().content)))
+    !isWatchWindow() &&
+    Boolean(scope.sessionKey) &&
+    Boolean(replyExcerpt(messageContentText(messageRuntime.getState().content)))
 
   const getFullResponseText = useCallback(
     () =>
@@ -321,8 +432,6 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
         : messageContentText(messageRuntime.getState().content),
     [messageRuntime, responseIds, threadRuntime]
   )
-
-  const fullResponseAvailable = responseIds.length > 1
 
   // useEnterAnimation consults `enabled` ONLY when its callback ref fires,
   // i.e. at mount: the hook parks the value in a ref and returns a
@@ -338,22 +447,16 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
   // Double-click the reply to heart it (iMessage). Undefined while reactions
   // are off, so the root carries no listener at all.
   const onDoubleClick = useTapbackDoubleClick(messageId, 'assistant')
+  const showGroupLabel = portal && isFirstInGroup
+  const showStopped = paused || isInterrupted
+  const showFooter = shouldShowAssistantFooter(hasVisibleText, isInterim, messageId, responseIds)
 
   return (
     <MessagePrimitive.Root
-      className={cn(
-        'flex w-full min-w-0 max-w-full flex-col gap-0 self-start overflow-hidden',
-        collapsedNotice && 'pb-(--conversation-turn-gap)'
-      )}
+      className={collapsedNotice ? ASSISTANT_ROOT_COLLAPSED_CLASS : ASSISTANT_ROOT_CLASS}
       data-approval-activity-only={approval && activityOnly ? '' : undefined}
       data-message-id={messageId}
-      {...(canReply
-        ? {
-            'data-reply-message-id': messageId,
-            'data-reply-role': 'assistant',
-            'data-reply-session-key': scope.sessionKey ?? undefined
-          }
-        : {})}
+      {...assistantReplyAttrs(canReply, messageId, scope.sessionKey)}
       data-reply-row-id={replyRowId !== undefined ? String(replyRowId) : undefined}
       data-role="assistant"
       data-slot="aui_assistant-message-root"
@@ -366,20 +469,20 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
       <ToolDrawerAutoRetract messageId={messageId} />
       {collapsedNotice ?? (
         <>
-          <PortalAssistantGroupLabel messageId={messageId} />
+          {showGroupLabel && <PortalAssistantGroupLabel />}
           <div
             className="wrap-anywhere min-w-0 max-w-full overflow-hidden text-pretty text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground"
             data-slot="aui_assistant-message-content"
           >
             {/* Todos render in the composer status stack now, not inline. */}
             {MESSAGE_PARTS}
-            <StoppedNotice />
+            {showStopped && <StoppedNotice paused={paused} />}
             <AssistantStatusSlot />
             <AssistantPreviewEmbeds />
             <MessagePrimitive.Error>
               <ErrorCard onDismiss={onDismissError ? () => onDismissError(messageId) : undefined} />
             </MessagePrimitive.Error>
-            <ResolvedErrorNote />
+            {hasResolvedError && <ResolvedErrorNote />}
           </div>
           <MessageTimelineTimestamp className="px-(--message-text-indent) pt-0.5" suppressIfDuplicatePart />
           {/* Sealed interims skip the footer so a tool-heavy turn doesn't grow a
@@ -387,18 +490,17 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
               group's last text-bearing row (the turn ended on a tool-only bubble):
               without the bar that turn has no copy/branch affordance at all
               (#118864). */}
-          {hasVisibleText &&
-            responseTail &&
-            (!isInterim || (responseIds.length > 0 && responseIds.at(-1) === messageId)) && (
-              <AssistantFooter
-                durationS={turnDurationS}
-                fullResponseAvailable={fullResponseAvailable}
-                getFullResponseText={getFullResponseText}
-                getMessageText={getMessageText}
-                messageId={messageId}
-                onBranchInNewChat={branchable ? onBranchInNewChat : undefined}
-              />
-            )}
+          {showFooter && (
+            <AssistantFooter
+              durationS={turnDurationS}
+              fullResponseAvailable={responseIds.length > 1}
+              getFullResponseText={getFullResponseText}
+              getMessageText={getMessageText}
+              messageId={messageId}
+              onBranchInNewChat={branchable ? onBranchInNewChat : undefined}
+              replyRowId={replyRowId}
+            />
+          )}
           {/* Last thing in the turn — under the action bar, the way Cursor ends a
           turn on its summary rather than burying it above the controls. */}
           <SettledChangedFiles />
@@ -410,21 +512,11 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
   )
 }
 
-const PortalAssistantGroupLabel: FC<{ messageId: string }> = ({ messageId }) => {
-  const portal = usePortalShell()
+const PortalAssistantGroupLabel: FC = () => {
   const scope = useComposerScope()
   const agentName = useAgentName(scope.profile, scope.connectionId)
-  const isFirstInGroup = useAuiState(s => {
-    const idx = threadMessageIndex(s.thread.messages, messageId)
 
-    if (idx <= 0) {
-      return true
-    }
-
-    return s.thread.messages[idx - 1]?.role !== 'assistant'
-  })
-
-  if (!portal || !isFirstInGroup || !agentName.trim()) {
+  if (!agentName.trim()) {
     return null
   }
 
@@ -435,11 +527,8 @@ const PortalAssistantGroupLabel: FC<{ messageId: string }> = ({ messageId }) => 
   )
 }
 
-const StoppedNotice: FC = () => {
+const StoppedNotice: FC<{ paused: boolean }> = ({ paused }) => {
   const { t } = useI18n()
-  const view = useSessionView()
-  // The chat's newest reply was stopped only to be continued (store/paused-replies.ts): it goes on by itself.
-  const paused = useReplyAwaitingContinuation(useStore(view.$storedId), useStore(view.$runtimeId))
 
   const mark = useAuiState(s => {
     if (s.message.status?.type === 'running') {
@@ -1521,13 +1610,14 @@ function useReadAloudAction({
   }
 }
 
-const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
+const AssistantActionBar: FC<MessageActionProps & { durationS?: number; replyRowId?: number }> = ({
   durationS,
   fullResponseAvailable,
   getFullResponseText,
   messageId,
   getMessageText,
-  onBranchInNewChat
+  onBranchInNewChat,
+  replyRowId
 }) => {
   const { t } = useI18n()
   const copy = t.assistant.thread
@@ -1536,7 +1626,6 @@ const AssistantActionBar: FC<MessageActionProps & { durationS?: number }> = ({
   // Read lazily at action time; the same gate decides whether Reply is offered
   // at all (an empty/tool-only reply has no quotable line).
   const canReply = !readOnly && Boolean(scope.sessionKey) && Boolean(replyExcerpt(getMessageText()))
-  const replyRowId = useAuiState(state => state.message.metadata?.custom?.rowId as number | undefined)
   const { reload: reloadMessage, disabled: reloadDisabled } = useActionBarReload()
   const touch = useStore($touchPointer)
 
@@ -1742,7 +1831,11 @@ const ReadAloudButton: FC<{ action: ReadAloudActionState }> = ({ action }) => {
   )
 }
 
-const AssistantFooter: FC<MessageActionProps & { durationS?: number }> = ({ durationS, ...props }) => {
+const AssistantFooter: FC<MessageActionProps & { durationS?: number; replyRowId?: number }> = ({
+  durationS,
+  replyRowId,
+  ...props
+}) => {
   const footerRef = useRef<HTMLDivElement>(null)
   useResponseHover(footerRef)
 
@@ -1766,7 +1859,7 @@ const AssistantFooter: FC<MessageActionProps & { durationS?: number }> = ({ dura
           <Codicon name="chevron-right" size="0.875rem" />
         </BranchPickerPrimitive.Next>
       </BranchPickerPrimitive.Root>
-      <AssistantActionBar durationS={durationS} {...props} />
+      <AssistantActionBar durationS={durationS} replyRowId={replyRowId} {...props} />
     </div>
   )
 }

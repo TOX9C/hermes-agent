@@ -16,7 +16,7 @@ import {
 import { MessageHoverTime } from '@/components/assistant-ui/thread/message-hover-time'
 import { ReactionBadge, ReactionPicker } from '@/components/assistant-ui/thread/message-reactions'
 import { BackgroundResult } from '@/components/assistant-ui/thread/system-message'
-import { threadUserOrdinal } from '@/components/assistant-ui/thread/thread-message-index'
+import { threadLatestUserId, threadUserOrdinal } from '@/components/assistant-ui/thread/thread-message-index'
 import { MessageTimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
 import { type RestoreMessageTarget } from '@/components/assistant-ui/thread/types'
 import { useMessageReactions } from '@/components/assistant-ui/thread/use-message-reactions'
@@ -631,6 +631,49 @@ function useUserBubbleClamp(readOnly: boolean, touch: boolean) {
   return { bodyClamped: pinned && bodyClamped, clampActive, clampInnerRef, expanded, setExpanded }
 }
 
+interface UserMessageMeta {
+  isLatestRunning: boolean
+  messageId: string
+  messageText: string
+  rootRowId?: number
+  runtimeUserOrdinal: null | number
+}
+
+interface UserMessageStateSlice {
+  message: {
+    content: unknown
+    id: string
+    metadata?: { custom?: unknown }
+  }
+  thread: {
+    isRunning: boolean
+    messages: readonly { id: string; role: string }[]
+  }
+}
+
+function selectUserMessageMeta(s: UserMessageStateSlice): string {
+  const m = s.message
+  const text = messageContentText(m.content)
+  const isLatestUser = m.id === threadLatestUserId(s.thread.messages)
+  const stoppable = isLatestUser && s.thread.isRunning ? 1 : 0
+  const rowId = (m.metadata?.custom as { rowId?: number } | undefined)?.rowId
+  const ordinal = threadUserOrdinal(s.thread.messages, m.id)
+
+  return `${m.id}\0${stoppable}\0${rowId ?? ''}\0${ordinal ?? ''}\0${text}`
+}
+
+function parseUserMessageMeta(packed: string): UserMessageMeta {
+  const [messageId, stoppableRaw, rootRowIdRaw, ordinalRaw, ...textRest] = packed.split('\0')
+
+  return {
+    isLatestRunning: stoppableRaw === '1',
+    messageId,
+    messageText: textRest.length <= 1 ? (textRest[0] ?? '') : textRest.join('\0'),
+    rootRowId: rootRowIdRaw ? Number(rootRowIdRaw) : undefined,
+    runtimeUserOrdinal: ordinalRaw ? Number(ordinalRaw) : null
+  }
+}
+
 export const UserMessage: FC<{
   onCancel?: () => Promise<void> | void
   onRequestRestoreConfirm?: (messageId: string, target: RestoreMessageTarget) => void
@@ -638,33 +681,14 @@ export const UserMessage: FC<{
   const { t } = useI18n()
   const copy = t.assistant.thread
   const touch = useStore($touchPointer)
-  const messageId = useAuiState(s => s.message.id)
-  const content = useAuiState(s => s.message.content)
-  const messageText = messageContentText(content)
-  const threadRunning = useAuiState(s => s.thread.isRunning)
+  const userMeta = useAuiState(selectUserMessageMeta)
+  const { isLatestRunning, messageId, messageText, rootRowId, runtimeUserOrdinal } = parseUserMessageMeta(userMeta)
   const scope = useComposerScope()
-  const replyTo = useAuiState(s => s.message.metadata?.custom?.replyTo as undefined | ReplyTarget)
-  const rootRowId = useAuiState(s => s.message.metadata?.custom?.rowId as number | undefined)
-
-  const latestUserId = useAuiState(s => {
-    for (let i = s.thread.messages.length - 1; i >= 0; i--) {
-      const message = s.thread.messages[i] as { id?: string; role?: string }
-
-      if (message.role === 'user') {
-        return message.id ?? null
-      }
-    }
-
-    return null
-  })
-
-  const runtimeUserOrdinal = useAuiState(s => threadUserOrdinal(s.thread.messages, s.message.id))
-
-  const attachmentRefs = useAuiState(s => {
-    const custom = (s.message.metadata?.custom ?? {}) as { attachmentRefs?: unknown }
-
-    return messageAttachmentRefs(custom.attachmentRefs)
-  })
+  const messageCustom = useAuiState(
+    s => s.message.metadata?.custom as { attachmentRefs?: unknown; replyTo?: ReplyTarget } | undefined
+  )
+  const replyTo = messageCustom?.replyTo
+  const attachmentRefs = messageAttachmentRefs(messageCustom?.attachmentRefs)
 
   const [pickerOpen, setPickerOpen] = useState(false)
   const { enabled: reactionsEnabled, react, reactions: shownReactions } = useMessageReactions(messageId, 'user')
@@ -720,8 +744,7 @@ export const UserMessage: FC<{
 
   const hasBody = messageText.trim().length > 0
   const chipOnlyTurn = isChipOnlyTurn(hasBody, attachmentRefs)
-  const isLatestUser = messageId === latestUserId
-  const showStop = !readOnly && isLatestUser && threadRunning && Boolean(onCancel)
+  const showStop = !readOnly && isLatestRunning && Boolean(onCancel)
   // Restore (re-run this exact prompt) is available everywhere the Stop button
   // isn't — including mid-stream on older prompts, since the action interrupts
   // the live turn before rewinding.

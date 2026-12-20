@@ -16,12 +16,34 @@ export function partText(part: unknown): string {
   return (!row.type || row.type === 'text') && typeof row.text === 'string' ? row.text : ''
 }
 
+const contentTextCache = new WeakMap<readonly unknown[], string>()
+const visibleTextCache = new WeakMap<readonly unknown[], boolean>()
+
 export function messageContentText(content: unknown): string {
   if (typeof content === 'string') {
     return content.trim()
   }
 
-  return Array.isArray(content) ? content.map(partText).join('').trim() : ''
+  if (!Array.isArray(content)) {
+    return ''
+  }
+
+  const cached = contentTextCache.get(content)
+
+  if (cached !== undefined) {
+    return cached
+  }
+
+  const text =
+    content.length === 0
+      ? ''
+      : content.length === 1
+        ? partText(content[0]).trim()
+        : content.map(partText).join('').trim()
+
+  contentTextCache.set(content, text)
+
+  return text
 }
 
 // Cheap streaming-stable "does this message have visible text" check: returns
@@ -37,13 +59,24 @@ export function contentHasVisibleText(content: unknown): boolean {
     return false
   }
 
+  const cached = visibleTextCache.get(content)
+
+  if (cached !== undefined) {
+    return cached
+  }
+
+  let visible = false
+
   for (const part of content) {
     if (partText(part).trim().length > 0) {
-      return true
+      visible = true
+      break
     }
   }
 
-  return false
+  visibleTextCache.set(content, visible)
+
+  return visible
 }
 
 export function messageAttachmentRefs(value: unknown): string[] {
