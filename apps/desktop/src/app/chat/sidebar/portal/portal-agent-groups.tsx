@@ -69,11 +69,7 @@ import { ProfileGroupHeaderSlot } from '../gateway-groups'
 import { useHiddenAgentCopy } from '../hidden-agent-copy'
 import { openSimplifiedAgentChat, SimplifiedBotChatRow, useBotModeLoaded } from '../simplified-bot-chat-row'
 import { SimplifiedGatewayHeader } from '../simplified-gateway-header'
-import {
-  newChatOpensNewTab,
-  newSessionSplitTarget,
-  startSimplifiedAgentSession
-} from '../simplified-new-session-model'
+import { newChatOpensNewTab, newSessionSplitTarget, startSimplifiedAgentSession } from '../simplified-new-session-model'
 import {
   agentKey,
   agentOwner,
@@ -83,6 +79,7 @@ import {
 } from '../use-simplified-agents'
 
 import { type AgentChatCount, agentChatCount } from './agent-chat-cap'
+import { $openAgentSheet, AgentSessionsSheet, toggleAgentSheet } from './agent-sessions-sheet'
 import type { NewAgentOffer } from './new-agent-offers'
 import { SearchHeldTip } from './portal-agent-collapse-tip'
 import {
@@ -155,7 +152,10 @@ function AgentNewChatButton({ agent, ...props }: ComponentProps<typeof Button> &
   )
 }
 
-interface AgentCardProps extends Pick<PortalAgentGroupsProps, 'onNewSessionSplit' | 'onToggle' | 'onOpenAgent' | 'pending'> {
+interface AgentCardProps extends Pick<
+  PortalAgentGroupsProps,
+  'onNewSessionSplit' | 'onToggle' | 'onOpenAgent' | 'pending'
+> {
   agent: SimplifiedAgent
   /** The agent key the focused chat belongs to: each card asks it for itself, so a click
    *  re-renders the card it leaves and the card it lands on, not the whole list. */
@@ -177,6 +177,8 @@ interface AgentCardProps extends Pick<PortalAgentGroupsProps, 'onNewSessionSplit
   order: AgentCardOrder
   /** Called only while the card is open: a collapsed card must not build its chats for React to drop. */
   children?: (() => ReactNode) | ReactNode
+  /** The floating sessions sheet, built only while this card's sheet is the open one. */
+  sheet?: () => ReactNode
 }
 
 interface AgentCardOrder {
@@ -264,17 +266,20 @@ function AgentCard({
   onNewSessionSplit,
   pending,
   order,
-  children
+  children,
+  sheet
 }: AgentCardProps) {
   const { t } = useI18n()
   const c = useHiddenAgentCopy()
   const selected = useStoreSelector($focusedStoredSessionId, focused => viewedAgentKeyOf(focused) === agentKey(agent))
-  const caretRef = useCaretFlip(open)
+  const sheetOpen = useStoreSelector($openAgentSheet, key => key === agentKey(agent)) && !forcedOpen
+  const caretRef = useCaretFlip(open || sheetOpen)
   const outlineRef = useAgentOutline(open, deviceOpen)
   const headingRef = useRevealWhenSelected<HTMLDivElement>(selected)
   const hydratingConnections = useStore($hydratingSecondaryConnections)
   const toggleLabel = `${open ? t.common.collapse : t.common.expand}: ${agent.label}`
-  const hydrating = chats.value === 0 && !chats.more && Boolean(agent.connectionId && hydratingConnections.has(agent.connectionId))
+  const hydrating =
+    chats.value === 0 && !chats.more && Boolean(agent.connectionId && hydratingConnections.has(agent.connectionId))
   const collapsedLive = useCollapsedLiveSummary(open, collapsedSessions)
   const hasUnreadChat = useStoreSelector($sessionDotStateById, byId =>
     collapsedSessions.some(row => !row.archived && byId[row.id] === 'unread')
@@ -329,6 +334,7 @@ function AgentCard({
       data-agent-drag-key={agentKey(agent)}
       data-agent-drag-scope={order.dragScope}
       data-drop-indicator={dropIndicator ?? undefined}
+      data-sheet-open={sheetOpen ? 'true' : undefined}
       data-slot="agent-group"
       role="group"
     >
@@ -349,6 +355,12 @@ function AgentCard({
           data-has-preview={previewText ? 'true' : undefined}
           data-slot="agent-heading"
           data-working={collapsedLive.workingAttr}
+          onClick={event => {
+            // The row itself opens the agent's chat; it also raises the sessions sheet.
+            if (!forcedOpen && sheet && (event.target as Element).closest('.portal-agent-chat')) {
+              toggleAgentSheet(agentKey(agent))
+            }
+          }}
           onContextMenu={event => event.stopPropagation()}
           onPointerDown={order.onPointerDown}
           ref={headingRef}
@@ -416,11 +428,17 @@ function AgentCard({
               {reasonId => (
                 <Button
                   aria-describedby={reasonId}
-                  aria-expanded={open}
+                  aria-expanded={open || sheetOpen}
                   aria-label={toggleLabel}
                   className="portal-agent-collapse"
                   disabled={forcedOpen}
                   onClick={() => {
+                    if (sheet && !forcedOpen) {
+                      toggleAgentSheet(agentKey(agent))
+
+                      return
+                    }
+
                     recordIaAction(open ? 'ia.section.agent_collapsed' : 'ia.section.agent_expanded')
                     onToggle(agentKey(agent), open)
                   }}
@@ -436,11 +454,7 @@ function AgentCard({
           )}
         </div>
       </PortalAgentContextMenu>
-      <PortalDisclosure
-        className="portal-agent-body-clip"
-        open={open}
-        ownerSelector=".portal-agent-collapse"
-      >
+      <PortalDisclosure className="portal-agent-body-clip" open={open} ownerSelector=".portal-agent-collapse">
         {() => (
           <>
             <ProfileGroupHeaderSlot
@@ -452,6 +466,7 @@ function AgentCard({
           </>
         )}
       </PortalDisclosure>
+      {sheetOpen && sheet?.()}
     </div>
   )
 }
@@ -870,8 +885,7 @@ export function PortalAgentGroups(props: PortalAgentGroupsProps) {
   const machineKeys = orderedGroups
     .filter(
       ([, entry]) =>
-        entry.agents.length > 0 ||
-        (!query && (entry.total === 0 || (Boolean(props.filtering) && entry.visible > 0)))
+        entry.agents.length > 0 || (!query && (entry.total === 0 || (Boolean(props.filtering) && entry.visible > 0)))
     )
     .map(([key]) => key)
   const shownMachines = new Set(machineKeys)
@@ -921,13 +935,33 @@ export function PortalAgentGroups(props: PortalAgentGroupsProps) {
         onNewSessionSplit={props.onNewSessionSplit}
         onOpenAgent={props.onOpenAgent}
         onToggle={props.onToggle}
-        open={Boolean(query) || (props.expanded[agentKey(agent)] ?? true)}
+        // Bot Mode lists a bot's chats in its floating sheet, never inline: the roster stays one row
+        // per bot. A search still opens every card inline so its hits show in place.
+        open={Boolean(query) || (!botMode && (props.expanded[agentKey(agent)] ?? true))}
         order={agentOrderFor(runs, pressAgent, machineKey, siblings, agent, scope, pinnedAgents, sectionId)}
         pending={props.pending}
         projectCount={
           props.filtering
             ? 0
             : activePortalProjects(agentPortalProjectsFor(allProjects, agentOwner(agent)).projects).length
+        }
+        sheet={
+          botMode
+            ? () => (
+                <AgentSessionsSheet
+                  agent={agent}
+                  header={
+                    // Each row reads its agent's screen once: only for the machine the list was read from.
+                    botMode && machineOrderKey(agent.connectionId) === machineOrderKey(owner) ? (
+                      <AgentScreenRow agent={agent} />
+                    ) : undefined
+                  }
+                  owner={owner}
+                  renderSessions={props.renderSessions}
+                  sessions={collapsedSessions}
+                />
+              )
+            : undefined
         }
         viewedAgentKeyOf={viewedAgentKeyOf}
       />
@@ -1018,176 +1052,177 @@ export function PortalAgentGroups(props: PortalAgentGroupsProps) {
           data-slot="agent-groups-list"
           data-unpin-hover={unpinHover ? 'true' : undefined}
         >
-        {orderedGroups.map(([machineKey, { connectionId, agents: group, total }]) => {
-          // All-hidden machines, and machines a search matched nothing on, keep no orphan heading:
-          // Hidden agents below the list (or clearing search) is the way back.
-          if (!shownMachines.has(machineKey)) {
-            return null
-          }
+          {orderedGroups.map(([machineKey, { connectionId, agents: group, total }]) => {
+            // All-hidden machines, and machines a search matched nothing on, keep no orphan heading:
+            // Hidden agents below the list (or clearing search) is the way back.
+            if (!shownMachines.has(machineKey)) {
+              return null
+            }
 
-          const gatewayId = JSON.stringify(['gateway', machineKey])
-          const legacyLocalId = machineKey === 'local' ? JSON.stringify(['gateway', null]) : null
-          const expandedOpen = props.expanded[gatewayId] ?? (legacyLocalId ? props.expanded[legacyLocalId] : undefined)
-          const open = Boolean(query) || (expandedOpen ?? true)
-          const machine = props.newAgent.find(offer => machineOrderKey(offer.connectionId) === machineKey)!
-          const machineIndex = machineKeys.indexOf(machineKey)
-          const machineDragging = dragMachine === machineKey
-          const machineDropHover = dragOverMachine === machineKey && !machineDragging
+            const gatewayId = JSON.stringify(['gateway', machineKey])
+            const legacyLocalId = machineKey === 'local' ? JSON.stringify(['gateway', null]) : null
+            const expandedOpen =
+              props.expanded[gatewayId] ?? (legacyLocalId ? props.expanded[legacyLocalId] : undefined)
+            const open = Boolean(query) || (expandedOpen ?? true)
+            const machine = props.newAgent.find(offer => machineOrderKey(offer.connectionId) === machineKey)!
+            const machineIndex = machineKeys.indexOf(machineKey)
+            const machineDragging = dragMachine === machineKey
+            const machineDropHover = dragOverMachine === machineKey && !machineDragging
 
-          return (
-            <div
-              className={cn(DROP_TARGET, machineDragging && DRAGGING)}
-              data-drop-hover={machineDropHover ? 'true' : undefined}
-              data-open={open}
-              data-slot="gateway-group"
-              draggable={armedMachine === machineKey}
-              key={JSON.stringify(['gateway', machineKey])}
-              onDragEnd={() => {
-                const origin = machineDragOrigin.current
-                const foldsRow = !query && Boolean(origin?.dragging && origin.travelled <= MACHINE_CLICK_SLOP)
+            return (
+              <div
+                className={cn(DROP_TARGET, machineDragging && DRAGGING)}
+                data-drop-hover={machineDropHover ? 'true' : undefined}
+                data-open={open}
+                data-slot="gateway-group"
+                draggable={armedMachine === machineKey}
+                key={JSON.stringify(['gateway', machineKey])}
+                onDragEnd={() => {
+                  const origin = machineDragOrigin.current
+                  const foldsRow = !query && Boolean(origin?.dragging && origin.travelled <= MACHINE_CLICK_SLOP)
 
-                machineDragOrigin.current = null
-                setArmedMachine(null)
-                setDragMachine(null)
-                setDragOverMachine(null)
-
-                // Blink may turn a click's jitter into a drag; that drag ending in place is the click.
-                if (foldsRow) {
-                  props.onToggle(gatewayId, open)
-                }
-              }}
-              onDragLeave={event => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                  setDragOverMachine(current => (current === machineKey ? null : current))
-                }
-              }}
-              onDragOver={event => {
-                if (!event.dataTransfer.types.includes(MACHINE_DRAG_TYPE) || machineDragging) {
-                  return
-                }
-
-                event.preventDefault()
-                setDragOverMachine(machineKey)
-              }}
-              onDragStart={event => {
-                const origin = machineDragOrigin.current
-
-                if (armedMachine !== machineKey || !origin || origin.machineKey !== machineKey) {
-                  return
-                }
-
-                origin.dragging = true
-
-                if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
-                  origin.travelled = Math.max(
-                    origin.travelled,
-                    Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
-                  )
-                }
-                event.stopPropagation()
-                event.dataTransfer.effectAllowed = 'move'
-                event.dataTransfer.setData(MACHINE_DRAG_TYPE, machineKey)
-                setDragMachine(machineKey)
-              }}
-              onDrop={event => {
-                if (!event.dataTransfer.types.includes(MACHINE_DRAG_TYPE) || !dragMachine) {
-                  return
-                }
-
-                event.preventDefault()
-                event.stopPropagation()
-
-                const next = reorderMachineList(machineKeys, dragMachine, machineKey)
-
-                if (next !== machineKeys) {
-                  persistMachineOrder(machineKeys, next)
-                }
-
-                // A completed drop is a reorder, never the row's fold.
-                machineDragOrigin.current = null
-                setDragMachine(null)
-                setDragOverMachine(null)
-              }}
-              // Native drag starts only from the machine's own name row: a press anywhere else (an
-              // agent card, its chats) stays theirs, and a plain click on the row still folds it.
-              onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
-                if (event.button !== 0 || !(event.target as HTMLElement).closest('.portal-machine-row')) {
                   machineDragOrigin.current = null
                   setArmedMachine(null)
+                  setDragMachine(null)
+                  setDragOverMachine(null)
 
-                  return
-                }
+                  // Blink may turn a click's jitter into a drag; that drag ending in place is the click.
+                  if (foldsRow) {
+                    props.onToggle(gatewayId, open)
+                  }
+                }}
+                onDragLeave={event => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setDragOverMachine(current => (current === machineKey ? null : current))
+                  }
+                }}
+                onDragOver={event => {
+                  if (!event.dataTransfer.types.includes(MACHINE_DRAG_TYPE) || machineDragging) {
+                    return
+                  }
 
-                machineDragOrigin.current = {
-                  dragging: false,
-                  machineKey,
-                  travelled: 0,
-                  x: event.clientX,
-                  y: event.clientY
-                }
-                setArmedMachine(machineKey)
-              }}
-              onPointerMove={(event: PointerEvent<HTMLDivElement>) => {
-                const origin = machineDragOrigin.current
+                  event.preventDefault()
+                  setDragOverMachine(machineKey)
+                }}
+                onDragStart={event => {
+                  const origin = machineDragOrigin.current
 
-                if (origin?.machineKey === machineKey && !origin.dragging) {
-                  origin.travelled = Math.max(
-                    origin.travelled,
-                    Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
-                  )
-                }
-              }}
-              onPointerUp={() => {
-                if (machineDragOrigin.current?.dragging) {
-                  return
-                }
+                  if (armedMachine !== machineKey || !origin || origin.machineKey !== machineKey) {
+                    return
+                  }
 
-                machineDragOrigin.current = null
-                setArmedMachine(current => (current === machineKey ? null : current))
-              }}
-            >
-              <SimplifiedGatewayHeader
-                agentCount={listedAgentCounts.get(machineKey) ?? 0}
-                machine={machine}
-                moveDownDisabled={machineIndex >= machineKeys.length - 1}
-                moveUpDisabled={machineIndex <= 0}
-                onMove={machineKeys.length > 1 ? delta => moveMachine(machineKey, delta) : undefined}
-                onNewAgent={props.onNewAgent}
-                onToggle={query ? undefined : () => props.onToggle(gatewayId, open)}
-                open={open}
-              />
-              <PortalDisclosure
-                className="portal-machine-agents-clip"
-                open={open}
-                ownerSelector=".portal-machine-row"
+                  origin.dragging = true
+
+                  if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+                    origin.travelled = Math.max(
+                      origin.travelled,
+                      Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
+                    )
+                  }
+                  event.stopPropagation()
+                  event.dataTransfer.effectAllowed = 'move'
+                  event.dataTransfer.setData(MACHINE_DRAG_TYPE, machineKey)
+                  setDragMachine(machineKey)
+                }}
+                onDrop={event => {
+                  if (!event.dataTransfer.types.includes(MACHINE_DRAG_TYPE) || !dragMachine) {
+                    return
+                  }
+
+                  event.preventDefault()
+                  event.stopPropagation()
+
+                  const next = reorderMachineList(machineKeys, dragMachine, machineKey)
+
+                  if (next !== machineKeys) {
+                    persistMachineOrder(machineKeys, next)
+                  }
+
+                  // A completed drop is a reorder, never the row's fold.
+                  machineDragOrigin.current = null
+                  setDragMachine(null)
+                  setDragOverMachine(null)
+                }}
+                // Native drag starts only from the machine's own name row: a press anywhere else (an
+                // agent card, its chats) stays theirs, and a plain click on the row still folds it.
+                onPointerDown={(event: PointerEvent<HTMLDivElement>) => {
+                  if (event.button !== 0 || !(event.target as HTMLElement).closest('.portal-machine-row')) {
+                    machineDragOrigin.current = null
+                    setArmedMachine(null)
+
+                    return
+                  }
+
+                  machineDragOrigin.current = {
+                    dragging: false,
+                    machineKey,
+                    travelled: 0,
+                    x: event.clientX,
+                    y: event.clientY
+                  }
+                  setArmedMachine(machineKey)
+                }}
+                onPointerMove={(event: PointerEvent<HTMLDivElement>) => {
+                  const origin = machineDragOrigin.current
+
+                  if (origin?.machineKey === machineKey && !origin.dragging) {
+                    origin.travelled = Math.max(
+                      origin.travelled,
+                      Math.hypot(event.clientX - origin.x, event.clientY - origin.y)
+                    )
+                  }
+                }}
+                onPointerUp={() => {
+                  if (machineDragOrigin.current?.dragging) {
+                    return
+                  }
+
+                  machineDragOrigin.current = null
+                  setArmedMachine(current => (current === machineKey ? null : current))
+                }}
               >
-                {() => (
-                  <div className="portal-machine-agents">
-                    {group.length > 0 ? (
-                      renderMachineAgents(connectionId, machineKey, group, open)
-                    ) : (
-                      <div className="portal-machine-empty" data-slot="gateway-empty">
-                        <p className="portal-sidebar-empty">
-                          {props.filtering && total > 0 ? t.sidebar.noFilterMatches : t.profiles.noProfiles}
-                        </p>
-                        {props.filtering && total > 0 && (
-                          <Button
-                            onClick={() => resetPortalSidebarFilters('click')}
-                            size="xs"
-                            type="button"
-                            variant="ghost"
-                          >
-                            {t.sidebar.filter.resetToDefaults}
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </PortalDisclosure>
-            </div>
-          )
-        })}
+                <SimplifiedGatewayHeader
+                  agentCount={listedAgentCounts.get(machineKey) ?? 0}
+                  machine={machine}
+                  moveDownDisabled={machineIndex >= machineKeys.length - 1}
+                  moveUpDisabled={machineIndex <= 0}
+                  onMove={machineKeys.length > 1 ? delta => moveMachine(machineKey, delta) : undefined}
+                  onNewAgent={props.onNewAgent}
+                  onToggle={query ? undefined : () => props.onToggle(gatewayId, open)}
+                  open={open}
+                />
+                <PortalDisclosure
+                  className="portal-machine-agents-clip"
+                  open={open}
+                  ownerSelector=".portal-machine-row"
+                >
+                  {() => (
+                    <div className="portal-machine-agents">
+                      {group.length > 0 ? (
+                        renderMachineAgents(connectionId, machineKey, group, open)
+                      ) : (
+                        <div className="portal-machine-empty" data-slot="gateway-empty">
+                          <p className="portal-sidebar-empty">
+                            {props.filtering && total > 0 ? t.sidebar.noFilterMatches : t.profiles.noProfiles}
+                          </p>
+                          {props.filtering && total > 0 && (
+                            <Button
+                              onClick={() => resetPortalSidebarFilters('click')}
+                              size="xs"
+                              type="button"
+                              variant="ghost"
+                            >
+                              {t.sidebar.filter.resetToDefaults}
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </PortalDisclosure>
+              </div>
+            )
+          })}
         </div>
       </FadeScroll>
       <PortalAgentDragGhost />

@@ -805,18 +805,20 @@ describe('Portal sidebar', () => {
     // One way in, not two: the section's own "+" is the only one on screen.
     expect(screen.getAllByRole('button', { name: botsText().group.newTitle })).toHaveLength(1)
   })
-  it('opens the agent canonical chat even while its side chats are collapsed', () => {
+  it('opens the agent canonical chat, and its sessions sheet, from its one roster row', () => {
     $pluginRecords.set({ 'hermes-bots': { id: 'hermes-bots', kind: 'bundled', name: 'Bot Mode', status: 'loaded' } })
     $sessions.set([...$sessions.get(), makeSessionInfo({ id: 'research-side', title: 'Research side', profile: 'research' })])
     mount()
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse: Research' }))
+    expect(screen.getByRole('button', { name: 'Expand: Research' }).getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('Research side')).toBeNull()
     const agent = screen.getByRole('button', { name: 'Research' })
     fireEvent.click(agent)
     expect(openRosterBot).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'research', targetProfile: 'research', sourceScoped: false }),
       { label: 'Research' }
     )
-    expect(screen.getByRole('button', { name: 'Expand: Research' }).getAttribute('aria-expanded')).toBe('false')
+    const sheet = screen.getByRole('dialog', { name: 'Research sessions' })
+    expect(within(sheet).getByText('Research side')).toBeTruthy()
     expect(screen.getByTestId('route').textContent).toBe('')
     act(() => {
       $selectedStoredSessionId.set('canonical-tip')

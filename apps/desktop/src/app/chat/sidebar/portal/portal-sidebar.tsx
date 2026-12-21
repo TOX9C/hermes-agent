@@ -16,7 +16,6 @@ import {
 } from 'react'
 
 import { $sessionTileDragging } from '@/components/pane-shell/tree/store'
-import { Codicon } from '@/components/ui/codicon'
 import { Sidebar, SidebarContent } from '@/components/ui/sidebar'
 import type { SessionInfo } from '@/hermes'
 import { useI18n } from '@/i18n'
@@ -32,7 +31,6 @@ import {
 } from '@/store/agent-sidebar-preferences'
 import { $activeConnectionId } from '@/store/connections'
 import { $freeTierSignIn } from '@/store/free-tier-sign-in'
-import { setSidebarShowArchived } from '@/store/layout'
 import { $desktopOnboarding } from '@/store/onboarding'
 import { machineOrderKey } from '@/store/portal-agent-order'
 import { $portalDensity } from '@/store/portal-density'
@@ -84,6 +82,7 @@ import { agentKey, agentOwner } from '../use-simplified-agents'
 import { AGENT_CHAT_CAP, AGENT_CHAT_STEP, computeAgentChatLimits, computeShowMoreStep } from './agent-chat-cap'
 import { arrangeAgentChats, orderProjectPage } from './agent-chat-order'
 import { bucketAgentSessions } from './agent-session-buckets'
+import { AgentSheetDock } from './agent-sessions-sheet'
 import { CreateAccountCard } from './create-account-card'
 import { PortalAgentProjects } from './portal-agent-projects'
 import { PortalBotAgentDialogs } from './portal-bot-agent-items'
@@ -1206,24 +1205,7 @@ export function PortalSidebar(props: ComponentProps<typeof ChatSidebar>) {
           </p>
         )}
         {botModeLoaded ? <BotModeGroupChats query={query}>{sections}</BotModeGroupChats> : sections()}
-        {!searching && (archivedSessions.length > 0 || showArchived) && (
-          <section className="portal-sidebar-sessions-bucket" data-slot="sidebar-sessions-bucket">
-            <div className="portal-sidebar-sessions-label">Sessions</div>
-            <button
-              aria-pressed={showArchived}
-              className="portal-sidebar-sessions-row"
-              data-active={showArchived ? 'true' : undefined}
-              onClick={() => setSidebarShowArchived(!showArchived)}
-              type="button"
-            >
-              <Codicon aria-hidden className="portal-sidebar-sessions-icon" name="archive" size="0.875rem" />
-              <span className="portal-sidebar-sessions-name">{t.sidebar.filter.archived}</span>
-              {archivedSessions.length > 0 && (
-                <span className="portal-sidebar-sessions-count">{archivedSessions.length}</span>
-              )}
-            </button>
-          </section>
-        )}
+        <AgentSheetDock />
         <PortalSidebarListStates
           empty={!searching && settled}
           error={Boolean(error)}

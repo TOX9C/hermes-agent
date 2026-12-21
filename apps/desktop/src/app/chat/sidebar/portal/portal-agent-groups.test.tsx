@@ -36,11 +36,13 @@ import {
   $sessionProfilesUsage
 } from '@/store/session'
 import { $sessionTiles } from '@/store/session-states'
+import { $archivedSessions } from '@/store/sidebar-archive'
 import { stubMenuDomApis } from '@/test/jsdom'
 
 import type * as BotChatRow from '../simplified-bot-chat-row'
 import { agentKey, type SimplifiedAgent } from '../use-simplified-agents'
 
+import { $openAgentSheet, AgentSheetDock, closeAgentSheet, toggleAgentSheet } from './agent-sessions-sheet'
 import { useNewAgentOffers } from './new-agent-offers'
 import { PortalAgentGroups } from './portal-agent-groups'
 import type * as AgentScreen from './portal-agent-screen'
@@ -120,6 +122,7 @@ function groupsTree(
             renderSessions={() => null}
             scrollRef={{ current: null }}
           />
+          <AgentSheetDock />
         </RootTooltipProvider>
       </StableNavigateProvider>
     </MemoryRouter>
@@ -173,6 +176,7 @@ function StatefulGroups({ filtering = false, many }: { filtering?: boolean; many
             )}
             scrollRef={{ current: null }}
           />
+          <AgentSheetDock />
         </RootTooltipProvider>
       </StableNavigateProvider>
     </MemoryRouter>
@@ -199,6 +203,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  botMode.loaded = true
+  closeAgentSheet()
   previewInterfaceMode(null)
   vi.restoreAllMocks()
   $activeSessionId.set(null)
@@ -235,6 +241,8 @@ it('gives every machine its own New agent, each for its own machine', () => {
 })
 
 it('HADESK-625: folds a machine while a status filter is active', () => {
+  // The inline disclosure is the plain agent list's; Bot Mode lists a bot's chats in its sheet.
+  botMode.loaded = false
   render(<StatefulGroups filtering many={[agent('studio', 'default', 'Studio'), agent('lab', 'ops', 'Lab box')]} />)
 
   expect(screen.getByText('ops chat')).toBeTruthy()
@@ -245,6 +253,8 @@ it('HADESK-625: folds a machine while a status filter is active', () => {
 })
 
 it('HADESK-625: folds an agent card while a status filter is active', () => {
+  // The inline disclosure is the plain agent list's; Bot Mode lists a bot's chats in its sheet.
+  botMode.loaded = false
   render(<StatefulGroups filtering many={[agent('studio', 'default', 'Studio')]} />)
 
   expect(screen.getByText('default chat')).toBeTruthy()
@@ -255,6 +265,8 @@ it('HADESK-625: folds an agent card while a status filter is active', () => {
 })
 
 it('starting a search keeps the open card’s arrow (and its flip) instead of remounting it (#168313)', () => {
+  // The inline disclosure is the plain agent list's; Bot Mode lists a bot's chats in its sheet.
+  botMode.loaded = false
   const studio = agent('studio', 'default', 'Studio')
   const sessions = new Map([[agentKey(studio), [{ id: 'hit' } as SessionInfo]]])
   const view = mount([studio], {}, () => {}, '', sessions)
@@ -436,10 +448,7 @@ it('HADESK-625: registry aliases collapse when the roster carries no install id'
 it('HADESK-625: a roster source without an install id still matches its registry alias', () => {
   $fleetRoster.set({
     agents: [installed('studio', 'default')],
-    sources: [
-      source('studio'),
-      { connectionId: 'lab', kind: 'remote', label: 'Lab box', reachable: false }
-    ]
+    sources: [source('studio'), { connectionId: 'lab', kind: 'remote', label: 'Lab box', reachable: false }]
   } as never)
   $connectionsRegistry.set({
     connections: [
@@ -763,7 +772,13 @@ it('reads this window’s own machine from its profile list where there is no ro
 })
 
 it('reads a live Screen only for the agents of this window’s machine', () => {
-  mount([agent('studio', 'default', 'Studio'), agent('lab', 'ops', 'Lab box')])
+  const lab = agent('lab', 'ops', 'Lab box')
+  mount([agent('studio', 'default', 'Studio'), lab])
+
+  // Another machine's bot sheet shows no Screen; this machine's does.
+  act(() => toggleAgentSheet(agentKey(lab)))
+  expect(screen.queryByTestId('screen-row')).toBeNull()
+  act(() => toggleAgentSheet(agentKey(agent('studio', 'default', 'Studio'))))
 
   expect(screen.getAllByTestId('screen-row').map(row => row.dataset.agent)).toEqual(['default'])
 })
@@ -772,6 +787,7 @@ it('keeps that to the machine the list was read from while another machine’s a
   // Lab box is the active connection; the list's owner, Studio, is still whose agents are listed here.
   $connection.set({ connectionId: 'lab' } as never)
   mount([agent('studio', 'default', 'Studio'), agent('lab', 'ops', 'Lab box')])
+  act(() => toggleAgentSheet(agentKey(agent('studio', 'default', 'Studio'))))
 
   expect(screen.getAllByTestId('screen-row').map(row => row.dataset.agent)).toEqual(['default'])
 })
@@ -841,9 +857,7 @@ it('HADESK-334: keeps all-hidden machines out of the Move up / Move down order',
 
   const up = await screen.findByRole('button', { name: en.sidebar.gatewayGroups.moveUp })
   expect(up.hasAttribute('disabled')).toBe(true)
-  expect(
-    screen.getByRole('button', { name: en.sidebar.gatewayGroups.moveDown }).hasAttribute('disabled')
-  ).toBe(false)
+  expect(screen.getByRole('button', { name: en.sidebar.gatewayGroups.moveDown }).hasAttribute('disabled')).toBe(false)
 })
 
 describe('Bot Mode roster sections', () => {
@@ -1064,8 +1078,8 @@ describe('Bot Mode roster sections', () => {
   })
 
   /** The whole rendered list, with generated ids normalised, and the open agent menu's entries. */
-  const surfaceOf = (agents: SimplifiedAgent[]) => {
-    const view = mount(agents)
+  const surfaceOf = (agents: SimplifiedAgent[], expanded: Record<string, boolean> = {}) => {
+    const view = mount(agents, expanded)
     const html = view.container.innerHTML.replace(/_r_[a-z0-9]+_/g, '_id_').replace(/radix-[^" ]+/g, 'radix-id')
     fireEvent.pointerDown(screen.getByRole('button', { name: /Agent actions: drafts · Studio/ }), {
       button: 0,
@@ -1091,8 +1105,9 @@ describe('Bot Mode roster sections', () => {
 
     // Against an independent baseline, Bot Mode off: the same list once the Screen rows (Bot Mode's
     // own, on main too) are taken out, so a new Bot-Mode-only control in the list is noticed.
+    // Bot Mode cards rest closed (their chats live in the sheet), so the baseline folds its cards too.
     botMode.loaded = false
-    const off = surfaceOf(agents)
+    const off = surfaceOf(agents, Object.fromEntries(agents.map(one => [agentKey(one), false])))
     botMode.loaded = true
     expect(filedNoSections.html.replace(/<i data-agent="[^"]*" data-testid="screen-row"><\/i>/g, '')).toBe(off.html)
     // The whole menu. The one entry main does not have is Move to section: with Bot Mode on it is how
@@ -1278,7 +1293,17 @@ it('moves pinned agents to top tiles and reorders unpinned peers within their ma
   }
   const betaGroup = screen.getByRole('group', { name: 'beta · Studio' })
   const betaHeading = headingOf('beta')
-  const box = (top: number) => ({ bottom: top + 40, height: 40, left: 0, right: 200, top, width: 200, x: 0, y: top, toJSON: () => ({}) })
+  const box = (top: number) => ({
+    bottom: top + 40,
+    height: 40,
+    left: 0,
+    right: 200,
+    top,
+    width: 200,
+    x: 0,
+    y: top,
+    toJSON: () => ({})
+  })
   betaGroup.getBoundingClientRect = () => box(100) as DOMRect
   betaHeading.getBoundingClientRect = () => box(100) as DOMRect
   screen.getByRole('group', { name: 'alpha · Studio' }).getBoundingClientRect = () => box(50) as DOMRect
@@ -1295,6 +1320,8 @@ it('moves pinned agents to top tiles and reorders unpinned peers within their ma
 })
 
 it('HADESK-436: reopening a machine keeps each agent open or closed and its selected chat intact', () => {
+  // The inline disclosure is the plain agent list's; Bot Mode lists a bot's chats in its sheet.
+  botMode.loaded = false
   const first = agent('studio', 'default', 'Studio')
   const second = agent('studio', 'ops', 'Studio')
   render(<StatefulGroups many={[first, second]} />)
@@ -1439,4 +1466,74 @@ it('HADESK-439: gives distinct React keys to sibling rows sharing a targetProfil
   } finally {
     errorSpy.mockRestore()
   }
+})
+
+describe('Bot Mode sessions sheet', () => {
+  afterEach(() => {
+    $archivedSessions.set([])
+  })
+
+  it('keeps chats off the roster and lists them, with archived ones, in a sheet docked outside the roster', () => {
+    const studio = agent('studio', 'default', 'Studio')
+    const sessions = new Map([[agentKey(studio), [{ id: 'live', title: 'Live chat' } as SessionInfo]]])
+    $archivedSessions.set([
+      { id: 'old', title: 'Old chat', archived: true, connection_id: 'studio', profile: 'default' } as SessionInfo,
+      { id: 'other', title: 'Other bot chat', archived: true, connection_id: 'studio', profile: 'ops' } as SessionInfo
+    ])
+    const view = render(
+      <MemoryRouter>
+        <StableNavigateProvider>
+          <RootTooltipProvider>
+            <Groups
+              agents={{ agents: [studio], owner: 'studio', sessionsByAgent: sessions }}
+              allSessions={[]}
+              expanded={{}}
+              onNewAgent={onNewAgent}
+              onOpenAgent={() => {}}
+              onResumeSession={() => {}}
+              onToggle={() => {}}
+              pending={null}
+              query=""
+              renderSessions={rows =>
+                rows.map(row => (
+                  <button data-session-key={row.id} key={row.id} type="button">
+                    {row.title}
+                  </button>
+                ))
+              }
+              scrollRef={{ current: null }}
+            />
+            <AgentSheetDock />
+          </RootTooltipProvider>
+        </StableNavigateProvider>
+      </MemoryRouter>
+    )
+
+    // At rest the bot is one row: no chat is listed under it.
+    expect(view.container.querySelector('[data-session-key]')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: `${en.common.expand}: default` }))
+
+    const sheet = screen.getByRole('dialog', { name: 'default sessions' })
+    expect(within(sheet).getByText('Live chat')).toBeTruthy()
+    expect(within(sheet).getByText('Old chat')).toBeTruthy()
+    expect(within(sheet).queryByText('Other bot chat')).toBeNull()
+
+    expect(sheet.closest('[data-slot="agent-sheet-dock"]')).toBeTruthy()
+    expect(sheet.closest('[data-slot="agent-group"]')).toBeNull()
+
+    // Pressing inside keeps it; picking a chat closes the sheet; so does Escape after reopening.
+    fireEvent.pointerDown(within(sheet).getByRole('tab', { name: /Archived/ }))
+    expect($openAgentSheet.get()).toBe(agentKey(studio))
+    fireEvent.click(within(sheet).getByText('Live chat'))
+    expect(screen.queryByRole('dialog', { name: 'default sessions' })).toBeNull()
+
+    act(() => toggleAgentSheet(agentKey(studio)))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect($openAgentSheet.get()).toBeNull()
+
+    act(() => toggleAgentSheet(agentKey(studio)))
+    fireEvent.pointerDown(view.container)
+    expect($openAgentSheet.get()).toBeNull()
+  })
 })
