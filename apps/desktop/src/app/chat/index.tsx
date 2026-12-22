@@ -28,6 +28,7 @@ import type { VoiceAside } from '@/lib/voice-aside'
 import { parkQueuedPrompts } from '@/store/composer-queue'
 import { $showsAdvancedChrome } from '@/store/interface-mode'
 import { $introSplash } from '@/store/intro-splash'
+import { isNotificationFeed } from '@/store/notification-feed'
 import { $activeGatewayProfile, $gatewaySwapTarget, $hydrationSyncProfile } from '@/store/profile'
 import { $profileSwitchFailure } from '@/store/profile-switch-state'
 import {
@@ -671,7 +672,11 @@ const ChatViewContent = memo(function ChatViewContent({
   const composerLanding = useComposerLanding(landing.centered, isPrimary, composerScope.target, gatewayOpen)
 
   const chatOwner = useFreeTierChatSurface(isPrimary, selectedSessionId, composerScope.connectionId)
-  const { ownerConnectionId, readOnly: readOnlyByFreeTier, routeOwner, writable } = chatOwner
+  const { ownerConnectionId, routeOwner } = chatOwner
+  // An agent's pings, not a conversation: no composer, no reply actions, no reconnect notice.
+  const feed = isNotificationFeed(isPrimary ? (routedSessionId ?? selectedSessionId) : selectedSessionId)
+  const readOnlySurface = chatOwner.readOnly || feed
+  const writable = chatOwner.writable && !feed
   const awaitingBinding = awaitingRuntime(resumePending, isRoutedSessionView, routeSessionMismatch, messagesEmpty, activeSessionId)
   const connection = useChatConnectionStatus({
     connectionId: composerScope.connectionId, hasPaintedTranscript: !messagesEmpty, isPrimary, onRetryResume,
@@ -699,7 +704,7 @@ const ChatViewContent = memo(function ChatViewContent({
   const composerEmpty = composerShowsEmpty(messagesEmpty, routedHasHistory, loadingSession)
   const threadLoading = threadLoadingState(loadingSession, busy, awaitingResponse, lastVisibleIsUser)
 
-  const showChatBar = useShowChatBar({ resumeExhausted: connection.blocksFullPane })
+  const showChatBar = useShowChatBar({ resumeExhausted: connection.blocksFullPane }) && !feed
   const awaitingInput = useStore(composerScope.$awaitingInput)
 
   const threadKey = selectedSessionId || activeSessionId || (isRoutedSessionView ? location.pathname : 'new')
@@ -721,7 +726,7 @@ const ChatViewContent = memo(function ChatViewContent({
 
   const { dragKind, dropHandlers } = useConversationFileDrop({
     cwd: currentCwd,
-    enabled: composerAcceptsDrops(showChatBar, readOnlyByFreeTier),
+    enabled: composerAcceptsDrops(showChatBar, readOnlySurface),
     target: composerScope.target
   })
 
@@ -741,7 +746,7 @@ const ChatViewContent = memo(function ChatViewContent({
     !setupChat &&
     !introHoldsThread &&
     !connection.blocksFullPane &&
-    !readOnlyByFreeTier
+    !readOnlySurface
 
   // Edges and tab strips own the drag visual, so a surface subscribes only inside its hook.
   const overlayKind = useDropOverlayKind(dragKind)
@@ -845,7 +850,7 @@ const ChatViewContent = memo(function ChatViewContent({
         onEdit={onEdit}
         onReload={onReload}
         onThreadMessagesChange={onThreadMessagesChange}
-        readOnly={readOnlyByFreeTier || Boolean(connection.notice)}
+        readOnly={readOnlySurface || Boolean(connection.notice)}
         routeOwner={routeOwner}
         sessionKey={composerSessionKey(queueSessionKey, activeSessionId)}
         suppressMessages={routeSessionMismatch}

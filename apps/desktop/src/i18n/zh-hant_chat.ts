@@ -274,6 +274,8 @@ export const zhHantChat = {
     subagents: count => `${count} 個子代理`,
     todos: (done, total) => `任務 ${done}/${total}`,
     previousTodos: (done, total) => `先前任務 ${done}/${total}`,
+    showAllTodos: total => `顯示全部 ${total} 項`,
+    showFewerTodos: '收合',
     running: '執行中',
     tasksRunning: count => `${count} 個任務執行中`,
     stop: '停止',

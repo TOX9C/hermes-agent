@@ -23,7 +23,7 @@ import { AnsiText } from '@/components/assistant-ui/ansi-text'
 import { MarkdownImage } from '@/components/assistant-ui/markdown-text'
 import { SET_THEME_TOOL, setThemeCall } from '@/components/assistant-ui/theme-picker/args'
 import { TimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
-import { useWorkFolded } from '@/components/assistant-ui/thread/turn-work-fold'
+import { TurnWorkFoldContext, workFolded } from '@/components/assistant-ui/thread/turn-work-fold'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { CompactMarkdown } from '@/components/chat/compact-markdown'
@@ -1511,11 +1511,12 @@ export const ToolGroupSlot: FC<PropsWithChildren<{ endIndex: number; startIndex:
   }, [recordView, partKeys])
   const rows = Children.toArray(children)
   const messageId = useAuiState(state => state.message.id)
-  const folded = useWorkFolded(messageId, startIndex)
+  const fold = useContext(TurnWorkFoldContext)
+  const isFolded = (index: number) => Boolean(fold?.folded && workFolded(fold, messageId, startIndex + index))
 
   // A finished turn's work is one line above the answer; only what the user
   // asked for or decided on (an image, a consent card) stays out of it.
-  if (folded) {
+  if (rows.length > 0 && rows.every((_, index) => isFolded(index))) {
     return rows.filter((_, index) => partKeys[index]?.keep)
   }
 
@@ -1526,17 +1527,26 @@ export const ToolGroupSlot: FC<PropsWithChildren<{ endIndex: number; startIndex:
     return children
   }
 
+  // A running turn folds up to a step inside the group, so the rows go one by one.
+  const shown = rows.map((row, index) => (isFolded(index) && !partKeys[index]?.keep ? null : row))
+
   return (
     <ToolEmbedContext.Provider value={false}>
-      {items.map(item =>
-        item.kind === 'card' ? (
-          <Fragment key={`card:${item.index}`}>{rows[item.index]}</Fragment>
-        ) : (
-          <ToolRun endIndex={startIndex + item.end} key={`run:${item.start}`} startIndex={startIndex + item.start}>
-            {rows.slice(item.start, item.end + 1)}
-          </ToolRun>
+      {items.map(item => {
+        if (item.kind === 'card') {
+          return shown[item.index] && <Fragment key={`card:${item.index}`}>{shown[item.index]}</Fragment>
+        }
+
+        const run = shown.slice(item.start, item.end + 1)
+
+        return (
+          run.some(Boolean) && (
+            <ToolRun endIndex={startIndex + item.end} key={`run:${item.start}`} startIndex={startIndex + item.start}>
+              {run}
+            </ToolRun>
+          )
         )
-      )}
+      })}
     </ToolEmbedContext.Provider>
   )
 }

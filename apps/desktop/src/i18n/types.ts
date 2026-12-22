@@ -3358,6 +3358,8 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
     subagents: (count: number) => string
     todos: (done: number, total: number) => string
     previousTodos: (done: number, total: number) => string
+    showAllTodos: (total: number) => string
+    showFewerTodos: string
     running: string
     /** Simple layout: the one-line count of hidden background work (processes + subagents). */
     tasksRunning: (count: number) => string
@@ -4357,6 +4359,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       thoughtFor: (duration: string) => string
       worked: string
       workedFor: (duration: string) => string
+      earlierSteps: (count: number) => string
       work: {
         authorized: (name: string) => string
         checkedConnections: string

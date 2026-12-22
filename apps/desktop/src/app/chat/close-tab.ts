@@ -3,6 +3,7 @@ import { closeActiveTerminal } from '@/app/right-sidebar/terminal/terminals'
 import { $workspaceIsPage } from '@/app/routes'
 import { closeFocusedSessionTab, closeFocusedToolTab } from '@/components/pane-shell/tree/store'
 import { isFocusWithin } from '@/lib/keybinds/combo'
+import { forgetMessagedChat } from '@/store/messaged-chats'
 import { requestFreshSession } from '@/store/profile'
 import { $activeSessionId, $selectedStoredSessionId } from '@/store/session'
 import { type SessionOwnerRoute, sessionOwnerRouteFromScope } from '@/store/session-request-router'
@@ -49,6 +50,8 @@ function promotedTileOwnerRoute(storedSessionId: string): SessionOwnerRoute | un
  * into main"; omitting it disables the promotion half.
  */
 export function closeWorkspaceTab(loadSessionIntoWorkspace?: LoadPromotedSession): boolean {
+  forgetMessagedChat($selectedStoredSessionId.get(), $activeSessionId.get())
+
   // Order matters — close the tile FIRST so the selection homes to the
   // workspace instead of re-fronting the tile.
   if (loadSessionIntoWorkspace) {

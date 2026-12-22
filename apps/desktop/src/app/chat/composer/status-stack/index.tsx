@@ -47,6 +47,7 @@ import { useSessionValue } from './session-control-utils'
 import { StatusItemRow } from './status-row'
 import { SeededSubagentSection } from './subagent-section'
 import { insertTasksLine, useSimpleTasks } from './tasks-running-line'
+import { TodoWindow } from './todo-window'
 import { useBackgroundProcessSync } from './use-background-process-sync'
 import { useSubagentSnapshot } from './use-subagent-snapshot'
 import { ComposerWorkingRow } from './working-row'
@@ -230,6 +231,17 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
         ))
       : []
 
+  const renderStatusItem = (item: ComposerStatusItem) => (
+    <StatusItemRow
+      interactive={Boolean(actionSessionId)}
+      item={item}
+      key={item.id}
+      onDismiss={onDismissStatus}
+      onOpen={() => openSubagent(item)}
+      onStop={onStopStatus}
+    />
+  )
+
   const sections: { key: string; node: ReactNode }[] = []
 
   // Billing wall sits at the very top of the stack — it's the most important
@@ -307,16 +319,11 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
           icon={<Codicon className="text-muted-foreground/70" name={GROUP_ICON[group.type]} size="0.8rem" />}
           label={groupLabel(group, t.statusStack)}
         >
-          {group.items.map(item => (
-            <StatusItemRow
-              interactive={Boolean(actionSessionId)}
-              item={item}
-              key={item.id}
-              onDismiss={onDismissStatus}
-              onOpen={() => openSubagent(item)}
-              onStop={onStopStatus}
-            />
-          ))}
+          {portal && group.type === 'todo' ? (
+            <TodoWindow items={group.items} renderItem={renderStatusItem} />
+          ) : (
+            group.items.map(renderStatusItem)
+          )}
         </StatusSection>
       )
     })
@@ -328,6 +335,18 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   // feed. Only show this disclosure once the live Todo section has retired.
   if (!busy && retainedTodos.length > 0 && !groups.some(group => group.type === 'todo')) {
     const done = retainedTodos.filter(todo => todo.status === 'completed').length
+    const retainedItems = todoTree(retainedTodos).map(
+      ([todo, depth]): ComposerStatusItem => ({
+        depth,
+        id: `retained-todo:${todo.id}`,
+        state: 'done',
+        title: todo.content,
+        todoStatus: todo.status,
+        type: 'todo'
+      })
+    )
+    const renderRetainedItem = (item: ComposerStatusItem) => <StatusItemRow historical item={item} key={item.id} />
+
     sections.push({
       key: 'retained-todo',
       node: (
@@ -336,20 +355,11 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
           icon={<Codicon className="text-muted-foreground/70" name="checklist" size="0.8rem" />}
           label={t.statusStack.previousTodos(done, retainedTodos.length)}
         >
-          {todoTree(retainedTodos).map(([todo, depth]) => (
-            <StatusItemRow
-              historical
-              item={{
-                depth,
-                id: `retained-todo:${todo.id}`,
-                state: 'done',
-                title: todo.content,
-                todoStatus: todo.status,
-                type: 'todo'
-              }}
-              key={todo.id}
-            />
-          ))}
+          {portal ? (
+            <TodoWindow items={retainedItems} renderItem={renderRetainedItem} />
+          ) : (
+            retainedItems.map(renderRetainedItem)
+          )}
         </StatusSection>
       )
     })
@@ -451,7 +461,7 @@ function StatusTray({ outputs, sections, sessionId }: StatusTrayProps) {
       {present && (
         <motion.div
           animate={{ height: 'auto', opacity: 1, transition: trayTransition('reveal', animate) }}
-          className="flex max-h-[40vh] min-h-0 flex-col overflow-hidden"
+          className={cn('flex min-h-0 flex-col overflow-hidden', portal ? 'max-h-[60vh]' : 'max-h-[40vh]')}
           data-slot="composer-status-stack"
           exit={{ height: 0, opacity: 0, transition: trayTransition('collapse', animate) }}
           initial={animate ? { height: 0, opacity: 0 } : false}

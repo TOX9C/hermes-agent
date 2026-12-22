@@ -3908,6 +3908,8 @@ export const en: Translations = {
     subagents: count => `${count} Subagent${count === 1 ? '' : 's'}`,
     todos: (done, total) => `Tasks ${done}/${total}`,
     previousTodos: (done, total) => `Previous tasks ${done}/${total}`,
+    showAllTodos: total => `Show all ${total}`,
+    showFewerTodos: 'Show fewer',
     running: 'Running',
     tasksRunning: count => `${count} task${count === 1 ? '' : 's'} running`,
     stop: 'Stop',
@@ -4908,6 +4910,7 @@ export const en: Translations = {
       thoughtFor: duration => `Thought for ${duration}`,
       worked: 'Worked',
       workedFor: duration => `Worked for ${duration}`,
+      earlierSteps: count => (count === 1 ? '1 earlier step' : `${count} earlier steps`),
       work: {
         authorized: name => `Authorized ${name}`,
         checkedConnections: 'Checked connections',

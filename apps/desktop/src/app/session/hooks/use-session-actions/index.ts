@@ -38,8 +38,10 @@ import { $connectionRequests } from '@/store/connection-request'
 import { noteDraftTabFolder, resolveFreshDraftCwd } from '@/store/fresh-draft-cwd'
 import { pendingSessionReplay, requestGatewayForAgent, retainGatewayForAgent } from '@/store/gateway'
 import { $gatewaySwitching } from '@/store/gateway-switch'
+import { keepMessagedChatTab } from '@/store/messaged-chats'
 import { noteDesktopChatSession } from '@/store/native-notifications'
 import { setNewSessionTitle } from '@/store/new-session-title'
+import { isNotificationFeed } from '@/store/notification-feed'
 import { clearNotifications, notify, notifyError } from '@/store/notifications'
 import { flushPresenceForSubmit } from '@/store/presence'
 import {
@@ -495,10 +497,18 @@ export function useSessionActions({
         navigate(NEW_CHAT_ROUTE, { replace: replaceRoute })
       }
 
+      const leavingStoredId = selectedStoredSessionIdRef.current
+      const leavingRuntimeId = activeSessionIdRef.current
       setActiveSessionId(null)
       activeSessionIdRef.current = null
       setSelectedStoredSessionId(null)
       selectedStoredSessionIdRef.current = null
+
+      // A draft that replaces its route stands in for a chat that is gone (deleted, archived, lost).
+      if (!replaceRoute) {
+        keepMessagedChatTab(leavingStoredId, leavingRuntimeId, null)
+      }
+
       setMessages([])
       setCurrentUsage({ calls: 0, input: 0, output: 0, total: 0 })
       setSessionStartedAt(null)
@@ -1129,8 +1139,10 @@ export function useSessionActions({
       setFreshDraftReady(false)
       clearResumeToasts(options)
       resetViewSync()
+      const leavingStoredId = selectedStoredSessionIdRef.current
       setSelectedStoredSessionId(storedSessionId)
       selectedStoredSessionIdRef.current = storedSessionId
+      keepMessagedChatTab(leavingStoredId, activeSessionIdRef.current, storedSessionId)
 
       // A session is EITHER the main thread OR a tile — never both. openSessionTile
       // enforces this from the tile side (it refuses to tile the selected session);
@@ -2359,6 +2371,9 @@ export function useSessionActions({
           // once retries exhaust, blank that visible transcript behind the
           // exhausted-state error overlay (a regression vs. plain fallback success).
           setResumeFailedSessionId(storedSessionId)
+        } else if (isNotificationFeed(storedSessionId)) {
+          // Its stored rows are all there is: no runtime to re-attach, nothing failed.
+          return
         } else {
           // Readable, but detached: a turn still running there never streams
           // in. Re-attach quietly (use-resume-reattach), no error overlay.

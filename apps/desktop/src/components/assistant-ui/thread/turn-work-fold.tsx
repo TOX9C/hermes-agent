@@ -5,6 +5,7 @@ import { createContext, memo, type ReactNode, use, useMemo } from 'react'
 import { useSessionView } from '@/app/chat/session-view'
 import { delegateRowsFromCall } from '@/components/assistant-ui/tool/delegate-model'
 import { formatDurationSeconds, parseMaybeObject, toolCallFailed } from '@/components/assistant-ui/tool/fallback-model'
+import { toolEntryDisclosureId } from '@/components/assistant-ui/tool/fallback-model/targets'
 import { summarizeToolRun } from '@/components/assistant-ui/tool/run-summary'
 import { ranOnUserDevice, UserDeviceMark } from '@/components/assistant-ui/tool/user-device-badge'
 import { WorkTaskList, type WorkTaskRowModel, workTaskStatus } from '@/components/assistant-ui/tool/work-task'
@@ -166,6 +167,61 @@ export function turnWorkFold(rows: readonly TurnWorkRow[], promptAt?: number): n
     lateAfter,
     userDevice: rows.some(row => row.userDevice),
     ...(durationS !== undefined ? { durationS: Math.round(durationS) } : {})
+  }
+}
+
+/** Steps of a running turn that keep their own row; the ones before them fold. */
+export const LIVE_STEPS = 3
+
+export interface LiveWorkFold extends Pick<TurnWorkFold, 'cutoffs' | 'lateAfter'> {
+  /** How many steps wait behind the "N earlier steps" line. */
+  hidden: number
+  /** Disclosure ids of those steps: one the reader opened keeps them all in view. */
+  stepIds: string[]
+}
+
+/**
+ * A running turn's fold: everything before its last few steps. The log then keeps one height
+ * while the agent works, instead of growing a page the end of the turn takes away again.
+ * Nothing folds past a call still waiting for its result.
+ */
+export function liveWorkFold(
+  messages: readonly { id: string; parts: readonly WorkPart[] }[],
+  keep = LIVE_STEPS
+): LiveWorkFold | null {
+  const steps = messages.flatMap(({ id, parts }, message) =>
+    parts.flatMap((part, index) => {
+      const toolName = part.toolName ?? ''
+
+      return part.type !== 'tool-call' ||
+        isSilentTool(toolName) ||
+        keepsWhenWorkFolded({ result: part.result, toolName })
+        ? []
+        : [{ id, index, message, part }]
+    })
+  )
+
+  const waiting = steps.findIndex(({ part }) => part.result === undefined && part.completedAt === undefined && !part.isError)
+  const hidden = Math.min(steps.length - keep, waiting < 0 ? steps.length : waiting)
+
+  if (hidden <= 0) {
+    return null
+  }
+
+  const last = steps[hidden - 1]!
+  const cutoffs = Object.fromEntries(
+    messages.map(({ id }, index) => [id, index < last.message ? ALL_PARTS : index === last.message ? last.index : -1])
+  )
+
+  return {
+    cutoffs,
+    hidden,
+    lateAfter: {},
+    stepIds: steps
+      .slice(0, hidden)
+      .map(({ id, part }) =>
+        toolEntryDisclosureId(id, { args: part.args as never, toolCallId: part.toolCallId, toolName: part.toolName ?? '' })
+      )
   }
 }
 
@@ -518,6 +574,27 @@ const SettledTasks = memo(function SettledTasks({ tasks }: { tasks: readonly Tur
   }, [live, tasks])
 
   return <WorkTaskList tasks={rows} />
+})
+
+/** The line a running turn's earlier steps fold into. */
+export const LiveWorkSummary = memo(function LiveWorkSummary({
+  hidden,
+  onToggle,
+  open
+}: {
+  hidden: number
+  onToggle: () => void
+  open: boolean
+}): ReactNode {
+  const { t } = useI18n()
+
+  return (
+    <div className="min-w-0" data-conversation-scaffold="" data-slot="aui_turn-work-summary" data-state="live">
+      <ScaffoldRow onToggle={onToggle} open={open}>
+        <span className={SCAFFOLD_LABEL_CLASS}>{t.assistant.thread.earlierSteps(hidden)}</span>
+      </ScaffoldRow>
+    </div>
+  )
 })
 
 /** The single line a finished turn's work folds into. */

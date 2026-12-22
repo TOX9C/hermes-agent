@@ -5,9 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { getLatestSessionMessages } from '@/hermes'
 import { recordFriction } from '@/store/desktop-metrics'
+import { AGENT_INBOX_SESSION_ID } from '@/store/notification-feed'
 import { $notifications, clearNotifications, notify } from '@/store/notifications'
 import {
   $activeSessionId,
+  $messages,
   $resumeFailedSessionId,
   $resumeReattachSessionId,
   setActiveSessionId,
@@ -123,4 +125,22 @@ it('a resume that fails after painting the history arms the quiet re-attach, and
   expect($resumeReattachSessionId.get()).toBe('stored-1')
   expect($notifications.get().map(n => n.id)).toEqual(['unrelated', 'resume-failed:stored-1'])
   expect(vi.mocked(recordFriction).mock.calls.filter(([kind]) => kind === 'error_toast')).toHaveLength(1)
+})
+
+it('the Agent Inbox shows its pings and stays quiet: it has no runtime to re-attach', async () => {
+  vi.mocked(getLatestSessionMessages).mockResolvedValue({
+    messages: [{ content: 'A build needs a look', role: 'assistant', timestamp: 1 }],
+    session_id: AGENT_INBOX_SESSION_ID
+  } as never)
+
+  let resume: null | Resume = null
+  render(<Harness onReady={r => (resume = r)} />)
+  await waitFor(() => expect(resume).not.toBeNull())
+
+  await resume!(AGENT_INBOX_SESSION_ID, true)
+
+  expect($messages.get()).toHaveLength(1)
+  expect($resumeReattachSessionId.get()).toBeNull()
+  expect($resumeFailedSessionId.get()).toBeNull()
+  expect($notifications.get()).toEqual([])
 })

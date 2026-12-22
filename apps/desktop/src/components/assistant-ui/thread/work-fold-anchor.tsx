@@ -24,7 +24,7 @@ function tailAnswer(el: HTMLElement) {
   return {
     box: answer.getBoundingClientRect(),
     text: answer.textContent,
-    summaries: group.querySelectorAll('[data-slot="aui_turn-work-summary"]').length
+    summaries: group.querySelectorAll('[data-slot="aui_turn-work-summary"]:not([data-state="live"])').length
   }
 }
 

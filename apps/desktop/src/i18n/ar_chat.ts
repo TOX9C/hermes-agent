@@ -257,6 +257,8 @@ export const arChat = {
     subagents: count => `${count} ${count === 1 ? 'وكيل فرعي' : 'وكيل فرعي'}`,
     todos: (done, total) => `المهام ${done}/${total}`,
     previousTodos: (done, total) => `المهام السابقة ${done}/${total}`,
+    showAllTodos: total => `عرض الكل (${total})`,
+    showFewerTodos: 'عرض أقل',
     running: 'قيد التشغيل',
     tasksRunning: count => (count === 1 ? 'مهمة واحدة قيد التشغيل' : `${count} مهام قيد التشغيل`),
     stop: 'إيقاف',

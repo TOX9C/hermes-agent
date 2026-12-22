@@ -1069,6 +1069,20 @@
   padding-bottom: 0.25rem;
 }
 
+/* The rest of a long task list, behind one quiet line under its rows. */
+.status-todo-more {
+  display: block;
+  padding: 0.1875rem 0.8125rem 0.3125rem 3.0625rem;
+  color: var(--portal-text-tertiary);
+  font-size: 0.75rem;
+  text-align: left;
+  transition: color 140ms ease-out;
+}
+
+.status-todo-more:is(:hover, :focus-visible) {
+  color: var(--portal-text-primary);
+}
+
 /* Tooltips: a dark charcoal bubble in both modes, so neither shows a harsh inverted white box. */
 :root[data-shell='portal'] .tooltip-bubble {
   border: 1px solid var(--conversation-tooltip-border);
