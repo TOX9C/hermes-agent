@@ -20,7 +20,7 @@ import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Annotated, Callable, Optional
+from typing import Annotated, Any, Callable, Optional
 
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from fastapi.encoders import jsonable_encoder
@@ -164,7 +164,7 @@ def _is_active(row: dict, now: float) -> bool:
         and (now - last_active) < _ACTIVE_WINDOW_S)
 
 
-def _encode_conditional_list(payload: dict) -> tuple[bytes, str]:
+def _encode_conditional_list(payload: dict | list) -> tuple[bytes, str]:
     """Encode a list payload to UTF-8 JSON bytes and its quoted SHA-256 ETag."""
     try:
         raw = json.dumps(payload, ensure_ascii=False, allow_nan=False, indent=None, separators=(",", ":"))

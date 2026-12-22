@@ -303,7 +303,7 @@ def _read_git_fast_metadata(root: Path) -> tuple[str | None, str | None, str | N
     head = _read_git_head_sha_fast(root)
     branch: str | None = None
     try:
-        head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        head_text = (git_dir / "HEAD").read_text(encoding="utf-8-sig").strip()
         if head_text.startswith("ref: refs/heads/"):
             branch = head_text[len("ref: refs/heads/"):].strip() or None
         elif head_text and not head_text.startswith("ref:"):
@@ -312,7 +312,7 @@ def _read_git_fast_metadata(root: Path) -> tuple[str | None, str | None, str | N
         branch = None
     origin: str | None = None
     try:
-        cfg_text = (git_dir / "config").read_text(encoding="utf-8", errors="replace")
+        cfg_text = (git_dir / "config").read_text(encoding="utf-8-sig", errors="replace")
         # Skip fast parse if URL rewriting or includes are present in repo config.
         if "[url " not in cfg_text and "[include" not in cfg_text:
             in_origin = False

@@ -23,7 +23,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 
 from gateway.action_handoff import restart_successor_result
 from hermes_cli.config import format_docker_update_message, recommended_update_command_for_method
-from hermes_cli.config_backend import ConfigBackendUnavailable
+from hermes_cli.config_backend import ConfigBackendUnavailable, config_cache_version_or_none
 from hermes_cli.update_contract import COMMIT_BUILD_UPDATE_MESSAGE, is_commit_build
 from hermes_cli.version_info import get_version_info
 from hermes_cli.web_deps import LateState, late
@@ -608,12 +608,7 @@ def _update_check_stat_sig(root: Path, profile: Optional[str]) -> tuple:
         from hermes_cli.update_contract import evaluate_update_admission as _eua
     except Exception:
         _eua = None
-    try:
-        cfg_path = Path(get_hermes_home()) / "config.yaml"
-        st = cfg_path.stat()
-        cfg_sig = (st.st_mtime_ns, st.st_size)
-    except OSError:
-        cfg_sig = None
+    cfg_sig = config_cache_version_or_none(Path(get_hermes_home()) / "config.yaml")
     try:
         git_head = (root / ".git" / "HEAD").read_bytes()
     except OSError:

@@ -14,8 +14,13 @@ from __future__ import annotations
 import threading
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .method_ctx import bind_module
+
+if TYPE_CHECKING:
+    def _display_snapshot() -> dict: ...
+    def _broadcast_global_event(event: str, payload: dict | None = None) -> None: ...
 
 _LEASE_POLL_S = 0.5
 _LEASE_IDLE_POLL_S = 2.0

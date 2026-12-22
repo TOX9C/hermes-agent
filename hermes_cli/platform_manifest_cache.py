@@ -67,7 +67,7 @@ def _load_cached(
     if path is None:
         return None
     try:
-        with open(path, encoding="utf-8") as fh:
+        with open(path, encoding="utf-8-sig") as fh:
             payload = json.load(fh)
     except (OSError, ValueError):
         return None

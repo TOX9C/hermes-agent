@@ -436,7 +436,7 @@ def _fast_git_branch(cwd: str) -> Optional[str]:
             head_path = dot_git / "HEAD"
         elif dot_git.is_file():
             try:
-                first = dot_git.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
+                first = dot_git.read_text(encoding="utf-8-sig", errors="replace").splitlines()[0].strip()
             except Exception:
                 return None
             if not first.startswith("gitdir:"):
@@ -452,7 +452,7 @@ def _fast_git_branch(cwd: str) -> Optional[str]:
             cur = parent
             continue
         try:
-            head_line = head_path.read_text(encoding="utf-8", errors="replace").splitlines()[0].strip()
+            head_line = head_path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[0].strip()
         except Exception:
             return None
         if head_line.startswith("ref: refs/heads/"):

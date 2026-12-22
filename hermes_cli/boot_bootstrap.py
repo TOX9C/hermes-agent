@@ -43,7 +43,7 @@ def _fast_read_git_head(root: Path) -> str | None:
     if not git_dir.is_dir():
         return None
     try:
-        head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        head_text = (git_dir / "HEAD").read_text(encoding="utf-8-sig").strip()
     except OSError:
         return None
     if head_text.startswith("ref:"):
@@ -51,12 +51,12 @@ def _fast_read_git_head(root: Path) -> str | None:
         if not ref_rel or ref_rel.startswith("/") or ".." in ref_rel.split("/"):
             return None
         try:
-            sha = (git_dir / ref_rel).read_text(encoding="utf-8").strip()
+            sha = (git_dir / ref_rel).read_text(encoding="utf-8-sig").strip()
         except OSError:
             sha = ""
             try:
                 suffix = f" {ref_rel}"
-                for line in (git_dir / "packed-refs").read_text(encoding="utf-8", errors="replace").splitlines():
+                for line in (git_dir / "packed-refs").read_text(encoding="utf-8-sig", errors="replace").splitlines():
                     if line.endswith(suffix) and not line.startswith(("#", "^")):
                         sha = line.partition(" ")[0]
                         break

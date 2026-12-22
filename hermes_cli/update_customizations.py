@@ -17,11 +17,16 @@ import re
 import shlex
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 from typing import Mapping
+
+
+_GIT_TIMEOUT_S = 120.0
+# Below the Desktop's own five-minute limit, so its log says which step hung.
+_FETCH_TIMEOUT_S = 240.0
 
 
 class ParkedBranchStrategy(str, Enum):
@@ -158,13 +163,8 @@ def rehearse_custom_branch_merge(
         )
 
     merge_base_sha = _git_stdout(git_cmd, cwd, ["merge-base", "HEAD", target_ref])
-    result = subprocess.run(
-        [*git_cmd, "merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", target_ref],
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = _run_git(
+        git_cmd, cwd, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", "HEAD", target_ref])
     paths = _merge_tree_paths(result.stdout)
     error = ""
     if result.returncode not in (0, 1):
@@ -331,8 +331,7 @@ def preflight_update(
     """
     current_branch = _git_stdout(git_cmd, cwd, ["branch", "--show-current"]) or "HEAD"
     if fetch:
-        fetched = subprocess.run(
-            [*git_cmd, "fetch", "--quiet", "origin", branch], cwd=cwd, capture_output=True, text=True, check=False)
+        fetched = _run_git(git_cmd, cwd, ["fetch", "--quiet", "origin", branch], timeout=_FETCH_TIMEOUT_S)
         if fetched.returncode != 0:
             return UpdatePreflight(
                 PreflightStatus.ERROR, branch=current_branch,
@@ -341,22 +340,22 @@ def preflight_update(
     target_ref = f"origin/{branch}"
     target_sha = _git_stdout(git_cmd, cwd, ["rev-parse", "-q", "--verify", f"{target_ref}^{{commit}}"])
     behind = int(_git_stdout(git_cmd, cwd, ["rev-list", "--count", f"HEAD..{target_ref}"]) or 0)
-    known = {"branch": current_branch, "target_sha": target_sha, "behind": behind}
+    known = UpdatePreflight(PreflightStatus.CLEAN, branch=current_branch, target_sha=target_sha, behind=behind)
     if target_sha and behind == 0:
-        return UpdatePreflight(PreflightStatus.UP_TO_DATE, **known)
+        return replace(known, status=PreflightStatus.UP_TO_DATE)
 
     rehearsal = rehearse_custom_branch_merge(git_cmd, cwd, current_branch=current_branch, target_ref=target_ref)
     if rehearsal.git_error:
-        return UpdatePreflight(PreflightStatus.ERROR, **known, message=rehearsal.git_error)
+        return replace(known, status=PreflightStatus.ERROR, message=rehearsal.git_error)
     if rehearsal.has_conflicts:
         report = write_conflict_report(rehearsal, hermes_root=hermes_root).with_suffix(".md")
-        return UpdatePreflight(
-            PreflightStatus.CONFLICT, **known, paths=rehearsal.conflicting_paths, report_path=str(report))
+        return replace(
+            known, status=PreflightStatus.CONFLICT, paths=rehearsal.conflicting_paths, report_path=str(report))
 
     dirty = _git_lines(git_cmd, cwd, ["diff", "--name-only", "HEAD"])
     if dirty:
-        return UpdatePreflight(PreflightStatus.DIRTY, **known, paths=dirty)
-    return UpdatePreflight(PreflightStatus.CLEAN, **known)
+        return replace(known, status=PreflightStatus.DIRTY, paths=dirty)
+    return known
 
 
 def _collect_conflict_contexts(
@@ -397,10 +396,21 @@ def _atomic_write_text(path: Path, text: str) -> None:
     os.replace(temporary, path)
 
 
+def _run_git(
+    git_cmd: list[str], cwd: Path, args: list[str], *, timeout: float = _GIT_TIMEOUT_S,
+) -> subprocess.CompletedProcess[str]:
+    """Run git; a command that never answers comes back as a failed one, so it reaches the report."""
+    command = [*git_cmd, *args]
+    try:
+        return subprocess.run(
+            command, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+            check=False, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(command, 124, "", f"git {args[0]} did not finish within {timeout:.0f}s")
+
+
 def _git_stdout(git_cmd: list[str], cwd: Path, args: list[str]) -> str:
-    result = subprocess.run(
-        [*git_cmd, *args], cwd=cwd, capture_output=True, text=True, check=False,
-    )
+    result = _run_git(git_cmd, cwd, args)
     return (result.stdout or "").strip() if result.returncode == 0 else ""
 
 

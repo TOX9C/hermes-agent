@@ -1611,7 +1611,7 @@ def _handoff_watch_scopes(runner: object) -> list:
         logger.debug("Could not resolve multiplex homes for handoff watcher", exc_info=True)
     if ok:
         try:
-            runner._handoff_scopes_cache = (config, resolver, dir_mtime, now, list(scopes))
+            runner._handoff_scopes_cache = (config, resolver, dir_mtime, now, list(scopes))  # ty: ignore[unresolved-attribute]
         except Exception:
             pass
     return scopes

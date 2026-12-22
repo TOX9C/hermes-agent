@@ -657,7 +657,7 @@ def _recorded_cache_path(root: Path) -> Path:
 
 def _load_recorded_cache(root: Path) -> dict:
     try:
-        data = json.loads(_recorded_cache_path(root).read_text(encoding="utf-8"))
+        data = json.loads(_recorded_cache_path(root).read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return {}
     if isinstance(data, dict) and data.get("version") == 1 and isinstance(data.get("homes"), dict):

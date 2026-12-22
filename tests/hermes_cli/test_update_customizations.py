@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
-from hermes_cli import update_cmd
+from hermes_cli import update_cmd, update_customizations
 from hermes_cli.update_customizations import (
     ParkedBranchStrategy,
     PreflightStatus,
@@ -205,3 +207,15 @@ def test_background_preflight_is_quiet_when_current_and_reports_a_failed_fetch(
     _git(custom_branch_repo, "merge", "-q", "--no-edit", "main")
     current = preflight_update(GIT, custom_branch_repo, hermes_root=tmp_path, fetch=False)
     assert (current.status, current.behind) == (PreflightStatus.UP_TO_DATE, 0)
+
+
+def test_background_preflight_reports_a_fetch_that_never_answers(custom_branch_repo: Path, tmp_path: Path) -> None:
+    hanging_git = [sys.executable, "-c", (
+        "import subprocess, sys, time\n"
+        "args = sys.argv[1:]\n"
+        "time.sleep(60) if args[0] == 'fetch' else sys.exit(subprocess.call(['git', *args]))\n")]
+    with patch.object(update_customizations, "_FETCH_TIMEOUT_S", 0.5):
+        result = preflight_update(hanging_git, custom_branch_repo, hermes_root=tmp_path)
+
+    assert result.status is PreflightStatus.ERROR
+    assert "did not finish" in result.message

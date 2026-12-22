@@ -186,7 +186,7 @@ def _banner_git_stat_sig(repo_dir: Path) -> Optional[list]:
     try:
         head_path = git_dir / "HEAD"
         hst = head_path.stat()
-        head_text = head_path.read_text(encoding="utf-8").strip()
+        head_text = head_path.read_text(encoding="utf-8-sig").strip()
     except OSError:
         return None
     refs: list[Path] = [git_dir / "packed-refs", git_dir / "refs" / "remotes" / "origin" / "main"]
@@ -225,7 +225,7 @@ def _compute_git_banner_state(repo_dir: Optional[Path] = None) -> Optional[dict]
     cache_path = _banner_git_cache_path(repo_dir) if sig is not None else None
     if cache_path is not None:
         try:
-            cached = json.loads(cache_path.read_text(encoding="utf-8"))
+            cached = json.loads(cache_path.read_text(encoding="utf-8-sig"))
             if isinstance(cached, dict) and cached.get("version") == 1 and cached.get("sig") == sig:
                 state = cached.get("state")
                 if isinstance(state, dict):

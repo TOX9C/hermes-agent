@@ -150,7 +150,7 @@ def collect_active_platform_hints() -> tuple[frozenset[str], frozenset[str]]:
 
     for filename in ("gateway.json", "gateway_state.json"):
         try:
-            data = json.loads((home / filename).read_text(encoding="utf-8"))
+            data = json.loads((home / filename).read_text(encoding="utf-8-sig"))
             if isinstance(data, dict):
                 _add_dict_keys(active_keys, data.get("platforms"))
         except (OSError, ValueError):

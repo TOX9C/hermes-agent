@@ -309,7 +309,7 @@ def _git_provenance_sig(repo_dir: Path) -> list | None:
     head_sig = _git_head_stat_sig(repo_dir)
     if head_sig is None:
         return None
-    git_dir = repo_dir / ".git"
+    git_dir = Path(repo_dir) / ".git"
     extra: list = []
     for p in (git_dir / "packed-refs", git_dir / "refs" / "tags", git_dir / "shallow", repo_dir / "pyproject.toml"):
         try:
@@ -325,7 +325,7 @@ def _load_cached_git_provenance(repo_dir: Path, sig: list) -> dict | None:
     if cache_path is None:
         return None
     try:
-        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        data = json.loads(cache_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError):
         return None
     if isinstance(data, dict) and data.get("version") == 1 and data.get("sig") == sig:
@@ -584,13 +584,13 @@ _GIT_HEAD_CACHE: dict[str, tuple[tuple, str]] = {}
 def _git_head_stat_sig(repo_dir: Path) -> tuple | None:
     """Stat signature of standard ``.git/HEAD`` (+ target loose ref) so repeated in-process
     ``rev-parse HEAD`` calls don't re-spawn git when HEAD has not moved."""
-    git_dir = repo_dir / ".git"
+    git_dir = Path(repo_dir) / ".git"
     if not git_dir.is_dir():
         return None
     try:
         head_path = git_dir / "HEAD"
         hst = os.stat(head_path)
-        head_text = head_path.read_text(encoding="utf-8").strip()
+        head_text = head_path.read_text(encoding="utf-8-sig").strip()
     except OSError:
         return None
     if head_text.startswith("ref:"):
@@ -611,11 +611,11 @@ def _git_head_stat_sig(repo_dir: Path) -> tuple | None:
 
 def _read_git_head_sha_fast(repo_dir: Path) -> str | None:
     """Resolve 40-char HEAD SHA directly from ``.git/HEAD`` + loose/packed refs (0 subprocesses)."""
-    git_dir = repo_dir / ".git"
+    git_dir = Path(repo_dir) / ".git"
     if not git_dir.is_dir():
         return None
     try:
-        head_text = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
+        head_text = (git_dir / "HEAD").read_text(encoding="utf-8-sig").strip()
     except OSError:
         return None
     if not head_text.startswith("ref:"):
@@ -624,14 +624,14 @@ def _read_git_head_sha_fast(repo_dir: Path) -> str | None:
     if not ref_rel or ref_rel.startswith("/") or ".." in ref_rel.split("/"):
         return None
     try:
-        sha = (git_dir / ref_rel).read_text(encoding="utf-8").strip()
+        sha = (git_dir / ref_rel).read_text(encoding="utf-8-sig").strip()
         if len(sha) in (40, 64) and all(c in "0123456789abcdef" for c in sha):
             return sha
     except OSError:
         pass
     try:
         suffix = f" {ref_rel}"
-        for line in (git_dir / "packed-refs").read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in (git_dir / "packed-refs").read_text(encoding="utf-8-sig", errors="replace").splitlines():
             if line.endswith(suffix) and not line.startswith(("#", "^")):
                 sha = line.partition(" ")[0]
                 if len(sha) in (40, 64) and all(c in "0123456789abcdef" for c in sha):

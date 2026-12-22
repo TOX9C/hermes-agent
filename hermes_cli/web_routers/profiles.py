@@ -517,7 +517,7 @@ def _sidebar_singleflight_cache(
     def _encoded(*args, **kwargs):
         return _run_or_cache(args, kwargs, encoded=True)
 
-    wrapped._encoded = _encoded
+    wrapped._encoded = _encoded  # ty: ignore[unresolved-attribute]
     return wrapped
 
 
@@ -1166,7 +1166,7 @@ def _profiles_list_fingerprint() -> Optional[tuple[Any, ...]]:
     for ename, epath in entries:
         sub_sigs.append((
             ename,
-            _profiles_stat_sig(os.path.join(epath, "profile.json")),
+            _profiles_stat_sig(os.path.join(epath, "profile.yaml")),
             _profiles_stat_sig(os.path.join(epath, "config.yaml")),
             _profiles_stat_sig(os.path.join(epath, "gateway_state.json")),
             _profiles_stat_sig(os.path.join(epath, ".deleted")),
@@ -1176,7 +1176,9 @@ def _profiles_list_fingerprint() -> Optional[tuple[Any, ...]]:
         process_home,
         launch_scope,
         _profiles_stat_sig(os.path.join(default_home, "active_profile")),
-        _profiles_stat_sig(os.path.join(default_home, "profile.json")),
+        _profiles_stat_sig(os.path.join(default_home, "profile.yaml")),
+        # The local connection's label names an untitled default profile.
+        _profiles_stat_sig(os.path.join(default_home, "gateway-connections.json")),
         _profiles_stat_sig(os.path.join(default_home, "config.yaml")),
         _profiles_stat_sig(os.path.join(default_home, "gateway_state.json")),
         _profiles_stat_sig(profiles_dir),

@@ -325,7 +325,7 @@ def test_export_download_enforces_native_http_profile_scope(env, monkeypatch):
     _seed_named_profile(env["hermes_home"], "other")
 
     async def fake_auth(request):
-        if request.headers.get("x-test-native-scope") == "work":
+        if request.headers.get("x-hermes-gateway-ticket") == "work":
             request.state.native_http_principal = {"profile_id": str(work_dir.resolve())}
             try:
                 await native_http._check_profile_scope(request, str(work_dir.resolve()))
@@ -339,14 +339,14 @@ def test_export_download_enforces_native_http_profile_scope(env, monkeypatch):
     scoped = TestClient(env["app"], raise_server_exceptions=False)
     ok_resp = scoped.post(
         "/api/profiles/work/export/download",
-        headers={"x-test-native-scope": "work"},
+        headers={"x-hermes-gateway-ticket": "work"},
         json={},
     )
     assert ok_resp.status_code == 200, ok_resp.text
 
     denied = scoped.post(
         "/api/profiles/other/export/download",
-        headers={"x-test-native-scope": "work"},
+        headers={"x-hermes-gateway-ticket": "work"},
         json={},
     )
     assert denied.status_code == 403
