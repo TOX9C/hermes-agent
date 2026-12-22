@@ -42,15 +42,57 @@ echo "  Branch: $(git -C "$REPO_ROOT" branch --show-current)"
 echo "  Commit: $(git -C "$REPO_ROOT" rev-parse --short HEAD)"
 echo "  Node:   $(node -v)"
 
-# Stop any running Hermes.app from this repo or ~/Applications before replacing binaries.
-if pgrep -f "Hermes.app/Contents/MacOS/Hermes" >/dev/null 2>&1; then
+app_running() { pgrep -f "$1/Contents/MacOS/Hermes" >/dev/null 2>&1; }
+
+# Quit Hermes and wait until it is gone; stop it by force only when it will not leave.
+stop_app() {
+  app_running "Hermes.app" || return 0
   echo "→ Stopping running Hermes.app..."
   osascript -e 'tell application "Hermes" to quit' >/dev/null 2>&1 || true
-  sleep 1
+  for _ in $(seq 1 25); do
+    app_running "$RELEASE_APP" || app_running "$INSTALLED_APP" || return 0
+    sleep 0.2
+  done
   pkill -f "$RELEASE_APP/Contents/MacOS/Hermes" >/dev/null 2>&1 || true
   pkill -f "$INSTALLED_APP/Contents/MacOS/Hermes" >/dev/null 2>&1 || true
   sleep 1
-fi
+}
+
+# "current" (runs this commit), "stale" (runs another one) or "none" (no gateway running).
+gateway_code() {
+  python3 - "$HOME/.hermes/gateway_state.json" "$(git -C "$REPO_ROOT" rev-parse HEAD)" << 'PY'
+import json, os, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        state = json.load(handle)
+    os.kill(int(state["pid"]), 0)
+except (OSError, ValueError, KeyError, TypeError):
+    print("none")
+else:
+    ready = state.get("gateway_state") == "running" and state.get("code_sha") == sys.argv[2]
+    print("current" if ready else "stale")
+PY
+}
+
+# Move the gateway to the new code while the old app is still open. Otherwise the new app finds
+# the old gateway, restarts it, and stays on its loading screen until that is done.
+refresh_gateway() {
+  [[ "$(gateway_code)" == "stale" ]] || return 0
+  echo "→ Restarting the gateway on the new code..."
+  if ! "$HOME/.local/bin/hermes" gateway restart >/dev/null 2>&1; then
+    echo "  It did not restart; the app will do it when it opens."
+    return 0
+  fi
+  for _ in $(seq 1 120); do
+    [[ "$(gateway_code)" == "current" ]] && return 0
+    sleep 0.5
+  done
+  echo "  It is still finishing its work; the app will connect when it is ready."
+}
+
+# The installed app keeps running during the build. Only a copy running from the build folder
+# has to close first, because the build replaces its files.
+if app_running "$RELEASE_APP"; then stop_app; fi
 
 cd "$DESKTOP_DIR"
 node "$REPO_ROOT/scripts/build/electron-runtime.mjs" --source "$REPO_ROOT"
@@ -68,6 +110,8 @@ if [[ "$SKIP_INSTALL" -eq 0 ]]; then
   STAGE_APP="$USER_APPS_DIR/.Hermes.app.staging.$$"
   rm -rf "$STAGE_APP"
   ditto "$RELEASE_APP" "$STAGE_APP"
+  refresh_gateway
+  stop_app
   rm -rf "$INSTALLED_APP"
   mv "$STAGE_APP" "$INSTALLED_APP"
   # Record ownership so future `hermes update` runs automatically refresh ~/Applications/Hermes.app.
@@ -96,6 +140,7 @@ fi
 if [[ "$LAUNCH" -eq 1 ]]; then
   TARGET="$INSTALLED_APP"
   [[ "$SKIP_INSTALL" -eq 1 ]] && TARGET="$RELEASE_APP"
+  stop_app
   echo "→ Launching $TARGET..."
   open "$TARGET"
 fi
