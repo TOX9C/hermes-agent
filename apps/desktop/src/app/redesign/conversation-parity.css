@@ -1069,6 +1069,15 @@
   padding-bottom: 0.25rem;
 }
 
+/* Seconds beside "Waiting for <model>". */
+:root[data-shell='portal'] .composer-wait-seconds {
+  flex: 0 0 auto;
+  margin-inline-start: 0.5rem;
+  color: var(--portal-text-tertiary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* One bar instead of a row per status: what the agent is doing on the left, then tasks, queue,
    agents and background work as small buttons. An opened one lists its rows above the bar.
    Banners, goals and file previews keep full rows of their own. The wrappers are flattened

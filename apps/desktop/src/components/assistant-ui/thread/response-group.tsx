@@ -371,7 +371,7 @@ export function responseTurnWorkFoldSignature(
       const parts = () => own.map(({ content, id }) => ({ id, parts: Array.isArray(content) ? content : [] }))
 
       const withNotes = (fold: StretchWorkFold): StretchWorkFold => {
-        const notes = foldForRedesign ? foldedNotes(parts(), fold.cutoffs) : {}
+        const notes = foldForRedesign ? foldedNotes(parts()) : {}
 
         return Object.keys(notes).length ? { ...fold, notes } : fold
       }

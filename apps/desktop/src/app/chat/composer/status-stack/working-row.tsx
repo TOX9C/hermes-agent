@@ -4,13 +4,14 @@ import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useState } fro
 
 import { useComposerScope, useComposerSurfaceId } from '@/app/chat/composer/scope'
 import { toolPresentVerb } from '@/components/assistant-ui/tool/run-summary'
+import { formatElapsed, useElapsedSeconds } from '@/components/chat/activity-timer'
 import { AgentOrb } from '@/components/ui/agent-orb'
 import { useI18n } from '@/i18n'
 import { requestOneShot } from '@/lib/oneshot'
 import { sessionCompacting } from '@/store/compaction'
 import { $portalAgentAvatars, resolvePortalAgentAvatar } from '@/store/portal-agent-avatar'
 import { $profileColors } from '@/store/profile'
-import { parseModelLoadWait, parseModelWait, sessionProviderWait } from '@/store/provider-wait'
+import { parseModelLoadWait, parseModelWait, providerWaitSince, sessionProviderWait } from '@/store/provider-wait'
 import { sessionDraftingTool } from '@/store/tool-drafting'
 
 const COMPACTION_LABEL = 'Summarizing thread'
@@ -180,6 +181,15 @@ export function useAgentWorkingAccent(profile?: null | string, connectionId?: nu
   }, [connectionId, profile, profileColors, storedAvatars])
 }
 
+/** How long the model has been silent, counting on. Outside the live label, so a screen reader hears it once. */
+function WaitSeconds({ since }: { since: number }) {
+  return (
+    <span aria-hidden className="composer-wait-seconds" data-slot="composer-wait-seconds">
+      {formatElapsed(useElapsedSeconds(true, undefined, since))}
+    </span>
+  )
+}
+
 interface ComposerWorkingRowProps {
   activePrompt?: string
   activeTodoTitle?: string
@@ -217,6 +227,8 @@ export function ComposerWorkingRow({ activePrompt, activeTodoTitle, sessionId }:
     return claimWorkingKeys(keys)
   }, [sessionId, surfaceId])
 
+  const modelWait = useMemo(() => parseModelWait(providerWait), [providerWait])
+
   const label = useMemo(() => {
     if (compacting) {
       return COMPACTION_LABEL
@@ -228,9 +240,7 @@ export function ComposerWorkingRow({ activePrompt, activeTodoTitle, sessionId }:
         return load.kind === 'load' ? t.assistant.thread.loadingLocalModel(load.model) : t.assistant.thread.processingPrompt
       }
 
-      const wait = parseModelWait(providerWait)
-
-      return wait ? t.assistant.thread.modelWait(wait.model, wait.seconds) : providerWait
+      return modelWait ? t.assistant.thread.waitingForModel(modelWait.model) : providerWait
     }
 
     if (drafting?.name) {
@@ -246,7 +256,7 @@ export function ComposerWorkingRow({ activePrompt, activeTodoTitle, sessionId }:
     }
 
     return t.assistant.thread.thinking
-  }, [activeTodoTitle, compacting, drafting?.name, generatedPromptLabel, providerWait, t.assistant.thread])
+  }, [activeTodoTitle, compacting, drafting?.name, generatedPromptLabel, modelWait, providerWait, t.assistant.thread])
 
   const style = { ['--working-accent' as string]: accent } as CSSProperties
 
@@ -274,6 +284,9 @@ export function ComposerWorkingRow({ activePrompt, activeTodoTitle, sessionId }:
         <span className="aui-wait-label min-w-0 truncate" data-slot="composer-working-label" key={label}>
           {label}
         </span>
+        {modelWait && !compacting && (
+          <WaitSeconds key={providerWait} since={providerWaitSince(sessionId, modelWait.seconds)} />
+        )}
       </span>
     </div>
   )

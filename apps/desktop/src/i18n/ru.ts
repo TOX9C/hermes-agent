@@ -4099,7 +4099,6 @@ export const ruOverrides = {
       worked: 'Работал',
       workedFor: duration => `Работал ${duration}`,
       earlierSteps: count => `Предыдущие шаги: ${count}`,
-      modelWait: (model, seconds) => `Ожидание ${model} · ${seconds} с`,
       turnDuration: duration => `Этот ход занял ${duration}`,
       reviewGroup: count => `${count} ${RU_PLURAL(count, 'проверка', 'проверки', 'проверок')} самоулучшения`,
       today: time => `Сегодня, ${time}`,

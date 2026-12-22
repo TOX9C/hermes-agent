@@ -4911,7 +4911,6 @@ export const en: Translations = {
       worked: 'Worked',
       workedFor: duration => `Worked for ${duration}`,
       earlierSteps: count => (count === 1 ? '1 earlier step' : `${count} earlier steps`),
-      modelWait: (model, seconds) => `Waiting for ${model} · ${seconds}s`,
       work: {
         authorized: name => `Authorized ${name}`,
         checkedConnections: 'Checked connections',

@@ -181,17 +181,17 @@ const keepsCard = (part?: WorkPart): boolean =>
   part?.type === 'tool-call' && keepsWhenWorkFolded({ result: part.result, toolName: part.toolName ?? '' })
 
 /**
- * Per message id, the short progress notes the fold takes with the work around them. The turn's
- * newest text always stays: it is the answer, or what the agent is asking for right now.
+ * Per message id, the short progress notes a folding turn hides: all but the newest text, which is
+ * the answer, or what the agent is asking for right now. Agents write a note or two per step, so
+ * keeping those beside the last few steps would bury the steps.
  */
 export function foldedNotes(
-  messages: readonly { id: string; parts: readonly WorkPart[] }[],
-  cutoffs: Readonly<Record<string, number>>
+  messages: readonly { id: string; parts: readonly WorkPart[] }[]
 ): Record<string, string[]> {
   const texts = messages.flatMap(({ id, parts }) =>
     parts.flatMap(({ text, type }, index) =>
       type === 'text' && typeof text === 'string' && text.trim()
-        ? [{ explains: keepsCard(parts[index + 1]), id, index, text }]
+        ? [{ explains: keepsCard(parts[index + 1]), id, text }]
         : []
     )
   )
@@ -199,8 +199,8 @@ export function foldedNotes(
   const newest = texts.at(-1)?.text
   const notes: Record<string, string[]> = {}
 
-  for (const { explains, id, index, text } of texts) {
-    if (!explains && text !== newest && index <= (cutoffs[id] ?? -1) && text.length <= NOTE_MAX_CHARS && !NOTE_KEEPS_RE.test(text)) {
+  for (const { explains, id, text } of texts) {
+    if (!explains && text !== newest && text.length <= NOTE_MAX_CHARS && !NOTE_KEEPS_RE.test(text)) {
       ;(notes[id] ??= []).push(text)
     }
   }
@@ -579,7 +579,19 @@ export const FoldedMessageMark = memo(function FoldedMessageMark(): ReactNode {
   const fold = use(TurnWorkFoldContext)
   const hidden = useAuiState(s => {
     if (cutoffFor(fold, s.message.id) !== ALL_PARTS) {
-      return false
+      const notes = fold?.folded ? fold.notes[s.message.id] : undefined
+
+      // A bubble of nothing but folded notes, among steps still in view.
+      return (
+        notes !== undefined &&
+        s.message.status?.type === 'complete' &&
+        s.message.content.every(
+          (part, index) =>
+            (part.type === 'text' && (!part.text.trim() || notes.includes(part.text))) ||
+            (part.type === 'tool-call' && isSilentTool(part.toolName)) ||
+            (part.type === 'reasoning' && workFolded(fold!, s.message.id, index))
+        )
+      )
     }
 
     return !(

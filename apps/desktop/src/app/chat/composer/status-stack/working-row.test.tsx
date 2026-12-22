@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { ComposerSurfaceProvider } from '@/app/chat/composer/scope'
 import { I18nProvider } from '@/i18n'
+import { setSessionProviderWait } from '@/store/provider-wait'
 import { $activeSessionId, $busy, $messages } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
 import { $todosBySession } from '@/store/todos'
@@ -128,4 +129,25 @@ it('claims working ownership by surfaceId even before a fresh draft has a runtim
 
   view.unmount()
   await waitFor(() => expect($composerWorkingSessions.get().has('draft-surface')).toBe(false))
+})
+
+it('counts on from a wait notice that the core sends only once', () => {
+  vi.useFakeTimers()
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+
+  try {
+    $busy.set(true)
+    renderStack()
+    act(() => setSessionProviderWait('working-session', '⏳ waiting on codex/gpt-x — 60s waiting for the first stream chunk'))
+    const status = screen.getByRole('status', { name: 'Waiting for gpt-x' })
+    expect(status.textContent).toContain('1:00')
+    act(() => {
+      vi.advanceTimersByTime(65_000)
+    })
+    expect(status.textContent).toContain('2:05')
+  } finally {
+    setSessionProviderWait('working-session', '')
+    focus.mockRestore()
+    vi.useRealTimers()
+  }
 })

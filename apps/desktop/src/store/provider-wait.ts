@@ -4,6 +4,14 @@ const keyFor = (sessionId: string | null | undefined): string => sessionId ?? ''
 
 export const $providerWaitSessions = atom<Record<string, string>>({})
 
+/** When each session's current notice arrived: the core sends its seconds once, so the row counts on from here. */
+const receivedAt = new Map<string, number>()
+
+/** The moment the wait began, from a notice that arrived already `seconds` old. */
+export function providerWaitSince(sessionId: null | string, seconds: number): number {
+  return (receivedAt.get(keyFor(sessionId)) ?? Date.now()) - seconds * 1000
+}
+
 export function sessionProviderWait(sessionId: null | string) {
   return computed($providerWaitSessions, sessions => sessions[keyFor(sessionId)] ?? '')
 }
@@ -20,6 +28,7 @@ export function setSessionProviderWait(sessionId: string | null | undefined, tex
 
     const next = { ...sessions }
     delete next[key]
+    receivedAt.delete(key)
     $providerWaitSessions.set(next)
 
     return
@@ -29,6 +38,7 @@ export function setSessionProviderWait(sessionId: string | null | undefined, tex
     return
   }
 
+  receivedAt.set(key, Date.now())
   $providerWaitSessions.set({ ...sessions, [key]: nextText })
 }
 
@@ -37,6 +47,7 @@ export function clearSessionProviderWait(sessionId: string | null | undefined): 
 }
 
 export function clearAllProviderWaits(): void {
+  receivedAt.clear()
   $providerWaitSessions.set({})
 }
 

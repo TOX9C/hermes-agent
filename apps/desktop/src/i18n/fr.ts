@@ -5424,7 +5424,6 @@ export const frOverrides = {
       worked: 'A travaillé',
       workedFor: duration => `A travaillé pendant ${duration}`,
       earlierSteps: count => (count === 1 ? '1 étape précédente' : `${count} étapes précédentes`),
-      modelWait: (model, seconds) => `En attente de ${model} · ${seconds} s`,
       turnDuration: duration => `Ce tour a duré ${duration}`,
       reviewGroup: count => `${count} révisions d’auto-amélioration`,
       today: time => `Aujourd'hui, ${time}`,

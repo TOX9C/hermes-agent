@@ -48,6 +48,10 @@ describe('a running turn', () => {
     const [fold] = live([reply('a', parts)])
     expect(fold!.notes).toEqual({ a: ['Looking.'] })
 
+    // Notes between the steps still in view fold too: two per step would bury them.
+    const chatty = [call('t0'), ...calls(3, 'b').flatMap((step, index) => [said(`Doing ${index}.`), step])]
+    expect(live([reply('a', chatty)])[0]!.notes).toEqual({ a: ['Doing 0.', 'Doing 1.'] })
+
     // The newest text stays however many steps follow it: it may be what the agent is asking for.
     expect(live([reply('a', [said('Approve the prompt.'), ...calls(8)])])[0]!.notes).toBeUndefined()
   })
