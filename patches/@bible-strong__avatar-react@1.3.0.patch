@@ -20,10 +20,10 @@ index de0a824e99edbbb7a1bfdfa8ba80f9fd272c1497..6b738bfff40a5b82b8b2ea48d657824c
  //# sourceMappingURL=Avatar.d.ts.map
 \ No newline at end of file
 diff --git a/dist/index.js b/dist/index.js
-index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260b979432e 100644
+index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..7bf84c052568b82e1314e0495a5501af74337131 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -2,7 +2,34 @@ import { advanceEngine as e, characterOf as t, createAvatarEngine as n, engineAt
+@@ -2,7 +2,49 @@ import { advanceEngine as e, characterOf as t, createAvatarEngine as n, engineAt
  import { useEffect as _, useId as ae, useImperativeHandle as oe, useLayoutEffect as se, useMemo as v, useRef as y } from "react";
  import { jsx as b, jsxs as x } from "react/jsx-runtime";
  //#region src/Avatar.tsx
@@ -34,32 +34,47 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
 +	} catch {
 +		return !1;
 +	}
-+})(), isDocHidden = () => typeof document < "u" && document.hidden === !0, _rafSet = new Set(), _rafId = null, _visBound = !1, _rafTick = (now) => {
++})(), isDocHidden = () => typeof document < "u" && document.hidden === !0, _rafSet = new Set(), _calmSet = new Set(), _rafId = null, _calmTimer = null, _visBound = !1, _schedule = (calm) => {
++	if (_rafId !== null || _rafSet.size === 0 || isDocHidden()) return;
++	// Hermes: a face that only says "working" redraws at 30fps. Every redraw recomposites the
++	// whole window, so display rate would cost twice as much for the length of a turn.
++	if (calm) {
++		if (_calmTimer === null) _calmTimer = setTimeout(() => {
++			_calmTimer = null, _rafId = requestAnimationFrame(_rafTick);
++		}, 25);
++		return;
++	}
++	if (_calmTimer !== null) clearTimeout(_calmTimer), _calmTimer = null;
++	_rafId = requestAnimationFrame(_rafTick);
++}, _unschedule = () => {
++	if (_calmTimer !== null) clearTimeout(_calmTimer), _calmTimer = null;
++	if (_rafId !== null) cancelAnimationFrame(_rafId), _rafId = null;
++}, _rafTick = (now) => {
 +	_rafId = null;
 +	if (isDocHidden() || _rafSet.size === 0) return;
 +	for (let fn of Array.from(_rafSet)) {
-+		if (!fn(now)) _rafSet.delete(fn);
++		if (!fn(now)) _rafSet.delete(fn), _calmSet.delete(fn);
 +	}
-+	if (_rafSet.size > 0 && !isDocHidden() && _rafId === null) _rafId = requestAnimationFrame(_rafTick);
++	_schedule(_calmSet.size === _rafSet.size);
 +}, _onDocVis = () => {
-+	if (isDocHidden()) {
-+		if (_rafId !== null) cancelAnimationFrame(_rafId), _rafId = null;
-+	} else if (_rafSet.size > 0 && _rafId === null) {
++	if (isDocHidden()) _unschedule();
++	else if (_rafSet.size > 0 && _rafId === null) {
 +		for (let fn of _rafSet) fn(-1);
-+		_rafId = requestAnimationFrame(_rafTick);
++		_schedule();
 +	}
-+}, _addLoop = (fn) => {
++}, _addLoop = (fn, calm) => {
 +	if (!_visBound && typeof document < "u") _visBound = !0, document.addEventListener("visibilitychange", _onDocVis);
 +	_rafSet.add(fn);
-+	if (_rafId === null && !isDocHidden()) _rafId = requestAnimationFrame(_rafTick);
++	if (calm) _calmSet.add(fn);
++	_schedule();
 +}, _removeLoop = (fn) => {
-+	_rafSet.delete(fn);
-+	if (_rafSet.size === 0 && _rafId !== null) cancelAnimationFrame(_rafId), _rafId = null;
++	_rafSet.delete(fn), _calmSet.delete(fn);
++	if (_rafSet.size === 0) _unschedule();
 +}, S = (e, t, n) => {
  	let r = n === void 0 ? void 0 : i(e, n);
  	t === void 0 && r ? s(e, r) : g(e, t ?? "idle");
  }, he = (e) => {
-@@ -23,7 +50,7 @@ var ce = 12, le = 48, ue = 60, de = .1, fe = .05, pe = "filter 300ms ease-out",
+@@ -23,7 +65,7 @@ var ce = 12, le = 48, ue = 60, de = .1, fe = .05, pe = "filter 300ms ease-out",
  	}
  	return t.current.read;
  };
@@ -68,7 +83,7 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
  	let M = ae().replace(/:/g, ""), N = typeof A == "number" && A < le, P = _e ?? f(t.name ?? "avatar"), F = t.body.nodes.length + 2, I = he(s), L = v(() => {
  		let e = n({
  			seed: P,
-@@ -31,34 +58,311 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+@@ -31,34 +73,311 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
  			...I
  		});
  		return p(e, O), S(e, l, g), m(e, C ?? null), h(e, w ?? null), e;
@@ -398,7 +413,7 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
  	}, U = y({
  		state: l,
  		clip: g
-@@ -82,19 +386,50 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+@@ -82,19 +401,50 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
  			ie(L, [W, G]);
  			return;
  		}
@@ -455,7 +470,7 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
  	se(() => {
  		let n = L.state, i = () => {
  			L.state !== n && B.current.onStateChange?.(L.state), n = L.state;
-@@ -105,20 +440,56 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+@@ -105,20 +455,56 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
  			return;
  		}
  		if (T) return;
@@ -492,7 +507,7 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
 +			return !0;
 +		};
 +		let start = () => {
-+			if (!active && c) active = !0, _addLoop(tick);
++			if (!active && c) active = !0, _addLoop(tick, FM);
  		};
 -		o = requestAnimationFrame(d), V.current = () => {
 -			l = void 0, o === null && c && (o = requestAnimationFrame(d));
@@ -520,7 +535,7 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
  		};
  	}, [
  		L,
-@@ -130,8 +501,41 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+@@ -130,8 +516,41 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
  		w,
  		T,
  		O,
@@ -563,7 +578,7 @@ index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260
  	let q = t.style?.outline?.enabled ? t.style.outline : null, { geometry: J, colors: Y, bodyColors: X, transform: xe, spinner: Z } = R, Q = Z?.round ?? 0, $ = Array.from({ length: F }, (e, t) => t);
  	return /* @__PURE__ */ x("svg", {
  		ref: z,
-@@ -144,7 +548,7 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+@@ -144,7 +563,7 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
  			height: A,
  			overflow: "visible",
  			filter: ge ? "grayscale(1)" : void 0,

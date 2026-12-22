@@ -953,55 +953,14 @@
     -webkit-background-clip: border-box !important;
   }
 
-  /* The working strip is an active progress signal. Keep its motion visible even when the
-     system preference disables decorative transitions elsewhere in the shell. */
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-avatar {
+  /* The working strip is an active progress signal, so its avatar keeps moving. A character draws
+     its own working motion; only a still picture (a photo) needs the wobble added here. */
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-avatar:not([data-bible-strong='true']) {
     animation: portal-working-avatar-alive 2.4s ease-in-out infinite !important;
   }
 
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dots {
-    display: inline-grid !important;
-    opacity: 1 !important;
-    animation: portal-working-dots-pulse 1.2s ease-in-out infinite !important;
-  }
-
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dots > span {
-    animation: portal-working-dot-pulse 1.2s ease-in-out infinite !important;
-  }
-
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dot-left {
-    --working-dot-offset: -7px;
-  }
-
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dot-right {
-    --working-dot-offset: 7px;
-  }
-
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .composer-working-label-wrap,
-  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-label {
-    animation: portal-wait-shimmer 1.85s linear infinite !important;
-  }
-}
-
-@keyframes portal-working-dots-pulse {
-  0%,
-  100% {
-    transform: scale(0.92);
-  }
-  50% {
-    transform: scale(1.08);
-  }
-}
-
-@keyframes portal-working-dot-pulse {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: translateX(0) scale(0.78);
-  }
-  50% {
-    opacity: 1;
-    transform: translateX(var(--working-dot-offset, 0)) scale(1.18);
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .composer-working-label-wrap {
+    animation: none !important;
   }
 }
 

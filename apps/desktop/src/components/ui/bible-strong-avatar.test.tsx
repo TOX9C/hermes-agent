@@ -21,6 +21,9 @@ const AGENTS = [
 /** Longer than the turn back to the front that ends every movement. */
 const REST_MS = 300
 
+/** Longer than the pause between two frames of a face that only shows "working". */
+const CALM_FRAME_MS = 30
+
 const rest = () => act(() => void vi.advanceTimersByTime(REST_MS))
 
 function reduceMotion() {
@@ -60,6 +63,10 @@ function installFrameStub() {
       return totalScheduled
     },
     flushNext(timestamp: number) {
+      // A working face waits on a timer between frames.
+      if (active.size === 0) {
+        vi.advanceTimersByTime(CALM_FRAME_MS)
+      }
       const next = active.entries().next().value
       if (!next) {
         return false
@@ -216,6 +223,24 @@ describe('Bible Strong avatar bridge', () => {
       expect(raf.active.size).toBe(1)
     } finally {
       restore()
+      raf.restore()
+    }
+  })
+
+  it('leaves the page idle between the frames of a working face, but not of one being played with', () => {
+    const raf = installFrameStub()
+
+    try {
+      const { rerender } = render(<BibleStrongAvatar lifecycle="working" profile="review" size={34} />)
+      act(() => void raf.flushNext(0))
+      expect(raf.active.size).toBe(0)
+      act(() => void vi.advanceTimersByTime(CALM_FRAME_MS))
+      expect(raf.active.size).toBe(1)
+
+      rerender(<BibleStrongAvatar hovered profile="review" size={34} />)
+      act(() => void raf.flushNext(100))
+      expect(raf.active.size).toBe(1)
+    } finally {
       raf.restore()
     }
   })
