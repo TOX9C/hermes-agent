@@ -17,7 +17,7 @@
   background: var(--portal-surface-field, var(--ui-bg-secondary));
 }
 
-.grokbot-studio-preview-btn {
+.grokbot-studio-preview {
   display: inline-flex;
   width: 6.25rem;
   height: 6.25rem;
@@ -28,27 +28,6 @@
   border: 1px solid var(--portal-stroke-hairline, var(--ui-stroke-tertiary));
   border-radius: 1rem;
   background: var(--portal-surface-stage, var(--ui-background));
-  cursor: pointer;
-  transition: transform 140ms ease, border-color 140ms ease;
-}
-
-.grokbot-studio-preview-btn:hover {
-  border-color: var(--portal-stroke-control, var(--ui-stroke-primary));
-  transform: translateY(-1px);
-}
-
-.grokbot-studio-preview-btn:active {
-  transform: scale(0.96);
-}
-
-.grokbot-studio-preview-btn:focus-visible {
-  outline: var(--portal-focus-ring-width, 2px) solid var(--portal-focus-ring-color, var(--ui-accent));
-  outline-offset: 2px;
-}
-
-.grokbot-studio-preview-svg {
-  width: 5.25rem;
-  height: 5.25rem;
 }
 
 .grokbot-studio-stage-meta {
@@ -176,7 +155,7 @@
 
 .grokbot-studio-shapes {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.375rem;
 }
 
@@ -226,43 +205,6 @@
   line-height: 1.1;
 }
 
-.grokbot-studio-expressions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.375rem;
-}
-
-.grokbot-studio-expr-btn {
-  padding: 0.3125rem 0.6875rem;
-  border: 1px solid var(--portal-stroke-divider, var(--ui-stroke-secondary));
-  border-radius: 999px;
-  background: var(--portal-surface-stage, transparent);
-  color: var(--portal-text-secondary, var(--ui-text-secondary));
-  cursor: pointer;
-  font-size: 0.75rem;
-  font-weight: 500;
-  line-height: 1.25;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
-}
-
-.grokbot-studio-expr-btn:hover {
-  border-color: var(--portal-stroke-control, var(--ui-stroke-primary));
-  background: var(--portal-surface-row-hover, var(--ui-bg-secondary));
-  color: var(--portal-text-primary, var(--ui-text-primary));
-}
-
-.grokbot-studio-expr-btn[aria-pressed='true'] {
-  border-color: var(--portal-surface-brand, var(--ui-text-primary));
-  background: var(--portal-surface-brand, var(--ui-text-primary));
-  color: var(--portal-text-on-brand, var(--ui-background));
-  font-weight: 600;
-}
-
-.grokbot-studio-expr-btn:focus-visible {
-  outline: var(--portal-focus-ring-width, 2px) solid var(--portal-focus-ring-color, var(--ui-accent));
-  outline-offset: 2px;
-}
-
 .grokbot-studio-footer {
   display: flex;
   flex-wrap: wrap;
@@ -291,10 +233,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .grokbot-studio-preview-btn,
   .grokbot-studio-color-btn::before,
-  .grokbot-studio-shape-btn,
-  .grokbot-studio-expr-btn {
+  .grokbot-studio-shape-btn {
     transition: none;
   }
 }

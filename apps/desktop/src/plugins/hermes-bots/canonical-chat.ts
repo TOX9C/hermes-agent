@@ -8,7 +8,8 @@
  * with.
  */
 
-import { BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS, host } from '@hermes/plugin-sdk'
+import * as sdk from '@hermes/plugin-sdk'
+import { host } from '@hermes/plugin-sdk'
 import type { SessionListRow } from '@hermes/plugin-sdk'
 
 import { $botMeta, botMetaKey, botOwner, persistBotMetaSnapshot } from './data'
@@ -131,9 +132,10 @@ async function openStoredBotChat(
 
   // Current SDKs export the Bot-specific budget. The fallback preserves
   // compatibility with older hosts and isolated plugin test harnesses.
-  const hydrationTimeoutMs = Number.isFinite(BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS)
-    ? BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS
-    : 60_000
+  const hydrationTimeoutMs =
+    typeof sdk !== 'undefined' && Number.isFinite(sdk.BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS)
+      ? sdk.BOT_CHAT_SESSION_HYDRATION_TIMEOUT_MS
+      : 60_000
 
   // A profile backend that just woke up can lose the hydration-timeout race
   // even though the session is fine (hermes-agent#89617) — clicking Retry

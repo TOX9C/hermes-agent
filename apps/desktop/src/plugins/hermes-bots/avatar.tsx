@@ -7,12 +7,22 @@
  */
 
 import * as sdk from '@hermes/plugin-sdk'
-import { AgentMark, AgentOrb, blobatarSvg, createBudgetedLoop, profileColor } from '@hermes/plugin-sdk'
+import { profileColor } from '@hermes/plugin-sdk'
 
 import { isBackfilledFacePng } from './avatar-image'
 import type { AvatarAppearance, AvatarShape, BotMeta, FaceMood } from './types'
 
-export { blobatarSvg }
+// Deterministic blob avatars (name → face). Feature-detected: older SDKs
+// without the export fall back to the legacy math-face shapes below.
+export const blobatarSvg = typeof sdk === 'undefined' ? undefined : sdk.blobatarSvg
+// Budgeted render loop (fps cap + observability pause + dormancy + teardown).
+// Feature-detected: older desktops fall back to the hand-rolled clock below.
+const createBudgetedLoop = typeof sdk === 'undefined' ? undefined : sdk.createBudgetedLoop
+// The redesign's circular artwork orb. Feature-detected so older SDKs keep faces everywhere.
+const AgentMark = typeof sdk !== 'undefined' && 'AgentMark' in sdk ? sdk.AgentMark : undefined
+const AgentOrb = typeof sdk !== 'undefined' && 'AgentOrb' in sdk ? sdk.AgentOrb : undefined
+const parseOrbShape = typeof sdk !== 'undefined' && 'parseOrbShape' in sdk ? sdk.parseOrbShape : undefined
+const parseGrokbotShape = typeof sdk !== 'undefined' && 'parseGrokbotShape' in sdk ? sdk.parseGrokbotShape : undefined
 // ── avatars (shape + color + eyes) ──────────────────────────────────────────
 
 // The original flat shapes. Sigils ('sigil-N') and platonic
@@ -1023,8 +1033,7 @@ export function BotFace({
     )
   }
 
-  const parseGrokbot = typeof sdk !== 'undefined' && 'parseGrokbotShape' in sdk ? sdk.parseGrokbotShape : undefined
-  const grokbot = parseGrokbot?.(shape)
+  const grokbot = parseGrokbotShape?.(shape)
 
   if (grokbot && AgentOrb) {
     return (
@@ -1042,8 +1051,7 @@ export function BotFace({
     )
   }
 
-  const parseOrb = typeof sdk !== 'undefined' && 'parseOrbShape' in sdk ? sdk.parseOrbShape : undefined
-  const orb = parseOrb?.(shape)
+  const orb = parseOrbShape?.(shape)
 
   if (orb && AgentOrb) {
     return (

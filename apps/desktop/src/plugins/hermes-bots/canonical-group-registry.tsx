@@ -1,4 +1,5 @@
-import { atom, host, usePortalShell, useQuery, useValue } from '@hermes/plugin-sdk'
+import * as sdk from '@hermes/plugin-sdk'
+import { atom, host, useQuery, useValue } from '@hermes/plugin-sdk'
 import { useEffect, useMemo } from 'react'
 
 import type { CanonicalGroupMessages } from './canonical-group-locales'
@@ -266,6 +267,8 @@ async function listGatewayGroupRooms(route: CanonicalGroupRoute, hostWide: boole
 }
 
 const ROOMS_KEY = [ID, 'gateway-group-rooms']
+// Older hosts' SDK has no shell read: they run the classic shell.
+const usePortalShell = 'usePortalShell' in sdk ? sdk.usePortalShell : undefined
 
 /** Gateway Group Chats for the Bots roster, kept current without a refresh
  *  button: re-read on a poll, on every socket/source change and after a

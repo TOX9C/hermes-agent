@@ -89,6 +89,7 @@ const WaitGlyph: FC<{ portal: boolean; prolonged: boolean }> = ({ portal }) => {
       <AgentOrb
         className="aui-wait-avatar"
         connectionId={scope.connectionId}
+        mood="working"
         profile={scope.profile || undefined}
         size={22}
       />

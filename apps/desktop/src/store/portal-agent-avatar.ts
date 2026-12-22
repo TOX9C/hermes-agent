@@ -1,5 +1,6 @@
 import { atom } from 'nanostores'
 
+import { isBibleStrongCharacterId } from '@/components/ui/bible-strong-characters'
 import {
   formatGrokbotShape,
   type GrokbotAvatarConfig,
@@ -115,6 +116,7 @@ function sanitizeGrokbotConfig(value: unknown): GrokbotAvatarConfig | null {
     : 'calm'
 
   return {
+    ...(isBibleStrongCharacterId(raw.character) ? { character: raw.character } : {}),
     shape: raw.shape as GrokbotAvatarConfig['shape'],
     expression,
     color: normalizeGrokbotHex(typeof raw.color === 'string' ? raw.color : null),

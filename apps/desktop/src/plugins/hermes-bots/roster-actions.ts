@@ -24,6 +24,7 @@ import { isStaleBotChatTile, notifyBotOpenFailure, openBotCanonicalChat, prepare
 import type { BotChatOpenIntent } from './canonical-chat'
 import { $botMeta, $lastRoster, botActivitySession, botRosterKey, botSelectionKey } from './data'
 import { $groupChats, $groupChatWorkspace } from './group-chat'
+import { openGroupChat } from './group-chat-view'
 import { liveGroupChatNames } from './group-membership'
 import { closeGroupChatMainTab, groupOpenOrigin } from './group-panes'
 import { displayName } from './labels'
@@ -842,7 +843,7 @@ export async function openRosterBot(
       return
     }
 
-    void import('./group-chat-view').then(m => m.openGroupChat(currentGroup, groupOpenOrigin(currentGroup)))
+    openGroupChat(currentGroup, groupOpenOrigin(currentGroup))
   }
 
   const fronted = focusExistingBotTab(bot)

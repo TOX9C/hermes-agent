@@ -51,6 +51,7 @@ const widestCellPx = () => {
 it('bounds each artwork cell to the same small size whether Advanced is open or closed', () => {
   render(<EditProfileDialog bot={bot} onClose={vi.fn()} open />)
 
+  fireEvent.click(screen.getByRole('button', { name: 'Artwork' }))
   const closedCell = widestCellPx()
 
   fireEvent.click(screen.getByRole('button', { name: /advanced/i }))

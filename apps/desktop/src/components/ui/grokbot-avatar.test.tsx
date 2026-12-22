@@ -1,27 +1,22 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AgentOrb } from '@/components/ui/agent-orb'
+import { BIBLE_STRONG_CHARACTERS } from '@/components/ui/bible-strong-characters'
 import {
-  computeGrokbotFrame,
   defaultGrokbotFor,
-  eyeShapePath,
   formatGrokbotShape,
   GROKBOT_COLORS,
-  GROKBOT_EXPRESSIONS,
-  GROKBOT_SHAPES,
   parseGrokbotShape,
-  renderGrokbotSvgString
+  randomGrokbotConfig
 } from '@/components/ui/grokbot-avatar-model'
 import { GrokbotAvatarStudio } from '@/components/ui/grokbot-avatar-studio'
-import {
-  $portalAgentAvatars,
-  $portalAgentPhotos,
-  resolvePortalAgentAvatar,
-  setPortalAgentAvatar
-} from '@/store/portal-agent-avatar'
+import { $portalAgentAvatars, $portalAgentPhotos, setPortalAgentAvatar } from '@/store/portal-agent-avatar'
 import { $profileColors } from '@/store/profile'
+
+const shown = (container: HTMLElement) =>
+  container.querySelector('[data-slot="bible-strong-avatar"]')?.getAttribute('data-character-id')
 
 beforeEach(() => {
   window.localStorage.clear()
@@ -30,121 +25,80 @@ beforeEach(() => {
   $profileColors.set({})
 })
 
-afterEach(() => {
-  cleanup()
-})
+afterEach(cleanup)
 
-describe('Grokbot animated avatar engine', () => {
-  it('round-trips grokbot shape tokens cleanly', () => {
-    const token = formatGrokbotShape({ shape: 'drop', expression: 'curious', color: '#ef4444', glow: true })
-    expect(token).toBe('grokbot:drop:curious:ef4444')
-    expect(parseGrokbotShape(token)).toEqual({
-      shape: 'drop',
-      expression: 'curious',
-      color: '#ef4444',
-      glow: true
-    })
+describe('avatar token', () => {
+  it('round-trips every character and colour', () => {
+    for (const { id: character } of BIBLE_STRONG_CHARACTERS) {
+      for (const { hex: color } of GROKBOT_COLORS) {
+        for (const glow of [true, false]) {
+          const config = { character, color, expression: 'calm', glow, shape: 'drop' } as const
 
-    const flat = formatGrokbotShape({ shape: 'cloud', expression: 'happy', color: '#ff6700', glow: false })
-    expect(flat).toBe('grokbot:cloud:happy:ff6700:flat')
-    expect(parseGrokbotShape(flat)).toEqual({
-      shape: 'cloud',
-      expression: 'happy',
+          expect(parseGrokbotShape(formatGrokbotShape(config))).toEqual(config)
+        }
+      }
+    }
+  })
+
+  it('still reads a token an older build saved, and refuses what is not one', () => {
+    expect(parseGrokbotShape('grokbot:cloud:happy:ff6700:flat')).toEqual({
       color: '#ff6700',
-      glow: false
+      expression: 'happy',
+      glow: false,
+      shape: 'cloud'
     })
-
     expect(parseGrokbotShape('orb:30')).toBeNull()
     expect(parseGrokbotShape('grokbot:invalid:calm:ef4444')).toBeNull()
   })
 
-  it('produces valid sphere-projected frames and cut-out SVG across all shapes and expressions', () => {
-    for (const shape of GROKBOT_SHAPES) {
-      for (const expression of GROKBOT_EXPRESSIONS) {
-        const idle = computeGrokbotFrame(shape.id, expression.id, 'idle', 2.4, 0.5)
-        const working = computeGrokbotFrame(shape.id, expression.id, 'working', 1.1, 0.2)
+  it('randomizes to a different character and colour', () => {
+    const before = defaultGrokbotFor('poteto')
+    const after = randomGrokbotConfig(before)
 
-        expect(eyeShapePath(idle.leftEye, idle.activeExpression, 'left')).toContain('M ')
-        expect(eyeShapePath(idle.rightEye, idle.activeExpression, 'right')).toContain('M ')
-        expect(eyeShapePath(working.leftEye, working.activeExpression, 'left')).toContain('M ')
-        expect(working.leftEye.rx).toBeGreaterThan(0)
-        expect(working.rightEye.ry).toBeGreaterThan(0)
-      }
-    }
-
-    const svg = renderGrokbotSvgString({ shape: 'drop', expression: 'calm', color: '#ef4444', glow: true }, 256)
-    expect(svg).toContain('mask="url(#gb-eye-mask)"')
-    expect(svg).toContain('#ef4444')
+    expect(after.character).not.toBe(before.character)
+    expect(after.color).not.toBe(before.color)
   })
+})
 
-  it('assigns curated named presets and deterministic defaults for arbitrary agents', () => {
-    expect(defaultGrokbotFor('yolk')).toMatchObject({ shape: 'drop', color: '#ef4444' })
-    expect(defaultGrokbotFor('poteto')).toMatchObject({ shape: 'cloud', color: '#ff6700' })
-
-    const first = defaultGrokbotFor('custom-agent-xyz')
-    const second = defaultGrokbotFor('custom-agent-xyz')
-    expect(first).toEqual(second)
-  })
-
-  it('renders animated Grokbot SVG through AgentOrb and lets custom photos still win', () => {
-    setPortalAgentAvatar('yolk', {
-      grokbot: { shape: 'drop', expression: 'curious', color: '#ef4444', glow: true }
-    })
-
-    const resolved = resolvePortalAgentAvatar('yolk', $portalAgentAvatars.get(), $profileColors.get())
-    expect(resolved.grokbot).toEqual({ shape: 'drop', expression: 'curious', color: '#ef4444', glow: true })
-
-    const { container, rerender } = render(<AgentOrb mood="working" profile="yolk" size={44} />)
-    const orb = container.querySelector('[data-slot="agent-orb"]')
-    expect(orb?.getAttribute('data-grokbot')).toBe('true')
-    const svg = container.querySelector('[data-slot="grokbot-avatar"]')
-    expect(svg?.getAttribute('data-grokbot-shape')).toBe('drop')
-    expect(svg?.getAttribute('data-grokbot-mood')).toBe('working')
-
-    // Uploaded custom photo still overrides Grokbot silhouette cleanly
-    const photo = 'data:image/png;base64,custom-photo'
-    rerender(<AgentOrb image={photo} profile="yolk" size={44} />)
-    expect(container.querySelector('[data-slot="grokbot-avatar"]')).toBeNull()
-    expect(container.querySelector('.portal-agent-orb-photo')?.getAttribute('src')).toBe(photo)
-  })
-
-  it('GrokbotAvatarStudio allows picking shapes, expressions, colors, and preview moods', () => {
+describe('GrokbotAvatarStudio', () => {
+  function open(profile: string) {
     const onChange = vi.fn()
-    const onApplyAll = vi.fn()
+    const view = render(<GrokbotAvatarStudio active onChange={onChange} profile={profile} value={null} />)
 
-    render(
-      <GrokbotAvatarStudio
-        active
-        onApplyAll={onApplyAll}
-        onChange={onChange}
-        profile="poteto"
-        value={{ shape: 'cloud', expression: 'happy', color: '#ff6700', glow: true }}
-      />
-    )
+    return { onChange, view }
+  }
 
-    expect(screen.getByRole('group', { name: 'Bot shape' }).querySelectorAll('button')).toHaveLength(
-      GROKBOT_SHAPES.length
-    )
-    expect(screen.getByRole('group', { name: 'Bot color' }).querySelectorAll('button')).toHaveLength(
-      GROKBOT_COLORS.length
-    )
-    expect(screen.getByRole('group', { name: 'Bot expression' }).querySelectorAll('button')).toHaveLength(
-      GROKBOT_EXPRESSIONS.length
-    )
+  it('opens on the face the agent already has', () => {
+    const { container } = render(<AgentOrb profile="poteto" size={44} />)
+    const current = shown(container)
+    cleanup()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cat' }))
-    expect(onChange).toHaveBeenCalledWith({ shape: 'cat', expression: 'happy', color: '#ff6700', glow: true })
+    open('poteto')
+    const pressed = within(screen.getByRole('group', { name: 'Character' })).getByRole('button', { pressed: true })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Playful' }))
-    expect(onChange).toHaveBeenCalledWith({ shape: 'cloud', expression: 'playful', color: '#ff6700', glow: true })
+    expect(shown(pressed)).toBe(current)
+  })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Emerald' }))
-    expect(onChange).toHaveBeenCalledWith({ shape: 'cloud', expression: 'happy', color: '#09c97b', glow: true })
+  it('makes a picked character and colour the face the rest of the app draws', () => {
+    const { onChange } = open('poteto')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Working' }))
-    expect(screen.getByRole('button', { name: 'Working' }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Nova' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Violet' }))
+    expect(onChange).toHaveBeenCalledTimes(2)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Apply to all agents' }))
-    expect(onApplyAll).toHaveBeenCalledTimes(1)
+    const [[picked]] = onChange.mock.calls
+    cleanup()
+    setPortalAgentAvatar('poteto', { grokbot: picked })
+
+    expect(shown(render(<AgentOrb profile="poteto" size={44} />).container)).toBe('nova')
+  })
+
+  it('lets an uploaded photo win over the character', () => {
+    setPortalAgentAvatar('poteto', { grokbot: defaultGrokbotFor('poteto') })
+    const photo = 'data:image/png;base64,custom-photo'
+    const { container } = render(<AgentOrb image={photo} profile="poteto" size={44} />)
+
+    expect(shown(container)).toBeUndefined()
+    expect(container.querySelector('.portal-agent-orb-photo')?.getAttribute('src')).toBe(photo)
   })
 })

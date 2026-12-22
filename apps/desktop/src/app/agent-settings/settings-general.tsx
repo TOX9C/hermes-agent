@@ -464,7 +464,7 @@ export function PortalAvatarRow({
         continue
       }
 
-      const preset = name === profile && resolved.grokbot ? resolved.grokbot : defaultGrokbotFor(name)
+      const preset = name === profile && resolved.grokbot?.character ? resolved.grokbot : defaultGrokbotFor(name)
       tasks.push(
         persistPortalAgentAppearance(
           { connectionId, profile: name },

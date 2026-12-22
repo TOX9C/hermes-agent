@@ -13,6 +13,30 @@ import {
 import { $portalAgentAvatars, $portalAgentPhotos, setPortalAgentAvatar } from '@/store/portal-agent-avatar'
 import { $profileColors } from '@/store/profile'
 
+const AGENTS = [
+  'default', 'chief', 'dev-1', 'dev-2', 'dev-3', 'dev-lead', 'dr-eggbot-v2', 'dusty', 'poteto', 'research', 'review',
+  'uni-scout'
+]
+
+/** Longer than the turn back to the front that ends every movement. */
+const REST_MS = 300
+
+const rest = () => act(() => void vi.advanceTimersByTime(REST_MS))
+
+function reduceMotion() {
+  const original = window.matchMedia
+  window.matchMedia = ((query: string) => ({
+    addEventListener: () => undefined,
+    matches: query.includes('reduced-motion'),
+    media: query,
+    removeEventListener: () => undefined
+  })) as unknown as typeof window.matchMedia
+
+  return () => {
+    window.matchMedia = original
+  }
+}
+
 function installFrameStub() {
   let nextId = 0
   let totalScheduled = 0
@@ -53,6 +77,7 @@ function installFrameStub() {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   window.localStorage.clear()
   $portalAgentAvatars.set({})
   $portalAgentPhotos.set({})
@@ -78,20 +103,9 @@ describe('Bible Strong avatar bridge', () => {
     expect(BIBLE_STRONG_CHARACTER_REGISTRY.onee.name).toBe('Onee')
     expect(BIBLE_STRONG_CHARACTER_REGISTRY.strobi.body.primary.type).toBe('sphere')
 
-    expect(bibleStrongCharacterFor('default')).toMatchObject({
-      id: 'strobi',
-      character: BIBLE_STRONG_CHARACTER_REGISTRY.strobi
-    })
-    expect(bibleStrongCharacterFor('Chief of Staff').id).toBe('onee')
-    expect(bibleStrongCharacterFor('Yolk').id).toBe('cubee')
-    expect(bibleStrongCharacterFor('Dusty').id).toBe('cloudee')
-    expect(
-      new Set(
-        ['Poteto', 'Chief of Staff', 'Yolk', 'Mochi', 'Dusty', 'Research', 'Review', 'Hoot'].map(
-          profile => bibleStrongCharacterFor(profile).id
-        )
-      ).size
-    ).toBe(8)
+    // The agents people actually have side by side never share a face.
+    const looks = AGENTS.map(profile => bibleStrongCharacterFor(profile))
+    expect(new Set(looks.map(look => `${look.id}:${look.color}`)).size).toBe(AGENTS.length)
     expect(bibleStrongCharacterFor('same-profile')).toEqual(bibleStrongCharacterFor('same-profile'))
   })
 
@@ -126,7 +140,19 @@ describe('Bible Strong avatar bridge', () => {
     const runtime = container.querySelector('svg[role="img"]')
     expect(runtime).toBeTruthy()
     expect(runtime?.querySelector('[data-part="body"]')).toBeTruthy()
-    expect(container.querySelector('[data-slot="grokbot-avatar"]')?.getAttribute('data-grokbot-shape')).toBe('drop')
+  })
+
+  it('draws the picked character in the picked colour, with eyes that show on it', () => {
+    setPortalAgentAvatar('writer', {
+      grokbot: { character: 'nova', shape: 'drop', expression: 'calm', color: '#dbe2f5', glow: true }
+    })
+
+    const { container } = render(<AgentOrb profile="writer" size={48} />)
+    const markup = container.querySelector('svg[role="img"]')?.outerHTML ?? ''
+
+    expect(container.querySelector('[data-slot="bible-strong-avatar"]')?.getAttribute('data-character-id')).toBe('nova')
+    expect(markup).toContain('#dbe2f5')
+    expect(markup).toContain('#111316')
   })
 
   it('uses a repository character for an ordinary profile without a legacy token', () => {
@@ -136,7 +162,7 @@ describe('Bible Strong avatar bridge', () => {
     expect(container.querySelector('[data-slot="agent-orb"]')?.getAttribute('data-avatar-index')).toBeNull()
   })
 
-  it('keeps idle avatars paused and wakes the published runtime when selected onscreen', () => {
+  it('rests while idle, greets once when selected, then rests again while still selected', () => {
     const raf = installFrameStub()
 
     try {
@@ -166,7 +192,8 @@ describe('Bible Strong avatar bridge', () => {
       expect(secondFrame).toBeTruthy()
       expect(secondFrame).not.toBe(firstFrame)
 
-      rerender(<BibleStrongAvatar profile="review" selected={false} size={88} />)
+      act(() => void vi.advanceTimersByTime(700))
+      rest()
       expect(raf.active.size).toBe(0)
       expect(container.querySelector('[data-slot="bible-strong-avatar"]')?.getAttribute('data-motion-active')).toBeNull()
     } finally {
@@ -174,23 +201,63 @@ describe('Bible Strong avatar bridge', () => {
     }
   })
 
-  it('allows explicit selection to animate even when the system requests reduced motion', () => {
+  it('moves under reduced motion only to say the agent is working', () => {
     const raf = installFrameStub()
-    const originalMatchMedia = window.matchMedia
-    window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia
+    const restore = reduceMotion()
 
     try {
-      render(<BibleStrongAvatar profile="review" selected size={88} />)
+      const { rerender } = render(<BibleStrongAvatar profile="review" selected size={88} />)
+      expect(raf.active.size).toBe(0)
 
-      expect(raf.totalScheduled).toBeGreaterThan(0)
+      rerender(<BibleStrongAvatar hovered profile="review" size={88} />)
+      expect(raf.active.size).toBe(0)
+
+      rerender(<BibleStrongAvatar lifecycle="working" profile="review" size={88} />)
       expect(raf.active.size).toBe(1)
     } finally {
-      window.matchMedia = originalMatchMedia
+      restore()
       raf.restore()
     }
   })
 
-  it('pauses selected avatars while offscreen and resumes when intersecting again', () => {
+  it('comes to rest facing the front, not on whatever frame it stopped at', () => {
+    const raf = installFrameStub()
+
+    try {
+      const { container, rerender } = render(<BibleStrongAvatar profile="review" size={88} />)
+      // React names each mount's clip paths afresh.
+      const drawn = () => container.querySelector('svg[role="img"]')?.innerHTML.replace(/_r_\w+_/g, 'id')
+      const opening = drawn()
+
+      rerender(<BibleStrongAvatar lifecycle="thinking" profile="review" size={88} />)
+      act(() => {
+        for (let frame = 0; frame < 40; frame += 1) {
+          raf.flushNext(frame * 50)
+        }
+      })
+      expect(drawn()).not.toBe(opening)
+
+      rerender(<BibleStrongAvatar profile="review" size={88} />)
+      rest()
+      expect(drawn()).toBe(opening)
+      expect(raf.active.size).toBe(0)
+    } finally {
+      raf.restore()
+    }
+  })
+
+  it('never moves a still picture of a character', () => {
+    const raf = installFrameStub()
+
+    try {
+      render(<BibleStrongAvatar characterId="nova" hovered lifecycle="working" selected size={34} still />)
+      expect(raf.totalScheduled).toBe(0)
+    } finally {
+      raf.restore()
+    }
+  })
+
+  it('pauses working avatars while offscreen and resumes when intersecting again', () => {
     const raf = installFrameStub()
     const originalIntersectionObserver = globalThis.IntersectionObserver
     let emitIntersection: ((isIntersecting: boolean) => void) | undefined
@@ -215,7 +282,7 @@ describe('Bible Strong avatar bridge', () => {
     } as unknown as typeof IntersectionObserver
 
     try {
-      render(<BibleStrongAvatar profile="review" selected size={88} />)
+      render(<BibleStrongAvatar lifecycle="working" profile="review" size={88} />)
 
       expect(raf.active.size).toBe(0)
 
@@ -227,6 +294,7 @@ describe('Bible Strong avatar bridge', () => {
       act(() => {
         emitIntersection?.(false)
       })
+      rest()
       expect(raf.active.size).toBe(0)
     } finally {
       globalThis.IntersectionObserver = originalIntersectionObserver
@@ -235,7 +303,6 @@ describe('Bible Strong avatar bridge', () => {
   })
 
   it('plays gestureToken as a bounded burst without latching motion', () => {
-    vi.useFakeTimers()
     const raf = installFrameStub()
 
     try {
@@ -254,6 +321,7 @@ describe('Bible Strong avatar bridge', () => {
       })
 
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
 
       rerender(
@@ -263,6 +331,7 @@ describe('Bible Strong avatar bridge', () => {
       )
 
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
 
       rerender(
@@ -283,6 +352,7 @@ describe('Bible Strong avatar bridge', () => {
         vi.advanceTimersByTime(300)
       })
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
     } finally {
       raf.restore()
@@ -290,7 +360,6 @@ describe('Bible Strong avatar bridge', () => {
   })
 
   it('decouples hover and focus, avoids tabindex focus traps, and bounds click motion', () => {
-    vi.useFakeTimers()
     const raf = installFrameStub()
 
     try {
@@ -299,6 +368,7 @@ describe('Bible Strong avatar bridge', () => {
 
       expect(bridge.getAttribute('tabindex')).toBeNull()
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
 
       fireEvent.pointerEnter(bridge)
@@ -312,12 +382,14 @@ describe('Bible Strong avatar bridge', () => {
 
       fireEvent.blur(bridge)
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
 
       fireEvent.pointerEnter(bridge)
       expect(bridge.getAttribute('data-motion-active')).toBe('true')
       fireEvent.pointerCancel(bridge)
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
 
       fireEvent.click(bridge)
@@ -328,6 +400,7 @@ describe('Bible Strong avatar bridge', () => {
         vi.advanceTimersByTime(700)
       })
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
     } finally {
       raf.restore()
@@ -365,7 +438,8 @@ describe('Bible Strong avatar bridge', () => {
       const hero = render(<AgentOrb profile="review" selected size={88} />)
       expect(activePointerMove.size).toBe(1)
 
-      hero.rerender(<AgentOrb profile="review" selected={false} size={88} />)
+      act(() => void vi.advanceTimersByTime(700))
+      rest()
       expect(activePointerMove.size).toBe(0)
     } finally {
       window.addEventListener = originalAdd
@@ -418,6 +492,7 @@ describe('Bible Strong avatar bridge', () => {
       const bridge = container.querySelector('[data-slot="bible-strong-avatar"]')!
 
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
       expect(activePointerMove.size).toBe(0)
 
@@ -434,6 +509,7 @@ describe('Bible Strong avatar bridge', () => {
       act(() => {
         emitIntersection?.(false)
       })
+      rest()
       expect(raf.active.size).toBe(0)
 
       act(() => {
@@ -447,36 +523,12 @@ describe('Bible Strong avatar bridge', () => {
 
       rerender(<AgentOrb focused={false} hovered={false} profile="review" />)
       expect(bridge.getAttribute('data-motion-active')).toBeNull()
+      rest()
       expect(raf.active.size).toBe(0)
     } finally {
       globalThis.IntersectionObserver = originalIntersectionObserver
       window.addEventListener = originalAdd
       window.removeEventListener = originalRemove
-      raf.restore()
-    }
-  })
-
-  it('allows explicit row hover to animate under reduced motion while keeping idle paused', () => {
-    const raf = installFrameStub()
-    const originalMatchMedia = window.matchMedia
-    window.matchMedia = (() => ({ matches: true })) as unknown as typeof window.matchMedia
-
-    try {
-      const { container, rerender } = render(<AgentOrb profile="review" size={44} />)
-      expect(raf.totalScheduled).toBe(0)
-      expect(raf.active.size).toBe(0)
-
-      rerender(<AgentOrb hovered profile="review" size={44} />)
-      expect(container.querySelector('[data-slot="bible-strong-avatar"]')?.getAttribute('data-motion-active')).toBe(
-        'true'
-      )
-      expect(raf.active.size).toBe(1)
-
-      rerender(<AgentOrb hovered={false} profile="review" size={44} />)
-      expect(container.querySelector('[data-slot="bible-strong-avatar"]')?.getAttribute('data-motion-active')).toBeNull()
-      expect(raf.active.size).toBe(0)
-    } finally {
-      window.matchMedia = originalMatchMedia
       raf.restore()
     }
   })

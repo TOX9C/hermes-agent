@@ -16,7 +16,7 @@
  */
 
 import type * as HermesSdk from '@hermes/plugin-sdk'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import * as sessionsApi from '@/api/sessions'
@@ -1512,9 +1512,9 @@ it('offers Disband for a Desktop-run group chat, matching its header action', as
   expect(onDisband).toHaveBeenCalledExactlyOnceWith({ name: 'Local team', members })
 })
 
-it('animates an AgentOrb-backed BotRow avatar on row hover and focus while keeping warmProfile intact', () => {
+it('animates an AgentOrb-backed BotRow avatar on row hover and focus while keeping warmProfile intact', async () => {
   const bot: RosterRow = { name: 'orb-bot' }
-  $botMeta.set({ [botMetaKey(bot)]: { shape: 'orb:12' } })
+  $botMeta.set({ [botMetaKey(bot)]: { shape: 'grokbot:drop:calm:ef4444:nova' } })
   const row = renderRow(bot)
   const avatar = row.querySelector<HTMLElement>('[data-slot="bible-strong-avatar"]')!
 
@@ -1526,11 +1526,11 @@ it('animates an AgentOrb-backed BotRow avatar on row hover and focus while keepi
   expect(avatar.getAttribute('data-motion-active')).toBe('true')
 
   fireEvent.pointerLeave(row)
-  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+  await waitFor(() => expect(avatar.getAttribute('data-motion-active')).toBeNull())
 
   fireEvent.focus(row)
   expect(avatar.getAttribute('data-motion-active')).toBe('true')
 
   fireEvent.blur(row)
-  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+  await waitFor(() => expect(avatar.getAttribute('data-motion-active')).toBeNull())
 })

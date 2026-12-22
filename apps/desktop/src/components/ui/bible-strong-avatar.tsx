@@ -23,19 +23,15 @@ import oneeDefinition from '@/assets/bible-strong/onee.avatar.json'
 import strobiDefinition from '@/assets/bible-strong/Strobi.avatar.json'
 import suneeDefinition from '@/assets/bible-strong/sunee.avatar.json'
 import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
+import { useMediaQuery } from '@/hooks/use-media-query'
 import { normalizeProfileKey } from '@/store/profile'
 
-export type BibleStrongCharacterId =
-  | 'citrus'
-  | 'cloudee'
-  | 'cubee'
-  | 'freddy'
-  | 'grok-bot'
-  | 'kirby'
-  | 'nova'
-  | 'onee'
-  | 'strobi'
-  | 'sunee'
+import {
+  type BibleStrongCharacterId,
+  type CharacterLook,
+  defaultCharacterLook,
+  hashProfile
+} from './bible-strong-characters'
 
 const RAW_CHARACTER_DEFINITIONS: Readonly<Record<BibleStrongCharacterId, unknown>> = {
   citrus: citrusDefinition,
@@ -84,33 +80,6 @@ const WRAPPER_BASE_STYLE: CSSProperties = {
 
 const CONTENTS_STYLE: CSSProperties = { display: 'contents' }
 
-const CHARACTER_IDS = [
-  'strobi',
-  'freddy',
-  'citrus',
-  'nova',
-  'grok-bot',
-  'sunee',
-  'kirby',
-  'cloudee',
-  'cubee',
-  'onee'
-] as const satisfies readonly BibleStrongCharacterId[]
-
-const PROFILE_CHARACTER_OVERRIDES: Readonly<Record<string, BibleStrongCharacterId>> = {
-  'agent-inbox': 'citrus',
-  chief: 'onee',
-  'chief-of-staff': 'onee',
-  default: 'strobi',
-  dusty: 'cloudee',
-  hermes: 'strobi',
-  hoot: 'freddy',
-  mochi: 'nova',
-  poteto: 'kirby',
-  research: 'grok-bot',
-  review: 'sunee',
-  yolk: 'cubee'
-}
 const CATALOGUE_STATES = new Set(stateNames)
 
 /** Matches `@bible-strong/avatar-react`'s compact cutoff so tiny chrome skips global pointer tracking. */
@@ -122,6 +91,16 @@ const GESTURE_ACTIVE_MS: Readonly<Record<GestureName, number>> = {
   nod: 560,
   spin: 960
 }
+
+/** How long a face takes to turn back to the front before its motion stops. */
+const SETTLE_MS = 260
+
+/** States that say "this agent is doing something". Only these move on their own, and they keep
+ *  moving under reduced motion: the movement is the status, not decoration. */
+const WORKING_STATES = new Set([
+  'coding', 'computing', 'controlling', 'dictating', 'listening', 'progress', 'reading', 'receiving', 'running',
+  'searching', 'sending', 'spawning', 'streaming', 'thinking', 'uploading', 'waking', 'working', 'writing'
+])
 
 const LIFECYCLE_TO_STATE: Readonly<Record<string, string>> = {
   idle: 'idle',
@@ -194,27 +173,42 @@ const normalizeSignal = (value: string | undefined): string =>
     .toLowerCase()
     .replace(/[\s-]+/g, '_') ?? ''
 
-const hashProfile = (profile: string): number => {
-  let hash = 2166136261
+/** Eyes that read on a body of any colour: white on a dark one, ink on a light one. */
+function eyesOn(body: string): AvatarCharacter['colors']['eyes'] {
+  const [r, g, b] = [1, 3, 5].map(at => Number.parseInt(body.slice(at, at + 2), 16))
 
-  for (let index = 0; index < profile.length; index += 1) {
-    hash = Math.imul(hash ^ profile.charCodeAt(index), 16777619)
-  }
-
-  return hash >>> 0
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 135 ? '#ffffff' : '#111316'
 }
 
-/** Resolve a stable repository character for a Hermes profile. */
-export function bibleStrongCharacterFor(profile?: null | string): {
-  id: BibleStrongCharacterId
-  character: AvatarCharacter
-} {
-  const key = normalizeProfileKey(profile)
-    .toLowerCase()
-    .replace(/[\s_]+/g, '-')
-  const id = PROFILE_CHARACTER_OVERRIDES[key] ?? CHARACTER_IDS[hashProfile(key) % CHARACTER_IDS.length]
+const recolored = new Map<string, AvatarCharacter>()
 
-  return { id, character: BIBLE_STRONG_CHARACTER_REGISTRY[id] }
+/** The character itself, or a cached copy with another body colour. */
+function characterIn(look: CharacterLook): AvatarCharacter {
+  const base = resolveCharacter(look.id)
+
+  if (look.color.toLowerCase() === base.colors.body.toLowerCase()) {
+    return base
+  }
+
+  const key = `${look.id}:${look.color}`
+  const cached = recolored.get(key)
+
+  if (cached) {
+    return cached
+  }
+
+  const body = look.color as AvatarCharacter['colors']['body']
+  const character: AvatarCharacter = { ...base, colors: { ...base.colors, body, eyes: eyesOn(body) } }
+  recolored.set(key, character)
+
+  return character
+}
+
+/** The face an agent has when nobody picked one for it. */
+export function bibleStrongCharacterFor(profile?: null | string): CharacterLook & { character: AvatarCharacter } {
+  const look = defaultCharacterLook(normalizeProfileKey(profile))
+
+  return { ...look, character: characterIn(look) }
 }
 
 /** Translate Hermes lifecycle and reaction names into the reference runtime catalogue. */
@@ -234,6 +228,8 @@ export function mapHermesAvatarSignals(
 export interface BibleStrongAvatarProps {
   profile?: null | string
   characterId?: BibleStrongCharacterId
+  /** Body colour (`#rrggbb`); omit for the character's own. */
+  color?: string
   lifecycle?: string
   reaction?: string
   gesture?: GestureName | null
@@ -242,12 +238,43 @@ export interface BibleStrongAvatarProps {
   hovered?: boolean
   focused?: boolean
   size?: number | string
+  /** Never moves: a picture of the character, for pickers. */
+  still?: boolean
   className?: string
   style?: CSSProperties
   ariaLabel?: string
   followPointer?: boolean
-  legacyShape?: string
   children?: ReactNode
+}
+
+const FACING_FRONT = [0, 0] as const
+
+/**
+ * Brings a face to rest instead of stopping it mid-glance. The runtime's `paused` holds whatever
+ * frame it is on, which can be eyes at the edge of the head, so when motion ends the face first
+ * turns to the front, then a new epoch remounts the renderer on the character's opening pose.
+ */
+function useRestingFace(moving: boolean): { epoch: number; settling: boolean } {
+  const [state, setState] = useState({ epoch: 0, moving, settling: false })
+
+  if (state.moving !== moving) {
+    setState({ epoch: state.epoch, moving, settling: !moving })
+  }
+
+  useEffect(() => {
+    if (!state.settling) {
+      return
+    }
+
+    const timer = window.setTimeout(
+      () => setState(current => ({ ...current, epoch: current.epoch + 1, settling: false })),
+      SETTLE_MS
+    )
+
+    return () => window.clearTimeout(timer)
+  }, [state.settling])
+
+  return state
 }
 
 /** Thin renderer bridge around the published Bible Strong runtime. */
@@ -256,17 +283,18 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
   characterId,
   children,
   className,
+  color,
   focused = false,
   followPointer = true,
   gesture,
   gestureToken,
   hovered = false,
-  legacyShape,
   lifecycle = 'idle',
   profile,
   reaction,
   selected = false,
   size = '100%',
+  still = false,
   style
 }: BibleStrongAvatarProps) {
   const avatarRef = useRef<AvatarHandle>(null)
@@ -275,11 +303,18 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
   const [localFocused, setLocalFocused] = useState(false)
   const [seenGestureToken, setSeenGestureToken] = useState<number | undefined>(undefined)
   const [activeGesture, setActiveGesture] = useState<{ durationMs: number; name: GestureName } | null>(null)
-  const character = useMemo(() => {
-    const resolved = bibleStrongCharacterFor(profile)
-    return characterId ? { id: characterId, character: BIBLE_STRONG_CHARACTER_REGISTRY[characterId] } : resolved
-  }, [characterId, profile])
-  const seed = useMemo(() => hashProfile(`${character.id}:${normalizeProfileKey(profile)}`), [character.id, profile])
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const { character, id } = useMemo(() => {
+    if (!characterId) {
+      return bibleStrongCharacterFor(profile)
+    }
+
+    return {
+      character: color ? characterIn({ color, id: characterId }) : resolveCharacter(characterId),
+      id: characterId
+    }
+  }, [characterId, color, profile])
+  const seed = useMemo(() => hashProfile(`${id}:${normalizeProfileKey(profile)}`), [id, profile])
   const mapped = useMemo(() => mapHermesAvatarSignals(lifecycle, reaction), [lifecycle, reaction])
   const requestedGesture = gesture ?? mapped.gesture ?? 'nod'
 
@@ -292,7 +327,11 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
 
   const isHovered = hovered || localHovered
   const isFocused = focused || localFocused
-  const motionEnabled = paneVisible && (selected || isHovered || isFocused || activeGesture !== null)
+  const working = WORKING_STATES.has(mapped.state)
+  // A selected agent greets once and then rests: a face that never stops moving costs a frame loop
+  // for as long as the chat is open, and says nothing.
+  const motionEnabled = paneVisible && !still && (working || (!reducedMotion && (isHovered || isFocused || activeGesture !== null)))
+  const rest = useRestingFace(motionEnabled)
   const pointerFollowEnabled =
     motionEnabled && followPointer && (typeof size !== 'number' || size >= BIBLE_STRONG_POINTER_FOLLOW_MIN_SIZE)
   const wrapperStyle = useMemo(
@@ -341,14 +380,14 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
 
   useEffect(() => {
     if (selected) {
-      avatarRef.current?.poke('bounce')
+      setActiveGesture({ durationMs: GESTURE_ACTIVE_MS.bounce, name: 'bounce' })
     }
   }, [selected])
 
   return (
     <span
       className={className}
-      data-character-id={character.id}
+      data-character-id={id}
       data-motion-active={motionEnabled ? 'true' : undefined}
       data-runtime-marker="bible-strong"
       data-slot="bible-strong-avatar"
@@ -363,16 +402,17 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
     >
       <span
         data-grokbot-mood={lifecycle}
-        data-grokbot-shape={legacyShape}
         data-slot="grokbot-avatar"
         style={CONTENTS_STYLE}
       >
         <Avatar
           ariaLabel={ariaLabel}
-          character={character.character}
+          character={character}
           followPointer={pointerFollowEnabled}
-          forceMotion={motionEnabled}
-          paused={!motionEnabled}
+          forceMotion={working}
+          key={rest.epoch}
+          lookAt={rest.settling ? FACING_FRONT : null}
+          paused={!motionEnabled && !rest.settling}
           ref={avatarRef}
           seed={seed}
           size={size}

@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router'
 
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
+import { defaultGrokbotFor } from '@/components/ui/grokbot-avatar-model'
 import { SearchField } from '@/components/ui/search-field'
 import { Sheet, SheetCloseButton, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { getGlobalModelOptions } from '@/hermes'
@@ -26,7 +27,7 @@ import { PORTAL_AGENT_MASKS } from '@/lib/portal-profile-color'
 import { useRootAttribute } from '@/lib/root-attribute'
 import { asText } from '@/lib/text'
 import { setMainModelAssignment } from '@/store/model-assignment'
-import { $portalAgentAvatars, resolvePortalAgentAvatar } from '@/store/portal-agent-avatar'
+import { $portalAgentAvatars, portalAgentAvatarKey, resolvePortalAgentAvatar } from '@/store/portal-agent-avatar'
 import { persistPortalAgentAppearance } from '@/store/portal-agent-avatar-sync'
 import { $profileColors, profileLabel } from '@/store/profile'
 import type { ProfileInfo } from '@/types/hermes'
@@ -427,11 +428,16 @@ export function NameColorSheet({
         undefined,
         owner.connectionId
       )
+      const pickedArtwork =
+        $portalAgentAvatars.get()[portalAgentAvatarKey(owner.profile, owner.connectionId)]?.index !== undefined
+      // An agent showing its default character is recoloured as that character, not swapped for artwork.
+      const character = currentResolved.grokbot ?? (pickedArtwork ? null : defaultGrokbotFor(owner.profile))
+
       await persistPortalAgentAppearance(
         owner,
         {
           color,
-          ...(currentResolved.grokbot ? { grokbot: { ...currentResolved.grokbot, color } } : {})
+          ...(character ? { grokbot: { ...defaultGrokbotFor(owner.profile), ...character, color } } : {})
         },
         { throwOnFailure: true }
       )
