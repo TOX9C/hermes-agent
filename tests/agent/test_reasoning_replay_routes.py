@@ -10,11 +10,13 @@ import pytest
 from tests.fixtures.storage_seed import seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
 
+from agent.background_review import build_cache_parity_fork
 from agent.message_sanitization import (
     apply_reasoning_content_policy, reapply_reasoning_echo, reasoning_replay_route, rejected_reasoning_carriers,
     rejected_reasoning_fields,
 )
 from agent.transports.chat_completions import ChatCompletionsTransport
+from run_agent import AIAgent
 
 _DETAILS = [{"type": "reasoning.text", "text": "thought"}]
 _TURN = {"role": "assistant", "content": "", "reasoning": "thought", "reasoning_content": "thought",
@@ -125,6 +127,21 @@ def test_named_field_rejection_strips_once_per_model_and_never_loops(tmp_path):
     # A sibling model on the same gateway keeps every carrier.
     sibling = reasoning_replay_route("chat_completions", "nous", "moonshotai/kimi-k3", lane.base_url)
     assert "reasoning_details" in sibling.carriers
+
+
+def test_a_review_fork_starts_from_what_its_parent_learned(tmp_path, monkeypatch):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    parent = AIAgent(api_key="test-key", base_url="http://127.0.0.1:9/v1", provider="custom",
+                     model="nvidia/z-ai/glm-5.3-flash", quiet_mode=True, skip_context_files=True, skip_memory=True)
+    sent = [{"role": "user", "content": "hi"}, deepcopy(_TURN)]
+    assert _recover(parent, "duplicate field `reasoning_content` at line 1 column 9", sent) is True
+
+    fork, _, _ = build_cache_parity_fork(parent, {}, max_iterations=1)
+    try:
+        assert rejected_reasoning_carriers(fork) == rejected_reasoning_carriers(parent) == {"reasoning"}
+    finally:
+        fork.close()
+        parent.close()
 
 
 def test_a_rejection_is_stored_and_reloaded_through_the_writer_handle(tmp_path):

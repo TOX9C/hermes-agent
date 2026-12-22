@@ -1123,6 +1123,9 @@ def build_cache_parity_fork(
     review_agent._end_session_on_close = False
     review_agent._session_db = review_agent.persistence = None
     review_agent.session_id = agent.session_id
+    # No DB, so the fork can't load which reasoning keys this session's route rejected: without the
+    # parent's answer it re-sends them, gets the same 400 again and misses the parent's cached prefix.
+    review_agent._reasoning_rejecting_routes = copy.deepcopy(getattr(agent, "_reasoning_rejecting_routes", {}))
     # No DB, so the fork can't walk to the root itself: plugin tool hooks get the parent's conversation.
     review_agent._inherited_conversation_id = conversation_id(agent)
     # Same model only: share the warm cached system prompt (~26% cost cut; a rebuilt prompt misses
