@@ -1,0 +1,574 @@
+diff --git a/dist/Avatar.d.ts b/dist/Avatar.d.ts
+index de0a824e99edbbb7a1bfdfa8ba80f9fd272c1497..6b738bfff40a5b82b8b2ea48d657824cfaf73348 100644
+--- a/dist/Avatar.d.ts
++++ b/dist/Avatar.d.ts
+@@ -48,6 +48,8 @@ export type AvatarProps = {
+      * it is on screen. Asking it for something else wakes it. 0 keeps it moving.
+      */
+     settleAfterMs?: number;
++    /** Keep the renderer moving when the host requests reduced motion. */
++    forceMotion?: boolean;
+     /** Width and height. A number is in pixels. */
+     size?: number | string;
+     className?: string;
+@@ -56,5 +58,5 @@ export type AvatarProps = {
+     /** Called when the avatar goes into another state, by itself or because it was asked to. */
+     onStateChange?: (state: string | null) => void;
+ };
+-export declare function Avatar({ character, ref, library, state, clip, face, pose, paused, lookAt, followPointer, emphasis, muted, settleAfterMs, seed, size, className, style, ariaLabel, onStateChange, }: AvatarProps): ReactElement;
++export declare function Avatar({ character, ref, library, state, clip, face, pose, paused, lookAt, followPointer, emphasis, muted, settleAfterMs, forceMotion, seed, size, className, style, ariaLabel, onStateChange, }: AvatarProps): ReactElement;
+ //# sourceMappingURL=Avatar.d.ts.map
+\ No newline at end of file
+diff --git a/dist/index.js b/dist/index.js
+index ac8f2b119099b1ad16c1682f3a9ccafe49c792c2..c82206b705ed073777948ab7c4f93260b979432e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2,7 +2,34 @@ import { advanceEngine as e, characterOf as t, createAvatarEngine as n, engineAt
+ import { useEffect as _, useId as ae, useImperativeHandle as oe, useLayoutEffect as se, useMemo as v, useRef as y } from "react";
+ import { jsx as b, jsxs as x } from "react/jsx-runtime";
+ //#region src/Avatar.tsx
+-var ce = 12, le = 48, ue = 60, de = .1, fe = .05, pe = "filter 300ms ease-out", me = () => typeof window < "u" && typeof window.matchMedia == "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, S = (e, t, n) => {
++var ce = 12, le = 48, ue = 60, de = .1, fe = .05, pe = "filter 300ms ease-out", PAD = 1.5, me = () => typeof window < "u" && typeof window.matchMedia == "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches, canCanvas = typeof document < "u" && typeof Path2D == "function" && (() => {
++	try {
++		return !!document.createElement("canvas").getContext("2d");
++	} catch {
++		return !1;
++	}
++})(), isDocHidden = () => typeof document < "u" && document.hidden === !0, _rafSet = new Set(), _rafId = null, _visBound = !1, _rafTick = (now) => {
++	_rafId = null;
++	if (isDocHidden() || _rafSet.size === 0) return;
++	for (let fn of Array.from(_rafSet)) {
++		if (!fn(now)) _rafSet.delete(fn);
++	}
++	if (_rafSet.size > 0 && !isDocHidden() && _rafId === null) _rafId = requestAnimationFrame(_rafTick);
++}, _onDocVis = () => {
++	if (isDocHidden()) {
++		if (_rafId !== null) cancelAnimationFrame(_rafId), _rafId = null;
++	} else if (_rafSet.size > 0 && _rafId === null) {
++		for (let fn of _rafSet) fn(-1);
++		_rafId = requestAnimationFrame(_rafTick);
++	}
++}, _addLoop = (fn) => {
++	if (!_visBound && typeof document < "u") _visBound = !0, document.addEventListener("visibilitychange", _onDocVis);
++	_rafSet.add(fn);
++	if (_rafId === null && !isDocHidden()) _rafId = requestAnimationFrame(_rafTick);
++}, _removeLoop = (fn) => {
++	_rafSet.delete(fn);
++	if (_rafSet.size === 0 && _rafId !== null) cancelAnimationFrame(_rafId), _rafId = null;
++}, S = (e, t, n) => {
+ 	let r = n === void 0 ? void 0 : i(e, n);
+ 	t === void 0 && r ? s(e, r) : g(e, t ?? "idle");
+ }, he = (e) => {
+@@ -23,7 +50,7 @@ var ce = 12, le = 48, ue = 60, de = .1, fe = .05, pe = "filter 300ms ease-out",
+ 	}
+ 	return t.current.read;
+ };
+-function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose: w, paused: T = !1, lookAt: E = null, followPointer: D = !1, emphasis: O = !1, muted: ge = !1, settleAfterMs: k = 0, seed: _e, size: A = 240, className: ve, style: ye, ariaLabel: be = "Avatar", onStateChange: j }) {
++function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose: w, paused: T = !1, lookAt: E = null, followPointer: D = !1, emphasis: O = !1, muted: ge = !1, settleAfterMs: k = 0, forceMotion: FM = !1, seed: _e, size: A = 240, className: ve, style: ye, ariaLabel: be = "Avatar", onStateChange: j }) {
+ 	let M = ae().replace(/:/g, ""), N = typeof A == "number" && A < le, P = _e ?? f(t.name ?? "avatar"), F = t.body.nodes.length + 2, I = he(s), L = v(() => {
+ 		let e = n({
+ 			seed: P,
+@@ -31,34 +58,311 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+ 			...I
+ 		});
+ 		return p(e, O), S(e, l, g), m(e, C ?? null), h(e, w ?? null), e;
+-	}, [P]), R = v(() => u(t, a(L)), [t, L]), z = y(null), B = y({ onStateChange: j });
++	}, [P]), K = !FM && me(), useCanvas = canCanvas && !T && !K, R = v(() => useCanvas ? null : u(t, a(L)), [t, L, T, K, l, g, C, w, O, N, useCanvas]), z = y(null), cvsRef = y(null), ctxRef = y(null), sizeRef = y(typeof A == "number" ? A : 0), lastFrameRef = y(null), B = y({ onStateChange: j });
+ 	B.current = { onStateChange: j };
+-	let V = y(() => {});
++	let V = y(() => {}), partsRef = y(null), prevRef = y(null), pathCacheRef = y(null), ptrRef = y({ x: 0, y: 0, dirty: !1, rect: null, rectAt: 0 });
+ 	oe(i, () => ({ poke: (e, t) => {
+ 		c(L, e, t), V.current();
+ 	} }), [L]);
++	let getPathCache = () => {
++		let pc = pathCacheRef.current;
++		if (pc && pc.F === F) return pc;
++		pc = {
++			F,
++			headD: "", headP: null,
++			leftD: "", leftP: null,
++			rightD: "", rightP: null,
++			noseD: "", noseP: null,
++			mouthD: "", mouthP: null,
++			discD: "", discP: null,
++			backD: new Array(F).fill(""), backP: new Array(F).fill(null),
++			frontD: new Array(F).fill(""), frontP: new Array(F).fill(null),
++			fcD: new Array(F).fill(""), fcP: new Array(F).fill(null),
++			mD: new Array(ce).fill(""), mP: new Array(ce).fill(null),
++			lastSig: ""
++		};
++		pathCacheRef.current = pc;
++		return pc;
++	};
++	let p2d = (cache, keyD, keyP, dStr) => {
++		if (dStr === cache[keyD]) return cache[keyP];
++		cache[keyD] = dStr;
++		return cache[keyP] = dStr ? new Path2D(dStr) : null;
++	};
++	let p2dArr = (dArr, pArr, idx, dStr) => {
++		if (dStr === dArr[idx]) return pArr[idx];
++		dArr[idx] = dStr;
++		return pArr[idx] = dStr ? new Path2D(dStr) : null;
++	};
++	let syncCanvasBacking = () => {
++		let cvs = cvsRef.current;
++		if (!cvs) return null;
++		let cssSize = typeof A == "number" ? A : sizeRef.current;
++		if (typeof A != "number" && z.current) {
++			let ow = z.current.offsetWidth;
++			if (ow > 0) cssSize = sizeRef.current = ow;
++			else if (cssSize <= 0) {
++				let rect = z.current.getBoundingClientRect();
++				cssSize = rect.width > 0 ? sizeRef.current = rect.width : 32;
++			}
++		}
++		let baseDpr = typeof window < "u" ? Math.max(2, window.devicePixelRatio || 2) : 2;
++		let ss = cssSize <= 48 ? 2 : 1.5;
++		let dpr = Math.min(4, baseDpr * ss);
++		let px = Math.max(96, Math.ceil(cssSize * PAD * dpr));
++		if (cvs.width !== px || cvs.height !== px) {
++			cvs.width = px;
++			cvs.height = px;
++			let pc = pathCacheRef.current;
++			if (pc) pc.lastSig = "";
++		}
++		let ctx = ctxRef.current;
++		if (!ctx || ctx.canvas !== cvs) ctx = ctxRef.current = cvs.getContext("2d", { willReadFrequently: !0 });
++		return ctx ? { ctx, px, scale: px / (300 * PAD) } : null;
++	};
++	let drawCanvas = (frame, force) => {
++		lastFrameRef.current = frame;
++		let target = syncCanvasBacking();
++		if (!target) return;
++		let { ctx, px, scale } = target, pc = getPathCache();
++		let { geometry: r, colors: i, bodyColors: a, transform: o, spinner: s } = frame, c = s?.round ?? 0;
++		let headP = p2d(pc, "headD", "headP", r.headPath);
++		let ld = r.leftVisible ? r.leftPath : "", rd = r.rightVisible ? r.rightPath : "";
++		let leftP = p2d(pc, "leftD", "leftP", ld), rightP = p2d(pc, "rightD", "rightP", rd);
++		let noseP = p2d(pc, "noseD", "noseP", r.nosePath), mouthP = p2d(pc, "mouthD", "mouthP", r.mouthPath);
++		let sig = `${o[0].toFixed(4)},${o[1].toFixed(4)},${o[2].toFixed(4)},${o[3].toFixed(4)},${o[4].toFixed(2)},${o[5].toFixed(2)}|${frame.opacity.toFixed(3)}|${c.toFixed(3)}|${r.headPath}|${ld}|${rd}|${r.nosePath}|${r.mouthPath}|${i.body}|${i.eyes}`;
++		if (r.backPaths.length > 0 || r.frontPaths.length > 0) sig += `|${r.backPaths.join(";")}|${r.frontPaths.join(";")}|${r.frontClipPaths.join(";")}`;
++		if (s) sig += `|s:${s.disc}:${s.marks.length}:${s.marks.map((mk) => mk.d + mk.opacity.toFixed(2)).join(",")}`;
++		if (!force && sig === pc.lastSig) return;
++		pc.lastSig = sig;
++		ctx.setTransform(1, 0, 0, 1, 0, 0);
++		ctx.clearRect(0, 0, px, px);
++		ctx.setTransform(scale, 0, 0, scale, px * .5, px * .5);
++		if (s && s.marks.length > 0) {
++			for (let idx = 0; idx < ce && idx < s.marks.length; idx += 1) {
++				let mk = s.marks[idx];
++				if (!mk || mk.opacity <= 1e-3 || !mk.d) continue;
++				let mp = p2dArr(pc.mD, pc.mP, idx, mk.d);
++				if (!mp) continue;
++				ctx.globalAlpha = mk.opacity;
++				if (mk.strokeWidth === void 0) {
++					ctx.fillStyle = i.body;
++					ctx.fill(mp);
++				} else {
++					ctx.strokeStyle = i.body;
++					ctx.lineWidth = mk.strokeWidth;
++					ctx.lineCap = "round";
++					ctx.lineJoin = "round";
++					ctx.stroke(mp);
++				}
++			}
++		}
++		let baseOp = frame.opacity >= .999 ? 1 : frame.opacity;
++		let invC = 1 - c;
++		ctx.save();
++		ctx.transform(o[0], o[1], o[2], o[3], o[4], o[5]);
++		let q = t.style?.outline?.enabled ? t.style.outline : null;
++		if (q && invC > 1e-3) {
++			ctx.globalAlpha = baseOp * q.opacity * invC;
++			ctx.strokeStyle = q.color;
++			ctx.lineWidth = q.width * 2;
++			ctx.lineJoin = "round";
++			for (let idx = 0; idx < F; idx += 1) {
++				let bp = p2dArr(pc.backD, pc.backP, idx, r.backPaths[idx] ?? "");
++				if (bp) ctx.stroke(bp);
++			}
++			if (c < .999 && headP) ctx.stroke(headP);
++			for (let idx = 0; idx < F; idx += 1) {
++				let fp = p2dArr(pc.frontD, pc.frontP, idx, r.frontPaths[idx] ?? "");
++				if (fp) ctx.stroke(fp);
++			}
++		}
++		if (invC > 1e-3 && r.backPaths.length > 0) {
++			ctx.globalAlpha = baseOp * invC;
++			for (let idx = 0; idx < F; idx += 1) {
++				let bp = p2dArr(pc.backD, pc.backP, idx, r.backPaths[idx] ?? "");
++				if (bp) ctx.fillStyle = a.back[idx] ?? i.body, ctx.fill(bp);
++			}
++		}
++		if (c < .999 && headP) {
++			ctx.globalAlpha = baseOp;
++			ctx.fillStyle = i.body;
++			ctx.fill(headP);
++		}
++		if (invC > 1e-3 && (leftP || rightP || noseP || mouthP)) {
++			ctx.save();
++			if (headP) ctx.clip(headP);
++			ctx.globalAlpha = baseOp * invC;
++			ctx.fillStyle = i.eyes;
++			if (leftP) ctx.fill(leftP);
++			if (rightP) ctx.fill(rightP);
++			if (noseP) ctx.fill(noseP);
++			if (mouthP) ctx.fill(mouthP);
++			ctx.restore();
++		}
++		if (invC > 1e-3 && r.frontPaths.length > 0) {
++			for (let idx = 0; idx < F; idx += 1) {
++				let fp = p2dArr(pc.frontD, pc.frontP, idx, r.frontPaths[idx] ?? "");
++				if (!fp) continue;
++				let fcp = p2dArr(pc.fcD, pc.fcP, idx, r.frontClipPaths[idx] ?? "");
++				ctx.save();
++				if (fcp) ctx.clip(fcp);
++				ctx.globalAlpha = baseOp * invC;
++				ctx.fillStyle = a.front[idx] ?? i.body;
++				ctx.fill(fp);
++				ctx.restore();
++			}
++		}
++		if (s && c > 1e-3) {
++			let dp = p2d(pc, "discD", "discP", s.disc);
++			if (dp) ctx.globalAlpha = baseOp * c, ctx.fillStyle = i.body, ctx.fill(dp);
++		}
++		ctx.restore();
++	};
++	let getParts = (svg) => {
++		let cur = partsRef.current;
++		if (cur && cur.svg === svg && cur.F === F) return cur;
++		let qEl = (p) => svg.querySelector(`[data-part="${p}"]`);
++		let outlineBack = new Array(F), outlineFront = new Array(F), backNodes = new Array(F), frontNodes = new Array(F), frontClips = new Array(F), marks = new Array(ce);
++		for (let i = 0; i < F; i += 1) {
++			outlineBack[i] = qEl(`outline-back-${i}`);
++			outlineFront[i] = qEl(`outline-front-${i}`);
++			backNodes[i] = qEl(`back-${i}`);
++			frontNodes[i] = qEl(`front-${i}`);
++			frontClips[i] = qEl(`front-clip-${i}`);
++		}
++		for (let i = 0; i < ce; i += 1) marks[i] = qEl(`mark-${i}`);
++		let outline = qEl("outline");
++		let built = {
++			svg,
++			F,
++			body: qEl("body"),
++			head: qEl("head"),
++			headClip: qEl("head-clip"),
++			left: qEl("left"),
++			right: qEl("right"),
++			nose: qEl("nose"),
++			mouth: qEl("mouth"),
++			face: qEl("face"),
++			back: qEl("back"),
++			front: qEl("front"),
++			outline,
++			outlineBaseOpacity: outline ? Number(outline.getAttribute("data-outline-opacity") ?? 1) : 1,
++			outlineHead: qEl("outline-head"),
++			disc: qEl("disc"),
++			outlineBack,
++			outlineFront,
++			backNodes,
++			frontNodes,
++			frontClips,
++			marks
++		};
++		partsRef.current = built;
++		prevRef.current = {
++			bodyT: "",
++			bodyO: "",
++			headD: "",
++			headFill: "",
++			headVis: "visible",
++			leftD: "",
++			rightD: "",
++			noseD: "",
++			mouthD: "",
++			faceFill: "",
++			round: 0,
++			outHeadD: "",
++			discD: "",
++			discFill: "",
++			discO: "0",
++			obD: new Array(F).fill(""),
++			ofD: new Array(F).fill(""),
++			bD: new Array(F).fill(""),
++			bFill: new Array(F).fill(""),
++			fD: new Array(F).fill(""),
++			fFill: new Array(F).fill(""),
++			fcD: new Array(F).fill(""),
++			fClip: new Array(F).fill(""),
++			mD: new Array(ce).fill(""),
++			mO: new Array(ce).fill("0"),
++			mMode: new Array(ce).fill("")
++		};
++		return built;
++	};
+ 	let H = (e) => {
++		if (useCanvas) {
++			drawCanvas(e, !1);
++			return;
++		}
+ 		let t = z.current;
+ 		if (!t) return;
+-		let n = (e, n, r) => t.querySelector(`[data-part="${e}"]`)?.setAttribute(n, r), { geometry: r, colors: i, bodyColors: a, transform: o, spinner: s } = e, c = s?.round ?? 0, l = String(1 - c);
+-		n("body", "transform", `matrix(${o.join(" ")})`), n("body", "opacity", String(e.opacity)), n("head", "d", r.headPath), n("head", "fill", i.body), n("head", "visibility", c >= .999 ? "hidden" : "visible"), n("head-clip", "d", r.headPath), n("left", "d", r.leftVisible ? r.leftPath : ""), n("right", "d", r.rightVisible ? r.rightPath : ""), n("nose", "d", r.nosePath), n("mouth", "d", r.mouthPath), n("face", "fill", i.eyes), n("face", "opacity", l), n("back", "opacity", l), n("front", "opacity", l);
+-		let u = t.querySelector("[data-part=\"outline\"]");
+-		if (u) {
+-			let e = Number(u.getAttribute("data-outline-opacity") ?? 1);
+-			u.setAttribute("opacity", String(e * (1 - c))), n("outline-head", "d", c >= .999 ? "" : r.headPath);
++		let pt = getParts(t), pr = prevRef.current;
++		let { geometry: r, colors: i, bodyColors: a, transform: o, spinner: s } = e, c = s?.round ?? 0;
++		let tStr = `matrix(${o[0].toFixed(4)} ${o[1].toFixed(4)} ${o[2].toFixed(4)} ${o[3].toFixed(4)} ${o[4].toFixed(2)} ${o[5].toFixed(2)})`;
++		if (tStr !== pr.bodyT) pr.bodyT = tStr, pt.body?.setAttribute("transform", tStr);
++		let opStr = e.opacity >= .999 ? "1" : e.opacity.toFixed(3);
++		if (opStr !== pr.bodyO) pr.bodyO = opStr, pt.body?.setAttribute("opacity", opStr);
++		if (r.headPath !== pr.headD) pr.headD = r.headPath, pt.head?.setAttribute("d", r.headPath), pt.headClip?.setAttribute("d", r.headPath);
++		if (i.body !== pr.headFill) pr.headFill = i.body, pt.head?.setAttribute("fill", i.body);
++		let vis = c >= .999 ? "hidden" : "visible";
++		if (vis !== pr.headVis) pr.headVis = vis, pt.head?.setAttribute("visibility", vis);
++		let ld = r.leftVisible ? r.leftPath : "";
++		if (ld !== pr.leftD) pr.leftD = ld, pt.left?.setAttribute("d", ld);
++		let rd = r.rightVisible ? r.rightPath : "";
++		if (rd !== pr.rightD) pr.rightD = rd, pt.right?.setAttribute("d", rd);
++		if (r.nosePath !== pr.noseD) pr.noseD = r.nosePath, pt.nose?.setAttribute("d", r.nosePath);
++		if (r.mouthPath !== pr.mouthD) pr.mouthD = r.mouthPath, pt.mouth?.setAttribute("d", r.mouthPath);
++		if (i.eyes !== pr.faceFill) pr.faceFill = i.eyes, pt.face?.setAttribute("fill", i.eyes);
++		if (c !== pr.round) {
++			let l = String(1 - c);
++			pt.face?.setAttribute("opacity", l), pt.back?.setAttribute("opacity", l), pt.front?.setAttribute("opacity", l);
++			pt.outline && pt.outline.setAttribute("opacity", String(pt.outlineBaseOpacity * (1 - c)));
+ 		}
+-		for (let e = 0; e < F; e += 1) {
+-			n(`outline-back-${e}`, "d", r.backPaths[e] ?? ""), n(`outline-front-${e}`, "d", r.frontPaths[e] ?? ""), n(`back-${e}`, "d", r.backPaths[e] ?? ""), n(`back-${e}`, "fill", a.back[e] ?? i.body);
+-			let o = r.frontClipPaths[e] ?? "";
+-			n(`front-${e}`, "d", r.frontPaths[e] ?? ""), n(`front-${e}`, "fill", a.front[e] ?? i.body), n(`front-clip-${e}`, "d", o);
+-			let s = t.querySelector(`[data-part="front-${e}"]`);
+-			o ? s?.setAttribute("clip-path", `url(#${M}-front-${e})`) : s?.removeAttribute("clip-path");
++		if (pt.outline) {
++			let ohd = c >= .999 ? "" : r.headPath;
++			if (ohd !== pr.outHeadD) pr.outHeadD = ohd, pt.outlineHead?.setAttribute("d", ohd);
+ 		}
+-		n("disc", "d", s && c > 0 ? s.disc : ""), n("disc", "fill", i.body), n("disc", "opacity", String(c));
+-		for (let e = 0; e < ce; e += 1) {
+-			let n = s?.marks[e], r = t.querySelector(`[data-part="mark-${e}"]`);
+-			r && (r.setAttribute("d", n?.d ?? ""), n && (r.setAttribute("opacity", String(n.opacity)), n.strokeWidth === void 0 ? (r.setAttribute("fill", i.body), r.setAttribute("stroke", "none")) : (r.setAttribute("fill", "none"), r.setAttribute("stroke", i.body), r.setAttribute("stroke-width", String(n.strokeWidth)))));
++		for (let idx = 0; idx < F; idx += 1) {
++			let bd = r.backPaths[idx] ?? "", fd = r.frontPaths[idx] ?? "", fcd = r.frontClipPaths[idx] ?? "";
++			if (pt.outline) {
++				if (bd !== pr.obD[idx]) pr.obD[idx] = bd, pt.outlineBack[idx]?.setAttribute("d", bd);
++				if (fd !== pr.ofD[idx]) pr.ofD[idx] = fd, pt.outlineFront[idx]?.setAttribute("d", fd);
++			}
++			if (bd !== pr.bD[idx]) pr.bD[idx] = bd, pt.backNodes[idx]?.setAttribute("d", bd);
++			let bf = a.back[idx] ?? i.body;
++			if (bf !== pr.bFill[idx]) pr.bFill[idx] = bf, pt.backNodes[idx]?.setAttribute("fill", bf);
++			if (fd !== pr.fD[idx]) pr.fD[idx] = fd, pt.frontNodes[idx]?.setAttribute("d", fd);
++			let ff = a.front[idx] ?? i.body;
++			if (ff !== pr.fFill[idx]) pr.fFill[idx] = ff, pt.frontNodes[idx]?.setAttribute("fill", ff);
++			if (fcd !== pr.fcD[idx]) pr.fcD[idx] = fcd, pt.frontClips[idx]?.setAttribute("d", fcd);
++			let fcUrl = fcd ? `url(#${M}-front-${idx})` : "";
++			if (fcUrl !== pr.fClip[idx]) {
++				pr.fClip[idx] = fcUrl;
++				fcUrl ? pt.frontNodes[idx]?.setAttribute("clip-path", fcUrl) : pt.frontNodes[idx]?.removeAttribute("clip-path");
++			}
+ 		}
++		if (s || pr.round > 0) {
++			let dd = s && c > 0 ? s.disc : "";
++			if (dd !== pr.discD) pr.discD = dd, pt.disc?.setAttribute("d", dd);
++			if (i.body !== pr.discFill) pr.discFill = i.body, pt.disc?.setAttribute("fill", i.body);
++			let doStr = String(c);
++			if (doStr !== pr.discO) pr.discO = doStr, pt.disc?.setAttribute("opacity", doStr);
++			for (let idx = 0; idx < ce; idx += 1) {
++				let mk = s?.marks[idx], el = pt.marks[idx];
++				if (!el) continue;
++				let md = mk?.d ?? "";
++				if (md !== pr.mD[idx]) pr.mD[idx] = md, el.setAttribute("d", md);
++				if (mk) {
++					let mo = String(mk.opacity);
++					if (mo !== pr.mO[idx]) pr.mO[idx] = mo, el.setAttribute("opacity", mo);
++					let mode = mk.strokeWidth === void 0 ? `f:${i.body}` : `s:${i.body}:${mk.strokeWidth}`;
++					if (mode !== pr.mMode[idx]) {
++						pr.mMode[idx] = mode;
++						mk.strokeWidth === void 0 ? (el.setAttribute("fill", i.body), el.setAttribute("stroke", "none")) : (el.setAttribute("fill", "none"), el.setAttribute("stroke", i.body), el.setAttribute("stroke-width", String(mk.strokeWidth)));
++					}
++				}
++			}
++		}
++		pr.round = c;
+ 	}, U = y({
+ 		state: l,
+ 		clip: g
+@@ -82,19 +386,50 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+ 			ie(L, [W, G]);
+ 			return;
+ 		}
+-		if (ne(L, D), te(L, null), !D) return;
+-		let e = (e) => {
+-			let t = z.current?.getBoundingClientRect();
+-			!t || t.width === 0 || (te(L, [(e.clientX - (t.left + t.width / 2)) / (t.width * 2), -(e.clientY - (t.top + t.height / 2)) / (t.width * 2)]), V.current());
++		if (ne(L, D), te(L, null), !D) {
++			ptrRef.current.dirty = !1;
++			return;
++		}
++		let onMove = (ev) => {
++			let p = ptrRef.current;
++			p.x = ev.clientX, p.y = ev.clientY, p.dirty = !0, V.current();
++		};
++		let invalidateRect = () => {
++			ptrRef.current.rectAt = 0;
++		};
++		window.addEventListener("pointermove", onMove, { passive: !0 });
++		window.addEventListener("resize", invalidateRect, { passive: !0 });
++		window.addEventListener("scroll", invalidateRect, { capture: !0, passive: !0 });
++		return () => {
++			window.removeEventListener("pointermove", onMove);
++			window.removeEventListener("resize", invalidateRect);
++			window.removeEventListener("scroll", invalidateRect, { capture: !0 });
+ 		};
+-		return window.addEventListener("pointermove", e), () => window.removeEventListener("pointermove", e);
+ 	}, [
+ 		L,
+ 		D,
+ 		W,
+ 		G
+ 	]);
+-	let K = me();
++	se(() => {
++		if (!useCanvas) return;
++		if (typeof A == "number") {
++			sizeRef.current = A;
++			if (lastFrameRef.current) drawCanvas(lastFrameRef.current, !0);
++			return;
++		}
++		let el = z.current;
++		if (!el || typeof ResizeObserver > "u") return;
++		let ro = new ResizeObserver((entries) => {
++			let w = entries[entries.length - 1]?.contentRect?.width ?? 0;
++			if (w > 0 && Math.abs(w - sizeRef.current) > .5) {
++				sizeRef.current = w;
++				if (lastFrameRef.current) drawCanvas(lastFrameRef.current, !0);
++			}
++		});
++		ro.observe(el);
++		return () => ro.disconnect();
++	}, [A, useCanvas]);
+ 	se(() => {
+ 		let n = L.state, i = () => {
+ 			L.state !== n && B.current.onStateChange?.(L.state), n = L.state;
+@@ -105,20 +440,56 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+ 			return;
+ 		}
+ 		if (T) return;
+-		let o = null, s, c = !0, l, d = (n) => {
+-			o = null, e(L, s === void 0 ? 0 : (n - s) / 1e3), s = n, l ??= n;
++		let s, c = !0, l, lastDraw = -1e9, active = !1;
++		let tick = (now) => {
++			if (now < 0) {
++				s = void 0;
++				return !0;
++			}
++			if (!c) {
++				active = !1;
++				return !1;
++			}
++			let effSize = typeof A == "number" ? A : sizeRef.current;
++			let minStepMs = N || (effSize > 0 && effSize < le) ? 31 : 15.5;
++			if (minStepMs > 0 && s !== void 0 && now - lastDraw < minStepMs) return !0;
++			let p = ptrRef.current;
++			if (p.dirty) {
++				p.dirty = !1;
++				if (!p.rect || now - p.rectAt > 250) p.rect = z.current?.getBoundingClientRect() ?? null, p.rectAt = now;
++				let rect = p.rect;
++				if (rect && rect.width > 0) te(L, [(p.x - (rect.left + rect.width / 2)) / (rect.width * 2), -(p.y - (rect.top + rect.height / 2)) / (rect.width * 2)]);
++			}
++			e(L, s === void 0 ? 0 : (now - s) / 1e3), s = now, lastDraw = now, l ??= now;
+ 			let f = a(L);
+-			H(u(t, f)), i(), k > 0 && n - l >= k && f.lids < fe && r(L) ? s = void 0 : c && (o = requestAnimationFrame(d));
++			H(u(t, f)), i();
++			if (k > 0 && now - l >= k && f.lids < fe && r(L)) {
++				s = void 0, active = !1;
++				return !1;
++			}
++			return !0;
++		};
++		let start = () => {
++			if (!active && c) active = !0, _addLoop(tick);
+ 		};
+-		o = requestAnimationFrame(d), V.current = () => {
+-			l = void 0, o === null && c && (o = requestAnimationFrame(d));
++		let stop = () => {
++			if (active) active = !1, _removeLoop(tick);
++			s = void 0;
++		};
++		if (useCanvas) drawCanvas(u(t, a(L)), !0);
++		start();
++		V.current = () => {
++			l = void 0, lastDraw = -1e9, start();
+ 		};
+ 		let f = typeof IntersectionObserver > "u" || !z.current ? null : new IntersectionObserver((e) => {
+-			let t = e[e.length - 1]?.isIntersecting ?? !0;
+-			t !== c && (c = t, o !== null && cancelAnimationFrame(o), o = null, s = void 0, c && (o = requestAnimationFrame(d)));
++			let vis = e[e.length - 1]?.isIntersecting ?? !0;
++			if (vis !== c) {
++				c = vis;
++				vis ? start() : stop();
++			}
+ 		});
+ 		return f && z.current && f.observe(z.current), () => {
+-			o !== null && cancelAnimationFrame(o), f?.disconnect(), V.current = () => {};
++			stop(), f?.disconnect(), V.current = () => {};
+ 		};
+ 	}, [
+ 		L,
+@@ -130,8 +501,41 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+ 		w,
+ 		T,
+ 		O,
+-		k
++		k,
++		N,
++		useCanvas
+ 	]);
++	if (useCanvas) {
++		return /* @__PURE__ */ b("span", {
++			ref: z,
++			role: "img",
++			"aria-label": be,
++			className: ve,
++			style: {
++				position: "relative",
++				display: "block",
++				width: A,
++				height: A,
++				overflow: "visible",
++				filter: ge ? "grayscale(1)" : void 0,
++				transition: ge ? pe : void 0,
++				...ye
++			},
++			children: /* @__PURE__ */ b("canvas", {
++				ref: cvsRef,
++				"aria-hidden": !0,
++				style: {
++					position: "absolute",
++					left: "-25%",
++					top: "-25%",
++					width: "150%",
++					height: "150%",
++					pointerEvents: "none",
++					display: "block"
++				}
++			})
++		});
++	}
+ 	let q = t.style?.outline?.enabled ? t.style.outline : null, { geometry: J, colors: Y, bodyColors: X, transform: xe, spinner: Z } = R, Q = Z?.round ?? 0, $ = Array.from({ length: F }, (e, t) => t);
+ 	return /* @__PURE__ */ x("svg", {
+ 		ref: z,
+@@ -144,7 +548,7 @@ function C({ character: t, ref: i, library: s, state: l, clip: g, face: C, pose:
+ 			height: A,
+ 			overflow: "visible",
+ 			filter: ge ? "grayscale(1)" : void 0,
+-			transition: pe,
++			transition: ge ? pe : void 0,
+ 			...ye
+ 		},
+ 		children: [

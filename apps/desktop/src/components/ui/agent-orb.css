@@ -57,7 +57,19 @@
   box-shadow: none !important;
 }
 
+.portal-agent-orb[data-bible-strong='true'] {
+  contain: layout style;
+  overflow: visible;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none !important;
+}
+
 .portal-agent-orb[data-grokbot='true']::after {
+  display: none;
+}
+
+.portal-agent-orb[data-bible-strong='true']::after {
   display: none;
 }
 

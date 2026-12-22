@@ -29,6 +29,7 @@ import {
   useI18n,
   useValue
 } from '@hermes/plugin-sdk'
+import { useState } from 'react'
 
 import { avatarColor, botAppearance, BotFace } from './avatar'
 import { isBackfilledFacePng } from './avatar-image'
@@ -246,6 +247,8 @@ export function BotRow({ bot, onDelete, onEdit, onGroup, onNewSection, showHandl
   const sections = useValue($botSections)
   const dragging = useValue($draggingBot) === rosterKey
   const currentSectionId = botSectionId(bot, allMeta)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
 
   const row = (
     <RowButton
@@ -261,6 +264,11 @@ export function BotRow({ bot, onDelete, onEdit, onGroup, onNewSection, showHandl
       )}
       data-roster-key={rosterKey}
       draggable
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false)
+        }
+      }}
       onClick={open}
       onDragEnd={() => $draggingBot.set(null)}
       onDragStart={event => {
@@ -268,11 +276,19 @@ export function BotRow({ bot, onDelete, onEdit, onGroup, onNewSection, showHandl
         event.dataTransfer.effectAllowed = 'move'
         $draggingBot.set(rosterKey)
       }}
-      onPointerEnter={warm}
+      onFocus={() => setFocused(true)}
+      onPointerCancel={() => setHovered(false)}
+      onPointerEnter={() => {
+        setHovered(true)
+        warm()
+      }}
+      onPointerLeave={() => setHovered(false)}
     >
       <div className={cn('shrink-0', !sourceStatus.available && 'grayscale opacity-60')}>
         <BotFace
           color={avatarColor(color, bot.name)}
+          focused={focused}
+          hovered={hovered}
           image={photo ? image : null}
           mood={botMood}
           name={bot.name}

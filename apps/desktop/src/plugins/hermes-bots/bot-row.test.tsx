@@ -1511,3 +1511,26 @@ it('offers Disband for a Desktop-run group chat, matching its header action', as
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Disband' }))
   expect(onDisband).toHaveBeenCalledExactlyOnceWith({ name: 'Local team', members })
 })
+
+it('animates an AgentOrb-backed BotRow avatar on row hover and focus while keeping warmProfile intact', () => {
+  const bot: RosterRow = { name: 'orb-bot' }
+  $botMeta.set({ [botMetaKey(bot)]: { shape: 'orb:12' } })
+  const row = renderRow(bot)
+  const avatar = row.querySelector<HTMLElement>('[data-slot="bible-strong-avatar"]')!
+
+  expect(avatar).not.toBeNull()
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.pointerEnter(row)
+  expect(warmProfile).toHaveBeenCalledWith('orb-bot')
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+
+  fireEvent.pointerLeave(row)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.focus(row)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+
+  fireEvent.blur(row)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+})

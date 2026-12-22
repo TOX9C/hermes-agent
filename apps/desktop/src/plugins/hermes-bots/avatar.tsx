@@ -981,6 +981,8 @@ export function stopFaceClock() {
 
 interface BotFaceProps {
   color: string
+  focused?: boolean
+  hovered?: boolean
   image?: null | string
   mood?: FaceMood
   name?: string
@@ -994,9 +996,16 @@ interface BotFaceProps {
  * Live math face. Photos still use <img>. Shape avatars stay SVG so
  * the clock can move them (a baked PNG cannot).
  */
-export function BotFace({ shape, color, image, size = 36, name = 'agent', mood = 'idle' }: BotFaceProps) {
-  startFaceClock()
-
+export function BotFace({
+  shape,
+  color,
+  focused,
+  hovered,
+  image,
+  size = 36,
+  name = 'agent',
+  mood = 'idle'
+}: BotFaceProps) {
   if (image) {
     return (
       <img
@@ -1020,7 +1029,15 @@ export function BotFace({ shape, color, image, size = 36, name = 'agent', mood =
   if (grokbot && AgentOrb) {
     return (
       <span data-bot-face={name} style={{ display: 'inline-flex' }}>
-        <AgentOrb color={grokbot.color} grokbot={grokbot} image={null} profile={name} size={size} />
+        <AgentOrb
+          color={grokbot.color}
+          focused={focused}
+          grokbot={grokbot}
+          hovered={hovered}
+          image={null}
+          profile={name}
+          size={size}
+        />
       </span>
     )
   }
@@ -1031,7 +1048,16 @@ export function BotFace({ shape, color, image, size = 36, name = 'agent', mood =
   if (orb && AgentOrb) {
     return (
       <span data-bot-face={name} style={{ display: 'inline-flex' }}>
-        <AgentOrb color={color} image={null} index={orb.index} inverted={orb.inverted} profile={name} size={size} />
+        <AgentOrb
+          color={color}
+          focused={focused}
+          hovered={hovered}
+          image={null}
+          index={orb.index}
+          inverted={orb.inverted}
+          profile={name}
+          size={size}
+        />
       </span>
     )
   }
@@ -1083,6 +1109,10 @@ export function BotFace({ shape, color, image, size = 36, name = 'agent', mood =
       </svg>
     )
   }
+
+  // Only wake the legacy 15fps math-face clock when rendering an actual `svg[data-hb-math]` face;
+  // photos, AgentOrb/BibleStrongAvatar, blobatar, and static sigils do not use it.
+  startFaceClock()
 
   const working = mood === 'work' || mood === 'think'
   const eyeFill = isDarkColor(color) ? 'rgba(232,220,195,0.95)' : 'rgba(0,0,0,0.85)'

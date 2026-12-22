@@ -9,11 +9,12 @@ import {
   $portalAgentAvatars,
   $portalAgentPhotos,
   PORTAL_AVATAR_GRID,
+  portalAgentAvatarKey,
   resolvePortalAgentAvatar
 } from '@/store/portal-agent-avatar'
 import { $profileColors } from '@/store/profile'
 
-import { BibleStrongAvatar } from './bible-strong-avatar'
+import { BIBLE_STRONG_POINTER_FOLLOW_MIN_SIZE, BibleStrongAvatar } from './bible-strong-avatar'
 import { formatGrokbotShape, type GrokbotAvatarConfig, type GrokbotMood } from './grokbot-avatar-model'
 
 export interface AgentOrbProps {
@@ -37,6 +38,10 @@ export interface AgentOrbProps {
   gestureToken?: number
   /** Poke the reference avatar when this selection state becomes true. */
   selected?: boolean
+  /** Keep the reference avatar awake while its enclosing row is hovered. */
+  hovered?: boolean
+  /** Keep the reference avatar awake while its enclosing row has keyboard focus. */
+  focused?: boolean
   /** Optional synced `BotMeta.shape` (`orb:<index>` / `orb:<index>:inv` / `grokbot:...`). */
   shape?: null | string
   /** Optional custom uploaded/generated image URL; when set, renders circular photo. */
@@ -55,9 +60,11 @@ export const AgentOrb = memo(function AgentOrb({
   className,
   color,
   connectionId,
+  focused,
   grokbot,
   gesture,
   gestureToken,
+  hovered,
   image,
   index,
   inverted,
@@ -100,7 +107,12 @@ export const AgentOrb = memo(function AgentOrb({
     return resolvePortalAgentAvatar(profile, $portalAgentAvatars.get(), $profileColors.get(), overrides, connectionId)
   }, [connectionId, overrides, profile, signature])
 
-  const showBibleStrong = Boolean(!resolved.image && profile?.trim())
+  const storedKey = profile?.trim() ? portalAgentAvatarKey(profile, connectionId) : null
+  const hasStoredAppearance = Boolean(storedKey && Object.hasOwn($portalAgentAvatars.get(), storedKey))
+  // Stored Grokbot presets still need the reference avatar renderer. The
+  // stored-appearance guard only applies to cyanotype artwork, where the
+  // fallback Bible Strong avatar would otherwise replace an explicit pick.
+  const showBibleStrong = Boolean(!resolved.image && profile?.trim() && (resolved.grokbot !== null || !hasStoredAppearance))
   const hasLegacyGrokbot = Boolean(resolved.grokbot && !resolved.image)
   const row = Math.floor(resolved.index / PORTAL_AVATAR_GRID)
   const col = resolved.index % PORTAL_AVATAR_GRID
@@ -116,6 +128,7 @@ export const AgentOrb = memo(function AgentOrb({
       aria-hidden={showBibleStrong ? undefined : true}
       className={cn('portal-agent-orb', className)}
       data-avatar-index={resolved.image || showBibleStrong ? undefined : resolved.index}
+      data-bible-strong={showBibleStrong ? 'true' : undefined}
       data-grokbot={hasLegacyGrokbot ? 'true' : undefined}
       data-inverted={resolved.inverted && !resolved.image && !showBibleStrong ? 'true' : undefined}
       data-mask={resolved.mask.id}
@@ -126,9 +139,11 @@ export const AgentOrb = memo(function AgentOrb({
         <img alt="" className="portal-agent-orb-photo" src={resolved.image} />
       ) : showBibleStrong ? (
         <BibleStrongAvatar
-          followPointer
+          focused={focused}
+          followPointer={typeof size === 'number' && size >= BIBLE_STRONG_POINTER_FOLLOW_MIN_SIZE}
           gesture={gesture}
           gestureToken={gestureToken}
+          hovered={hovered}
           legacyShape={resolved.grokbot?.shape ?? shape ?? undefined}
           lifecycle={mood}
           profile={profile}

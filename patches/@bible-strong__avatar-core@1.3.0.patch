@@ -1,0 +1,367 @@
+diff --git a/dist/geometry.js b/dist/geometry.js
+index 29ebaf7082f79430398fac21259e020c0ffb01bc..1d199c7831dd3b05d0ac53c318c12875ffc8cfc1 100644
+--- a/dist/geometry.js
++++ b/dist/geometry.js
+@@ -1,6 +1,6 @@
+ import { cursorLayout as e, surfaceField as t, surfaceFrontSampleAt as n, surfacePointAt as r, surfaceSampleAt as i, surfaceTracePointAt as a } from "./surfaces.js";
+ //#region src/geometry.ts
+-var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u = (e) => e * Math.PI / 180, d = ([e, t, n, r]) => {
++var o = 120, s = 620, c = 8, l = (e, t, n) => Math.max(t, Math.min(n, e)), u = (e) => e * Math.PI / 180, d = ([e, t, n, r]) => {
+ 	let i = Math.hypot(e, t, n, r) || 1;
+ 	return [
+ 		e / i,
+@@ -86,7 +86,7 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 	];
+ }, x = (e, t, n = 1) => {
+ 	let r = e / 2, i = t / 2, a = Math.min(i, r) * l(n, 0, 1), o = [], s = (e, t) => {
+-		let n = Math.max(2, Math.ceil(Math.hypot(t[0] - e[0], t[1] - e[1]) / 1.5));
++		let n = Math.max(2, Math.ceil(Math.hypot(t[0] - e[0], t[1] - e[1]) / 5));
+ 		for (let r = 0; r < n; r += 1) {
+ 			let i = r / n;
+ 			o.push([e[0] + (t[0] - e[0]) * i, e[1] + (t[1] - e[1]) * i]);
+@@ -274,10 +274,15 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 		...e,
+ 		rotation: r.map((t, n) => _(t, e.rotation[n]))
+ 	};
+-}, F = (e, t = !0) => e.length ? `M${e[0][0].toFixed(2)} ${e[0][1].toFixed(2)}${e.slice(1).map((e) => `L${e[0].toFixed(2)} ${e[1].toFixed(2)}`).join("")}${t ? "Z" : ""}` : "", I = (e) => ({
++}, F = (e, t = !0) => {
++	if (!e.length) return "";
++	let r = `M${e[0][0].toFixed(2)} ${e[0][1].toFixed(2)}`;
++	for (let n = 1; n < e.length; n += 1) r += `L${e[n][0].toFixed(2)} ${e[n][1].toFixed(2)}`;
++	return t ? r + "Z" : r;
++}, I = (e) => ({
+ 	expression: e,
+ 	orientation: m(u(e.headX), u(e.headY), u(e.headZ))
+-}), ne = 24, re = 25, ie = 73, L = 144, ae = 33, oe = 73, R = /* @__PURE__ */ new Map(), se = /* @__PURE__ */ new Map(), ce = /* @__PURE__ */ new Map(), z = (e) => JSON.stringify([
++}), ne = 24, re = 25, ie = 57, L = 96, ae = 33, oe = 57, R = /* @__PURE__ */ new Map(), se = /* @__PURE__ */ new Map(), ce = /* @__PURE__ */ new Map(), z = (e) => JSON.stringify([
+ 	e.type,
+ 	e.width,
+ 	e.height,
+@@ -302,8 +307,8 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 	y: 0
+ }) => {
+ 	let a = e.expression, o = n < 0 ? "Left" : "Right", s = a[`width${o}`], c = 5 + (a[`height${o}`] - 5) * r, l = n * a.spacing / 2 + a[`positionX${o}`] + i.x, d = a[`positionY${o}`] + i.y, f = u(n < 0 ? a.leftAngle : a.rightAngle);
+-	return ((a.eyeShape ?? "rounded") === "ellipse" ? Array.from({ length: 56 }, (e, t) => {
+-		let n = t / 56 * Math.PI * 2;
++	return ((a.eyeShape ?? "rounded") === "ellipse" ? Array.from({ length: 28 }, (e, t) => {
++		let n = t / 28 * Math.PI * 2;
+ 		return [Math.cos(n) * s * .5, Math.sin(n) * c * .5];
+ 	}) : x(s, c, a.eyeRoundness / 100)).map(([n, r]) => {
+ 		let i = n * Math.cos(f) - r * Math.sin(f), a = n * Math.sin(f) + r * Math.cos(f);
+@@ -321,8 +326,8 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 		let s = i * Math.cos(o) - a * Math.sin(o), c = i * Math.sin(o) + a * Math.cos(o);
+ 		return ue(e, t, n + s, r + c);
+ 	});
+-}, me = (e, t) => Array.from({ length: 56 }, (n, r) => {
+-	let i = r / 56 * Math.PI * 2;
++}, me = (e, t) => Array.from({ length: 28 }, (n, r) => {
++	let i = r / 28 * Math.PI * 2;
+ 	return [Math.cos(i) * e * .5, Math.sin(i) * t * .5];
+ }), he = (e, t, n = !1) => {
+ 	let r = n ? -1 : 1;
+@@ -408,19 +413,139 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 	return [...r(t).slice(0, -1), ...r(t.reverse()).slice(0, -1)];
+ }, W = (e) => {
+ 	if (e.length < 3) return F(e);
+-	let t = (t) => e[(t + e.length) % e.length];
+-	return `M${e[0][0].toFixed(2)} ${e[0][1].toFixed(2)}${e.map((e, n) => {
+-		let r = t(n - 1), i = t(n + 1), a = t(n + 2), o = [
+-			e[0] + (i[0] - r[0]) / 6,
+-			e[1] + (i[1] - r[1]) / 6,
+-			e[2]
+-		], s = [
+-			i[0] - (a[0] - e[0]) / 6,
+-			i[1] - (a[1] - e[1]) / 6,
+-			i[2]
+-		];
+-		return `C${o[0].toFixed(2)} ${o[1].toFixed(2)} ${s[0].toFixed(2)} ${s[1].toFixed(2)} ${i[0].toFixed(2)} ${i[1].toFixed(2)}`;
+-	}).join("")}Z`;
++	let n = e.length, o = `M${e[0][0].toFixed(2)} ${e[0][1].toFixed(2)}`;
++	for (let r = 0; r < n; r += 1) {
++		let i = e[r], a = e[(r - 1 + n) % n], s = e[(r + 1) % n], c = e[(r + 2) % n];
++		let ox = i[0] + (s[0] - a[0]) / 6, oy = i[1] + (s[1] - a[1]) / 6;
++		let sx = s[0] - (c[0] - i[0]) / 6, sy = s[1] - (c[1] - i[1]) / 6;
++		o += `C${ox.toFixed(2)} ${oy.toFixed(2)} ${sx.toFixed(2)} ${sy.toFixed(2)} ${s[0].toFixed(2)} ${s[1].toFixed(2)}`;
++	}
++	return o + "Z";
++}, _bx = new Float64Array(4096), _by = new Float64Array(4096), _bi = new Int32Array(4096), _fh = (pose, flat) => {
++	let n = flat.length / 3;
++	if (_bx.length < n) _bx = new Float64Array(n), _by = new Float64Array(n), _bi = new Int32Array(n);
++	let [qw, qx, qy, qz] = pose.orientation;
++	let xx = qx * qx, yy = qy * qy, zz = qz * qz, xy = qx * qy, xz = qx * qz, yz = qy * qz, wx = qw * qx, wy = qw * qy, wz = qw * qz;
++	let r00 = 1 - 2 * (yy + zz), r01 = 2 * (xy - wz), r02 = 2 * (xz + wy);
++	let r10 = 2 * (xy + wz), r11 = 1 - 2 * (xx + zz), r12 = 2 * (yz - wx);
++	let r20 = 2 * (xz - wy), r21 = 2 * (yz + wx), r22 = 1 - 2 * (xx + yy);
++	let px0 = pose.expression.positionX, py0 = pose.expression.positionY, pz0 = pose.expression.positionZ, persp = pose.expression.perspective;
++	let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, minXi = 0, maxXi = 0, minYi = 0, maxYi = 0;
++	for (let i = 0, j = 0; i < n; i += 1, j += 3) {
++		let x = flat[j], y = flat[j + 1], z = flat[j + 2];
++		let rx = r00 * x + r01 * y + r02 * z + px0;
++		let ry = r10 * x + r11 * y + r12 * z + py0;
++		let rz = r20 * x + r21 * y + r22 * z + pz0;
++		let d = s - rz * persp, sc = Math.abs(d) < 1e-4 ? s / 1e-4 : s / d;
++		let sx = rx * sc, sy = ry * sc;
++		_bx[i] = sx, _by[i] = sy;
++		if (sx < minX) minX = sx, minXi = i;
++		if (sx > maxX) maxX = sx, maxXi = i;
++		if (sy < minY) minY = sy, minYi = i;
++		if (sy > maxY) maxY = sy, maxYi = i;
++	}
++	let qx0 = _bx[minXi], qy0 = _by[minXi], qx1 = _bx[minYi], qy1 = _by[minYi], qx2 = _bx[maxXi], qy2 = _by[maxXi], qx3 = _bx[maxYi], qy3 = _by[maxYi];
++	let m = 0;
++	for (let i = 0; i < n; i += 1) {
++		let x = _bx[i], y = _by[i];
++		if (
++			(qx1 - qx0) * (y - qy0) - (qy1 - qy0) * (x - qx0) <= 0 ||
++			(qx2 - qx1) * (y - qy1) - (qy2 - qy1) * (x - qx1) <= 0 ||
++			(qx3 - qx2) * (y - qy2) - (qy3 - qy2) * (x - qx2) <= 0 ||
++			(qx0 - qx3) * (y - qy3) - (qy0 - qy3) * (x - qx3) <= 0
++		) _bi[m++] = i;
++	}
++	let cand = _bi.subarray(0, m);
++	cand.sort((a, b) => _bx[a] - _bx[b] || _by[a] - _by[b]);
++	let lower = [], upper = [];
++	for (let k = 0; k < m; k += 1) {
++		let idx = cand[k], x = _bx[idx], y = _by[idx];
++		for (; lower.length >= 2;) {
++			let a = lower[lower.length - 2], b = lower[lower.length - 1];
++			if ((_bx[b] - _bx[a]) * (y - _by[a]) - (_by[b] - _by[a]) * (x - _bx[a]) <= 0) lower.pop();
++			else break;
++		}
++		lower.push(idx);
++	}
++	for (let k = m - 1; k >= 0; k -= 1) {
++		let idx = cand[k], x = _bx[idx], y = _by[idx];
++		for (; upper.length >= 2;) {
++			let a = upper[upper.length - 2], b = upper[upper.length - 1];
++			if ((_bx[b] - _bx[a]) * (y - _by[a]) - (_by[b] - _by[a]) * (x - _bx[a]) <= 0) upper.pop();
++			else break;
++		}
++		upper.push(idx);
++	}
++	lower.pop(), upper.pop();
++	let hull = new Array(lower.length + upper.length), p = 0;
++	for (let i = 0; i < lower.length; i += 1) { let idx = lower[i]; hull[p++] = [_bx[idx], _by[idx], 0]; }
++	for (let i = 0; i < upper.length; i += 1) { let idx = upper[i]; hull[p++] = [_bx[idx], _by[idx], 0]; }
++	return hull;
++}, _eyeW = (pts) => {
++	if (pts.length < 8) return W(pts);
++	let next = [], n = pts.length;
++	for (let i = 0; i < n; i += 1) {
++		let prv = pts[(i - 1 + n) % n], cur = pts[i], nxt = pts[(i + 1) % n];
++		let dx = nxt[0] - prv[0], dy = nxt[1] - prv[1], lenSq = dx * dx + dy * dy;
++		if (lenSq > 1e-6) {
++			let cross = (cur[0] - prv[0]) * dy - (cur[1] - prv[1]) * dx;
++			if (cross * cross < 0.0004 * lenSq) continue;
++		}
++		next.push(cur);
++	}
++	return W(next.length >= 6 ? next : pts);
++}, Ws = (pts) => {
++	if (pts.length < 3) return F(pts);
++	let kept = pts;
++	for (let pass = 0; pass < 2 && kept.length > 12; pass += 1) {
++		let next = [], n = kept.length;
++		for (let i = 0; i < n; i += 1) {
++			let prv = kept[(i - 1 + n) % n], cur = kept[i], nxt = kept[(i + 1) % n];
++			let dx = nxt[0] - prv[0], dy = nxt[1] - prv[1], lenSq = dx * dx + dy * dy;
++			if (lenSq > 1e-6) {
++				let cross = (cur[0] - prv[0]) * dy - (cur[1] - prv[1]) * dx;
++				if (cross * cross < 0.001 * lenSq) continue;
++			}
++			next.push(cur);
++		}
++		if (next.length < 8 || next.length === kept.length) break;
++		kept = next;
++	}
++	let k = kept.length;
++	let lens = new Float64Array(k);
++	for (let i = 0; i < k; i += 1) {
++		let a = kept[i], b = kept[(i + 1) % k];
++		lens[i] = Math.hypot(b[0] - a[0], b[1] - a[1]);
++	}
++	let sorted = Float64Array.from(lens).sort();
++	let thresh = Math.max(18, (sorted[k >> 1] || 1) * 4.5);
++	let straight = new Uint8Array(k);
++	for (let i = 0; i < k; i += 1) if (lens[i] > thresh) straight[i] = 1;
++	let out = `M${kept[0][0].toFixed(2)} ${kept[0][1].toFixed(2)}`;
++	for (let i = 0; i < k; i += 1) {
++		let cur = kept[i], nxt = kept[(i + 1) % k];
++		if (straight[i]) {
++			out += `L${nxt[0].toFixed(2)} ${nxt[1].toFixed(2)}`;
++			continue;
++		}
++		let prv = straight[(i - 1 + k) % k] ? cur : kept[(i - 1 + k) % k];
++		let nxt2 = straight[(i + 1) % k] ? nxt : kept[(i + 2) % k];
++		let c1x = cur[0] + (nxt[0] - prv[0]) / 6, c1y = cur[1] + (nxt[1] - prv[1]) / 6;
++		let c2x = nxt[0] - (nxt2[0] - cur[0]) / 6, c2y = nxt[1] - (nxt2[1] - cur[1]) / 6;
++		out += `C${c1x.toFixed(2)} ${c1y.toFixed(2)} ${c2x.toFixed(2)} ${c2y.toFixed(2)} ${nxt[0].toFixed(2)} ${nxt[1].toFixed(2)}`;
++	}
++	return out + "Z";
++}, _mkFlat = (surface, rings, segs) => {
++	let arr = new Float64Array(rings * segs * 3), k = 0;
++	for (let a = 0; a < rings; a += 1) {
++		let phi = -Math.PI / 2 + a / (rings - 1) * Math.PI;
++		for (let b = 0; b < segs; b += 1) {
++			let theta = -Math.PI + b / (segs - 1) * Math.PI * 2;
++			let p = r(surface, theta, phi);
++			arr[k++] = p[0], arr[k++] = p[1], arr[k++] = p[2];
++		}
++	}
++	return arr;
+ }, G = (e, t = 7) => e.flatMap((n, r) => {
+ 	let i = e[(r + 1) % e.length], a = Math.max(1, Math.ceil(Math.hypot(i[0] - n[0], i[1] - n[1]) / t));
+ 	return Array.from({ length: a }, (e, t) => {
+@@ -434,7 +559,7 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ }), xe = (e) => e.length ? e.length === 1 ? `${e[0][0].toFixed(2)} ${e[0][1].toFixed(2)}` : e.slice(0, -1).map((t, n) => {
+ 	let r = e[Math.max(0, n - 1)], i = e[n + 1], a = e[Math.min(e.length - 1, n + 2)], o = t[0] + (i[0] - r[0]) / 6, s = t[1] + (i[1] - r[1]) / 6, c = i[0] - (a[0] - t[0]) / 6, l = i[1] - (a[1] - t[1]) / 6;
+ 	return `C${o.toFixed(2)} ${s.toFixed(2)} ${c.toFixed(2)} ${l.toFixed(2)} ${i[0].toFixed(2)} ${i[1].toFixed(2)}`;
+-}).join("") : "", K = (e, t) => w(e, t), q = (e, t, n) => Array.from({ length: 145 }, (r, i) => {
++}).join("") : "", K = (e, t) => w(e, t), q = (e, t, n) => Array.from({ length: L + 1 }, (r, i) => {
+ 	let a = i / L * Math.PI * 2;
+ 	return [
+ 		e / 2 * Math.sin(a),
+@@ -443,27 +568,21 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 	];
+ }), J = (e, t) => {
+ 	let n = z(t), i = R.get(n);
+-	return i || (i = Array.from({ length: ae }, (e, n) => {
+-		let i = -Math.PI / 2 + n / 32 * Math.PI;
+-		return Array.from({ length: oe }, (e, n) => {
+-			let a = -Math.PI + n / 72 * Math.PI * 2;
+-			return r(t, a, i);
+-		});
+-	}).flat(), B(R, n, i)), W(G(U(i.map((t) => K(e, t)))));
++	return i || (i = _mkFlat(t, ae, oe), B(R, n, i)), Ws(_fh(e, i));
+ }, Se = (e, t) => {
+ 	if (t.roundness > 0 || (t.morphRoundness ?? 0) > 0) return J(e, t);
+ 	let n = t.height / 2;
+-	return W(G(U([...q(t.width, t.depth, -n), ...q(t.width, t.depth, n)].map((t) => K(e, t)))));
++	return Ws(U([...q(t.width, t.depth, -n), ...q(t.width, t.depth, n)].map((t) => K(e, t))));
+ }, Ce = (t, n) => {
+ 	let r = e(n), i = r.bodyHeight / 2;
+-	return W(G(U([...q(r.bodyWidth, r.bodyDepth, r.bodyCenterY - i), ...q(r.bodyWidth, r.bodyDepth, r.bodyCenterY + i)].map((e) => K(t, e)))));
++	return Ws(U([...q(r.bodyWidth, r.bodyDepth, r.bodyCenterY - i), ...q(r.bodyWidth, r.bodyDepth, r.bodyCenterY + i)].map((e) => K(t, e))));
+ }, we = (t, n) => {
+ 	let r = e(n), i = K(t, [
+ 		0,
+ 		r.coneApexY,
+ 		0
+ 	]);
+-	return W(G(U([...q(n.width, n.depth, r.coneBaseY).map((e) => K(t, e)), i])));
++	return Ws(U([...q(n.width, n.depth, r.coneBaseY).map((e) => K(t, e)), i]));
+ }, Te = (e, t) => {
+ 	if ((t.morphRoundness ?? 0) > 0 || (t.tipRoundness ?? 0) > 0 || (t.baseRoundness ?? 0) > 0) return J(e, t);
+ 	let n = K(e, [
+@@ -625,19 +744,7 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 		e.centerY + i * Math.sin(e.rotation) + a * Math.cos(e.rotation),
+ 		0
+ 	];
+-}), Ne = (e) => {
+-	if (e.length < 3) return F(e);
+-	let t = e.map((t, n) => {
+-		let r = e[(n + 1) % e.length];
+-		return Math.hypot(r[0] - t[0], r[1] - t[1]);
+-	}), n = [...t].sort((e, t) => e - t), r = n[Math.floor(n.length / 2)] || 1, i = Math.max(8, r * 3.5), a = t.map((e) => e > i);
+-	return `M${e[0][0].toFixed(2)} ${e[0][1].toFixed(2)}${e.map((t, n) => {
+-		let r = (n + 1) % e.length, i = e[r];
+-		if (a[n]) return `L${i[0].toFixed(2)} ${i[1].toFixed(2)}`;
+-		let o = a[(n - 1 + e.length) % e.length] ? t : e[(n - 1 + e.length) % e.length], s = a[r] ? i : e[(n + 2) % e.length], c = t[0] + (i[0] - o[0]) / 6, l = t[1] + (i[1] - o[1]) / 6, u = i[0] - (s[0] - t[0]) / 6, d = i[1] - (s[1] - t[1]) / 6;
+-		return `C${c.toFixed(2)} ${l.toFixed(2)} ${u.toFixed(2)} ${d.toFixed(2)} ${i[0].toFixed(2)} ${i[1].toFixed(2)}`;
+-	}).join("")}Z`;
+-}, Pe = (e, t) => {
++}), Ne = (e) => Ws(e), Pe = (e, t) => {
+ 	let n = t.width / 2, r = Math.min(n, t.height / 2), i = t.depth / 2, a = Math.max(0, (t.height - r * 2) / 2), o = [
+ 		n,
+ 		r,
+@@ -667,15 +774,9 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 	if (t.type === "cube") return Ee(e, t);
+ 	if (t.type === "diamond") return De(e, t);
+ 	let n = z(t), i = R.get(n);
+-	i || (i = Array.from({ length: re }, (e, n) => {
+-		let i = -Math.PI / 2 + n / 24 * Math.PI;
+-		return Array.from({ length: ie }, (e, n) => {
+-			let a = -Math.PI + n / 72 * Math.PI * 2;
+-			return r(t, a, i);
+-		});
+-	}).flat(), B(R, n, i));
+-	let a = U(i.map((t) => w(e, t)));
+-	return t.type === "trapezoid" && t.roundness <= 0 ? F(a) : t.type === "trapezoid" ? W(G(a)) : F(a);
++	i || (i = _mkFlat(t, re, ie), B(R, n, i));
++	let a = _fh(e, i);
++	return t.type === "trapezoid" && t.roundness <= 0 ? F(a) : t.type === "trapezoid" ? Ws(a) : F(a);
+ }, Ie = (e, t) => {
+ 	let n = P(e, t), r = C(n, t.position);
+ 	return {
+@@ -689,22 +790,9 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 	};
+ }, Le = (e, t) => t.surface.type === "trapezoid" ? Re(e, t) : Fe(Ie(e, t), t.surface), Re = (e, t) => {
+ 	let n = P(e, t), i = z(t.surface), a = se.get(i);
+-	a || (a = Array.from({ length: 17 }, (e, n) => {
+-		let i = -Math.PI / 2 + n / 16 * Math.PI;
+-		return Array.from({ length: 49 }, (e, n) => {
+-			let a = -Math.PI + n / 48 * Math.PI * 2;
+-			return r(t.surface, a, i);
+-		});
+-	}).flat(), B(se, i, a));
+-	let o = m(u(t.rotation[0]), u(t.rotation[1]), u(t.rotation[2])), s = U(a.map((e) => {
+-		let r = b(o, e), i = [
+-			r[0] + t.position[0],
+-			r[1] + t.position[1],
+-			r[2] + t.position[2]
+-		];
+-		return w(n, i);
+-	}));
+-	return (t.surface.type === "cube" || t.surface.type === "diamond" || t.surface.type === "trapezoid") && t.surface.roundness <= 0 ? F(s) : W(G(s));
++	a || (a = _mkFlat(t.surface, 15, 37), B(se, i, a));
++	let o = Ie(n, t), s = _fh(o, a);
++	return (t.surface.type === "cube" || t.surface.type === "diamond" || t.surface.type === "trapezoid") && t.surface.roundness <= 0 ? F(s) : Ws(s);
+ }, ze = .1, Be = (e, t) => {
+ 	let n = P(e, t), r = m(u(t.rotation[0]), u(t.rotation[1]), u(t.rotation[2])), i = [
+ 		[
+@@ -923,7 +1011,7 @@ var o = 120, s = 620, c = 14, l = (e, t, n) => Math.max(t, Math.min(n, e)), u =
+ 		frontClipPaths: o.map((e) => e.clip)
+ 	};
+ }, $ = (e) => e.reduce((e, t) => e + t.normal[2], 0) > 0, Ye = (e, t, r = 1, i = {}) => {
+-	let a = i.eyeOutlines, o = ([r, i]) => H(e, n(t, r, i)), s = (e) => "shapes" in e ? e.shapes.map((e) => e.map(o)) : [e.map(o)], c = a ? s(a.left) : null, l = a ? s(a.right) : null, u = c ? c.flat() : de(e, t, -1, r, i.eyeOffset), d = l ? l.flat() : de(e, t, 1, r, i.eyeOffset), f = u.map((e) => e.point), p = d.map((e) => e.point), m = (e, t) => "shapes" in e ? t.map((e) => e.map((e) => e.point)).filter((e) => e.length >= 3).map((t) => e.smooth ? W(t) : F(t)).join("") : W(t[0].map((e) => e.point)), h = _e(e, t), g = ve(e, t), _ = i.nodeOcclusion === "mask" ? Je(e, t, i.bodyNodes ?? [], i.bodyColor) : Ve(e, i.bodyNodes ?? []), v = je(e, t);
++	let a = i.eyeOutlines, o = ([r, i]) => H(e, n(t, r, i)), s = (e) => "shapes" in e ? e.shapes.map((e) => e.map(o)) : [e.map(o)], c = a ? s(a.left) : null, l = a ? s(a.right) : null, u = c ? c.flat() : de(e, t, -1, r, i.eyeOffset), d = l ? l.flat() : de(e, t, 1, r, i.eyeOffset), f = u.map((e) => e.point), p = d.map((e) => e.point), m = (e, t) => "shapes" in e ? t.map((e) => e.map((e) => e.point)).filter((e) => e.length >= 3).map((t) => e.smooth ? _eyeW(t) : F(t)).join("") : _eyeW(t[0].map((e) => e.point)), h = _e(e, t), g = ve(e, t), _ = i.nodeOcclusion === "mask" ? Je(e, t, i.bodyNodes ?? [], i.bodyColor) : Ve(e, i.bodyNodes ?? []), v = je(e, t);
+ 	return {
+ 		backPaths: [...v, ..._.backPaths],
+ 		frontPaths: _.frontPaths,
+diff --git a/dist/index.js b/dist/index.js
+index 571659239aff76e424ae4d87301854ed107afd8d..644e209a7b7640f38eef16be627623eaa967c6dc 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1322,7 +1322,7 @@ var _e = {
+ 	if (e <= 0) return [1, 1];
+ 	let n = D.inspecting.eyes[1].wid / D.inspecting.eyes[0].wid, r = (1 + Math.max(-1, Math.min(1, t))) / 2;
+ 	return [1 + (n ** r - 1) * e, 1 + ((1 / n) ** r - 1) * e];
+-}, Qe = (e) => Math.max(-1, Math.min(1, e / Xe)), $e = 10, et = 8, tt = .42, nt = (e, t, n, r, i) => {
++}, Qe = (e) => Math.max(-1, Math.min(1, e / Xe)), $e = 7, et = 7, tt = .42, nt = (e, t, n, r, i) => {
+ 	let a = 1 - i;
+ 	return a ** 3 * e + 3 * a * a * i * t + 3 * a * i * i * n + i ** 3 * r;
+ }, rt = (e, t) => {
+@@ -1338,8 +1338,8 @@ var _e = {
+ }, it = (e, t) => {
+ 	let n = 0;
+ 	for (let t = 1; t < e.length; t += 1) n += Math.hypot(e[t][0] - e[t - 1][0], e[t][1] - e[t - 1][1]);
+-	if (n < 1e-6) return Array.from({ length: 32 }, (n, r) => {
+-		let i = r / 32 * Math.PI * 2;
++	if (n < 1e-6) return Array.from({ length: 24 }, (n, r) => {
++		let i = r / 24 * Math.PI * 2;
+ 		return [e[0][0] + Math.cos(i) * t, e[0][1] + Math.sin(i) * t];
+ 	});
+ 	let r = e.length - 1, i = (t) => {
+diff --git a/dist/surfaces.js b/dist/surfaces.js
+index 67e4ca88388d75efcf90fcaa4274d7c1b069a206..c180bae9cabc09711e17e087592a7c68ca1f4ad3 100644
+--- a/dist/surfaces.js
++++ b/dist/surfaces.js
+@@ -319,7 +319,7 @@ var e = {
+ 		])
+ 	};
+ }, B = (e, t, n, r, i) => {
+-	let a = e.width / 2 || 1, o = e.depth / 2 || 1, s = Math.max(0, Math.min(1, .5 + i * (n / e.height))), c = x(e, s, r), l = a * c, u = o * c, d = Math.max(-l, Math.min(l, t)), f = l > 0 ? Math.max(0, 1 - (d / l) ** 2) : 0, p = u * Math.sqrt(f), m = 1e-4, h = Math.max(0, s - m), g = Math.min(1, s + m), _ = x(e, h, r), v = (x(e, g, r) - _) / (g - h || 1), y = Math.max(Math.sqrt(f), 1e-4), b = -(o / a) * d / (l * y || 1), S = i * o * v / (e.height * y || 1);
++	let a = e.width / 2 || 1, o = e.depth / 2 || 1, s = Math.max(0, Math.min(1, .5 + i * (n / e.height))), lut = X(e, r), evalR = Q(lut), c = evalR(s), l = a * c, u = o * c, d = Math.max(-l, Math.min(l, t)), f = l > 0 ? Math.max(0, 1 - (d / l) ** 2) : 0, p = u * Math.sqrt(f), m = 1e-3, h = Math.max(0, s - m), g = Math.min(1, s + m), _ = evalR(h), v = (evalR(g) - _) / (g - h || 1), y = Math.max(Math.sqrt(f), 1e-4), b = -(o / a) * d / (l * y || 1), S = i * o * v / (e.height * y || 1);
+ 	return {
+ 		point: [
+ 			d,
