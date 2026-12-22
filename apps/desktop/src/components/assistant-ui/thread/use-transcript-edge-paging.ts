@@ -1,7 +1,6 @@
 import { type MutableRefObject, type RefObject, useCallback, useEffect, useRef, useState } from 'react'
 
-import { hasNativeResizeObserver } from '@/lib/native-observer'
-import { onThreadPageScrollRequest, threadScrollStateFromMetrics } from '@/store/thread-scroll'
+import { onThreadPageScrollRequest, threadScrollEndTolerance } from '@/store/thread-scroll'
 
 import {
   BOTTOM_EDGE_PX,
@@ -225,7 +224,7 @@ export function useTranscriptEdgePaging({
 
         // A no-op PageDown at the live bottom must not escape sticky follow: the
         // browser will clamp the write and emit no scroll event to re-lock it.
-        if (direction > 0 && !isHistorical && threadScrollStateFromMetrics(el, 1).kind === 'bottom') {
+        if (direction > 0 && !isHistorical && remaining <= threadScrollEndTolerance()) {
           if (!atLiveBottom) {
             requestToLatest()
           }
@@ -322,17 +321,11 @@ export function useTranscriptEdgePaging({
       seeded = true
     }
 
-    // In real browsers with native ResizeObserver, seed lazily on the first
-    // actual scroll event (onScroll handles !seeded and edge checks) instead of
-    // scheduling a mount-time rAF that reads el.scrollTop and forces a full
-    // transcript layout on every view/tab switch where the user never scrolls.
-    const seedFrame = hasNativeResizeObserver()
-      ? 0
-      : window.requestAnimationFrame(() => {
-          if (!seeded) {
-            seedFrom(el.scrollTop)
-          }
-        })
+    const seedFrame = window.requestAnimationFrame(() => {
+      if (!seeded) {
+        seedFrom(el.scrollTop)
+      }
+    })
 
     const tryShowEarlier = (wheelDeltaY?: number) => {
       if (el.hasAttribute('data-timeline-jumping')) {
@@ -363,7 +356,7 @@ export function useTranscriptEdgePaging({
       // A collapse can clamp a reader to the end. A deliberate downward
       // gesture there emits no scroll event, but should resume follow.
       if (!isHistorical) {
-        if (!atLiveBottom && wheelDeltaY && wheelDeltaY > 0 && remaining <= 1) {
+        if (!atLiveBottom && wheelDeltaY && wheelDeltaY > 0 && remaining <= threadScrollEndTolerance()) {
           requestToLatest()
         }
 
@@ -460,9 +453,7 @@ export function useTranscriptEdgePaging({
     el.addEventListener('touchmove', onTouchMove, { passive: true })
 
     return () => {
-      if (seedFrame) {
-        window.cancelAnimationFrame(seedFrame)
-      }
+      window.cancelAnimationFrame(seedFrame)
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('wheel', onWheel)
       el.removeEventListener('touchstart', onTouchStart)

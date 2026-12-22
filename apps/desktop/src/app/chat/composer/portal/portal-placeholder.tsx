@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
 import { useI18n } from '@/i18n'
 import { en } from '@/i18n/en'
@@ -218,3 +218,30 @@ export function PortalPlaceholder({ agent, animated, busy = false, leaving, phra
     </div>
   )
 }
+
+interface PortalCyclingPlaceholderProps extends CyclingPlaceholderOptions {
+  /** The editor's hint is on screen. Hidden keeps the rotator mounted, so a
+   *  returning hint continues where it left off instead of restarting. */
+  visible: boolean
+  /** The agent is mid-turn: the hint offers to guide it instead of messaging it. */
+  busy?: boolean
+  /** Replaces the rotating line, e.g. while the agent waits on an answer. */
+  text?: string
+}
+
+/**
+ * The rotating starter line as its own leaf. A placeholder cycle is local state:
+ * behind `memo`, the 108-fiber composer card above it never re-renders for it.
+ */
+export const PortalCyclingPlaceholder = memo(function PortalCyclingPlaceholder({
+  agent,
+  busy,
+  scopeKey,
+  stopped,
+  text,
+  visible
+}: PortalCyclingPlaceholderProps) {
+  const placeholder = useCyclingPlaceholder({ agent, scopeKey, stopped })
+
+  return visible ? <PortalPlaceholder {...placeholder} agent={agent} busy={busy} text={text} /> : null
+})

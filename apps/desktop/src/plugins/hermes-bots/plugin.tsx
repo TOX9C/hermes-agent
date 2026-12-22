@@ -73,7 +73,7 @@ import {
 import { hydrateDurableGroupChatRoom } from './group-chat-record'
 import { groupWorkspaceOwnerKey } from './group-membership'
 import { annotateOrphanedGroupChatMembers } from './hygiene'
-import { botsText, registerBotsLocales } from './i18n'
+import { BOTS_LOCALES, botsText } from './i18n'
 import { displayName } from './labels'
 import { buildOfferMentionTags } from './mention-match'
 import { BOTS_REDESIGN_WORDING } from './redesign-wording'
@@ -137,7 +137,7 @@ export default {
     // The user's own roster sections. Read once at register; every mutation
     // writes through.
     loadBotSections()
-    const disposeLocales = registerBotsLocales(ctx)
+    const disposeLocales = ctx.i18n.register(BOTS_LOCALES, { redesign: BOTS_REDESIGN_WORDING })
     setGroupChatSyncDisposed(false)
     startFaceClock()
     // The cross-connection relay rides every gateway socket this Desktop

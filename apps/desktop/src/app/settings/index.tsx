@@ -81,6 +81,7 @@ import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './provider
 import { redesignSettingsLabels, settingsNavigationPresentation } from './redesign-navigation'
 import { redesignNavigationCopy } from './redesign-navigation-copy'
 import { SessionsSettings } from './sessions-settings'
+import { globalSettingsPage } from './settings-back'
 import { SettingsHome } from './settings-home'
 import { SettingsSubpageHeader } from './subpage-navigation'
 import { resolveSettingsSubpage, settingsSubpageIcon, settingsSubpages } from './subpages'
@@ -147,20 +148,6 @@ function settingsHeroArt(
   }
 
   return view === 'billing' && (billingView === 'overview' || !canViewPlans) ? 'stream' : undefined
-}
-
-/** The rail's Settings destination is the home: /settings with no tab, or an explicit `tab=home`. */
-function showsSettingsHome(simplified: boolean, requestedTab: string | null): boolean {
-  return simplified && (requestedTab === null || requestedTab === 'home')
-}
-
-/** The redesign's Back arrow on a detail page steps to the Settings home, like its Settings crumb
- *  (HADESK-998); on the home it is left undefined, so Back leaves Settings as Escape does. */
-function useDetailPageBack(home: boolean): (() => void) | undefined {
-  const navigate = useNavigate()
-
-  // Replace, not push: browser Back must not reopen the detail page the arrow just left.
-  return home ? undefined : () => void navigate(SETTINGS_ROUTE, { replace: true })
 }
 
 /** Home draws no hero band; every detail page keeps the one it had. */
@@ -363,6 +350,16 @@ function ClassicCommandCenterTabRedirect({ simplified, view }: { simplified: boo
   return null
 }
 
+function useSettingsNavigation(simplified: boolean, search: string) {
+  const navigate = useNavigate()
+  const page = simplified ? globalSettingsPage(search) : null
+
+  return {
+    showsHome: page === 'home',
+    onBack: page === 'detail' ? () => void navigate(SETTINGS_ROUTE, { replace: true }) : page === 'home' ? null : undefined
+  }
+}
+
 export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statusItems }: SettingsPageProps) {
   const simplified = usePortalShell()
   const scopeProfile = useStore($settingsScopeProfile)
@@ -373,10 +370,7 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
   const { hash, pathname, search } = useLocation()
   useSettingsTypeToSearch()
 
-  // Every `?tab=<section>` URL keeps rendering its detail page untouched.
-  const requestedTab = new URLSearchParams(search).get('tab')
-  const showsHome = showsSettingsHome(simplified, requestedTab)
-  const detailPageBack = useDetailPageBack(showsHome)
+  const { showsHome, onBack } = useSettingsNavigation(simplified, search)
 
   const openAgentSettings = () => {
     const query = new URLSearchParams({ agentProfile: scopeProfile, panel: 'settings' })
@@ -834,13 +828,11 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged, statu
 
   return (
     <OverlayView
-      // Portal pages render their canonical Back to chats control in PageHeader. Escape still
-      // dismisses the overlay through OverlayView's global handler.
-      back={false}
       closeLabel={t.settings.closeSettings}
       edgeBadge={simplified ? undefined : <SettingsSearchPill />}
+      hideBack={simplified}
       hideClose={simplified}
-      onBack={detailPageBack}
+      onBack={onBack}
       onClose={onClose}
     >
       <OverlaySplitLayout>

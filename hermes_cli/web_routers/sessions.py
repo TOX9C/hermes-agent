@@ -1119,6 +1119,8 @@ def _project_for_display(messages: list, *, home=None, inline_images: bool = Tru
                 return {**message, "content": _coerce_message_text(message["content"], image_urls=False)}
             return message
 
+    from session_rules.voice_transcripts import without_voice_transcript
+
     tool_labels_for_call = None
     bridge_tool_names = None
     if any(isinstance(m, dict) and m.get("tool_calls") for m in messages):
@@ -1127,6 +1129,7 @@ def _project_for_display(messages: list, *, home=None, inline_images: bool = Tru
 
     projected_messages = []
     for message in messages:
+        message = without_voice_transcript(message)  # model-only speech stays off display
         if message.get("tool_calls"):
             message = _with_tool_call_labels(
                 message,

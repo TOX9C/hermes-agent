@@ -357,3 +357,11 @@ it('lets a page trail carry the way back instead of drawing a second line, and k
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.getByLabelText('location').textContent).toBe('/')
 })
+
+it('keeps the sticky bar free of a second compact navigation trigger (HADESK-999)', () => {
+  const { container } = render(<PageStickyBar title="Capabilities" />)
+  const bar = container.querySelector<HTMLElement>('[data-slot="page-sticky-bar"]')!
+
+  expect(bar.querySelector('[data-slot="page-nav-toggle"]')).toBeNull()
+  expect(bar.querySelector('[data-slot="compact-nav-toggle"]')).toBeNull()
+})

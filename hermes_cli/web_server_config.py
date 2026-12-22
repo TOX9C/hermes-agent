@@ -84,200 +84,201 @@ def _build_schema_overrides() -> dict[str, dict[str, Any]]:
     from speech.wake_word.listener import _PROVIDER_PREFERENCE
 
     return {
-        "timezone": _select(
-            "IANA timezone (e.g. America/New_York). Blank uses the system timezone.",
-            *_timezone_options(), searchable=True, clearable=True,
+    "timezone": _select(
+        "IANA timezone (e.g. America/New_York). Blank uses the system timezone.",
+        *_timezone_options(), searchable=True, clearable=True,
+    ),
+    "memory.provider": _select("Memory provider plugin", *_memory_provider_options()),
+    "model": {
+        "type": "string",
+        "description": "Default model (e.g. anthropic/claude-sonnet-4.6)",
+        "category": "general",
+    },
+    "model_context_length": {
+        "type": "number",
+        "description": "Context window override (0 = auto-detect from model metadata)",
+        "category": "general",
+    },
+    "terminal.backend": _select(
+        "Terminal execution backend",
+        "local", "docker", "ssh", "modal", "daytona", "vercel_sandbox",
+    ),
+    # sync with _SUPPORTED_VERCEL_RUNTIMES in terminal_tool.py
+    "terminal.vercel_image": {
+        "type": "string",
+        "description": "Vercel Sandbox image: a Vercel managed image (vercel/sandbox/universal:latest) or a VCR repository[:tag]",
+    },
+    "terminal.vercel_runtime": _select(
+        "Legacy Vercel Sandbox runtime (deprecated by Vercel; a pinned runtime overrides the image; clear to use the image)",
+        "node24", "node22", "python3.13", clearable=True),
+    "terminal.modal_mode": _select("Modal sandbox mode", "sandbox", "function"),
+    "proxy.enabled": {
+        "type": "boolean",
+        "description": (
+            "Docker-only egress credential firewall. Requires `hermes egress setup` "
+            "and `hermes egress start`; Modal/SSH/Daytona are not wired yet."
         ),
-        "memory.provider": _select("Memory provider plugin", *_memory_provider_options()),
-        "model": {
-            "type": "string",
-            "description": "Default model (e.g. anthropic/claude-sonnet-4.6)",
-            "category": "general",
-        },
-        "model_context_length": {
-            "type": "number",
-            "description": "Context window override (0 = auto-detect from model metadata)",
-            "category": "general",
-        },
-        "terminal.backend": _select(
-            "Terminal execution backend",
-            "local", "docker", "ssh", "modal", "daytona", "vercel_sandbox",
+        "category": "security",
+    },
+    "proxy.credential_source": _select(
+        "Where iron-proxy loads real upstream secrets at start time", "env", "bitwarden", category="security"
+    ),
+    "proxy.enforce_on_docker": {
+        "type": "boolean",
+        "description": "Refuse Docker sandboxes when egress is enabled but not configured/running",
+        "category": "security",
+    },
+    "auth.adopt_external_logins": {
+        "type": "boolean",
+        "description": (
+            "Borrow and refresh the Codex CLI / Claude Code logins when Hermes has no usable login of its own. "
+            "Off: Hermes uses only its own logins (`hermes auth add <provider>`)."
         ),
-        # sync with _SUPPORTED_VERCEL_RUNTIMES in terminal_tool.py
-        "terminal.vercel_image": {
-            "type": "string",
-            "description": "Vercel Sandbox image: a Vercel managed image (vercel/sandbox/universal:latest) or a VCR repository[:tag]",
-        },
-        "terminal.vercel_runtime": _select(
-            "Legacy Vercel Sandbox runtime (deprecated by Vercel; a pinned runtime overrides the image; clear to use the image)",
-            "node24", "node22", "python3.13", clearable=True),
-        "terminal.modal_mode": _select("Modal sandbox mode", "sandbox", "function"),
-        "proxy.enabled": {
-            "type": "boolean",
-            "description": (
-                "Docker-only egress credential firewall. Requires `hermes egress setup` "
-                "and `hermes egress start`; Modal/SSH/Daytona are not wired yet."
-            ),
-            "category": "security",
-        },
-        "proxy.credential_source": _select(
-            "Where iron-proxy loads real upstream secrets at start time", "env", "bitwarden", category="security"
+        "category": "security",
+    },
+    "wake_word.provider": _select(
+        "Wake engine. Auto selects a platform-supported engine; Porcupine requires PORCUPINE_ACCESS_KEY.",
+        "auto", *_PROVIDER_PREFERENCE,
+    ),
+    "tts.provider": _select(
+        "Text-to-speech provider",
+        "edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper",
+        "deepinfra",
+    ),
+    "stt.provider": _select(
+        "Speech-to-text provider", "local", "groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra", "gemini"),
+    "stt.local.model": _select("Local faster-whisper model size", *STT_MODEL_CATALOG["local"]),
+    "stt.groq.model": _select("Groq Whisper model", *STT_MODEL_CATALOG["groq"]),
+    "stt.openai.model": _select("OpenAI transcription model", *STT_MODEL_CATALOG["openai"]),
+    "stt.openai.streaming_model": _select("OpenAI live transcription model (stt.streaming)", "gpt-live-transcribe",
+                                          "gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"),
+    "stt.mistral.model": _select("Mistral Voxtral transcription model", *STT_MODEL_CATALOG["mistral"]),
+    "stt.xai.model": _select("xAI transcription model", *STT_MODEL_CATALOG["xai"]),
+    "stt.elevenlabs.model_id": _select("ElevenLabs Scribe model", *STT_MODEL_CATALOG["elevenlabs"]),
+    "voice.voice_chat_mode": _select("Desktop voice conversation engine", *VOICE_CHAT_MODES),
+    "voice.greeting": {
+        "type": "boolean",
+        "description": "The live voice greets you when a call connects",
+    },
+    "voice.gpt_live.auth": _select(
+        "GPT-Live runs on: auto (ChatGPT sign-in first, then the OpenAI API key), subscription, or api_key",
+        *AUTH_MODES),
+    "voice.gpt_live.model": {
+        "type": "string",
+        "description": ("OpenAI GPT-Live voice model (unset: gpt-live-1.2 on Nous credits, gpt-live-1.1 on an "
+                        "OpenAI key; a ChatGPT sign-in always runs gpt-live-1.1-codex)"),
+    },
+    "voice.gpt_live.voice": {
+        "type": "string",
+        "description": "OpenAI GPT-Live voice name",
+    },
+    "voice.gpt_live.instructions": {
+        "type": "string",
+        "description": "Extra persona instructions appended for GPT-Live",
+    },
+    "voice.grok_live.auth": _select(
+        "Grok Voice runs on: auto (SuperGrok / X Premium+ sign-in first, then the xAI API key), subscription, "
+        "or api_key", *AUTH_MODES),
+    "voice.grok_live.model": {
+        "type": "string",
+        "description": "xAI Grok Voice realtime model",
+    },
+    "voice.grok_live.voice": {
+        "type": "string",
+        "description": "xAI Grok Voice voice name",
+    },
+    "voice.grok_live.instructions": {
+        "type": "string",
+        "description": "Extra persona instructions appended for Grok Voice",
+    },
+    "voice.gemini_live.model": {
+        "type": "string",
+        "description": "Google Gemini Live voice model",
+    },
+    "voice.gemini_live.voice": {
+        "type": "string",
+        "description": "Google Gemini Live prebuilt voice name",
+    },
+    "voice.gemini_live.instructions": {
+        "type": "string",
+        "description": "Extra persona instructions appended for Gemini Live",
+    },
+    "voice.gemini_live.google_search": {
+        "type": "boolean",
+        "description": "Allow Gemini Live built-in Google Search grounding",
+    },
+    "voice.elevenlabs_live.model": _select("ElevenLabs Realtime voice model", *ELEVENLABS_LIVE_MODELS),
+    "voice.elevenlabs_live.voice": {
+        "type": "string",
+        "description": "ElevenLabs Realtime voice name",
+    },
+    "voice.elevenlabs_live.instructions": {
+        "type": "string",
+        "description": "Extra persona instructions appended for ElevenLabs Realtime",
+    },
+    "voice.gemini_live.turn_detection": _select(
+        "Gemini Live end-of-speech turn detection sensitivity",
+        "patient", "balanced", "snappy",
+    ),
+    "stt.gemini.model": _select("Gemini transcription model", *STT_MODEL_CATALOG["gemini"]),
+    "stt.gemini.mode": _select("Gemini transcription mode (smart drops fillers and applies spoken corrections)",
+                               "verbatim", "smart"),
+    "display.skin": _select("CLI visual theme", "default", "ares", "mono", "slate"),
+    "dashboard.theme": _select(
+        "Web dashboard visual theme", "default", "midnight", "ember", "mono", "cyberpunk", "rose"
+    ),
+    "display.resume_display": _select("How resumed sessions display history", "minimal", "full", "off"),
+    "display.busy_input_mode": _select("Input behavior while agent is running", "interrupt", "queue", "steer"),
+    "approvals.mode": _select("Dangerous command approval mode", "manual", "smart", "off"),
+    "context.engine": _select("Context management engine", "compressor"),
+    "human_delay.mode": _select("Simulated typing delay mode", "off", "typing", "fixed"),
+    "logging.level": _select("Log level for agent.log", "DEBUG", "INFO", "WARNING", "ERROR"),
+    "agent.service_tier": _select(
+        "Fast mode: fast = always, auto = first N seconds of each turn, cold = first turn only",
+        "", "normal", "fast", "auto", "cold",
+    ),
+    "delegation.reasoning_effort": _select(
+        "Reasoning effort for delegated subagents",
+        "", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
+    ),
+    "updates.non_interactive_local_changes": _select(
+        "When the chat app / gateway updates Hermes (no terminal prompt), "
+        "what to do with uncommitted local source edits. 'stash' keeps them "
+        "and re-applies them after the update; 'discard' throws them away. "
+        "Terminal updates always ask, regardless of this setting.",
+        "stash", "discard",
+    ),
+    "updates.refresh_cua_driver": {
+        "type": "boolean",
+        "description": (
+            "Refresh an already-installed cua-driver during hermes update. "
+            "Disable this on non-admin macOS accounts where /Applications is "
+            "not writable."
         ),
-        "proxy.enforce_on_docker": {
-            "type": "boolean",
-            "description": "Refuse Docker sandboxes when egress is enabled but not configured/running",
-            "category": "security",
-        },
-        "auth.adopt_external_logins": {
-            "type": "boolean",
-            "description": (
-                "Borrow and refresh the Codex CLI / Claude Code logins when Hermes has no usable login of its own. "
-                "Off: Hermes uses only its own logins (`hermes auth add <provider>`)."
-            ),
-            "category": "security",
-        },
-        "wake_word.provider": _select(
-            "Wake engine. Auto selects a platform-supported engine; Porcupine requires PORCUPINE_ACCESS_KEY.",
-            "auto", *_PROVIDER_PREFERENCE,
+    },
+    "browser.headed": {
+        "type": "boolean",
+        "description": "Run the local browser in headed mode (visible window). Also keeps the window open between turns; idle sessions are still reaped after browser.inactivity_timeout.",
+    },
+    "plugins.hook_callback_timeout": {
+        "type": "number",
+        "description": (
+            "Wall-clock cap (seconds) for timeout-bounded in-process Python "
+            "plugin hook callbacks (hot-path observers + pre_tool_call). "
+            "Timed-out pre_tool_call fails closed. 0 disables the cap; "
+            "values above 600 are clamped. Caller-thread hooks such as "
+            "subagent_stop are never moved onto a timeout worker."
         ),
-        "tts.provider": _select(
-            "Text-to-speech provider",
-            "edge", "elevenlabs", "openai", "xai", "minimax", "mistral", "gemini", "neutts", "kittentts", "piper",
-            "deepinfra",
+    },
+    "plugins.load_timeout_seconds": {
+        "type": "number",
+        "description": (
+            "Deadline (seconds) for one plugin's import + register() at load. A plugin that "
+            "overruns it is skipped with the reason 'load timed out' and the rest keep loading. "
+            "0 disables the deadline; values above 600 are clamped."
         ),
-        "stt.provider": _select(
-            "Speech-to-text provider", "local", "groq", "openai", "mistral", "xai", "elevenlabs", "deepinfra", "gemini"),
-        "stt.local.model": _select("Local faster-whisper model size", *STT_MODEL_CATALOG["local"]),
-        "stt.groq.model": _select("Groq Whisper model", *STT_MODEL_CATALOG["groq"]),
-        "stt.openai.model": _select("OpenAI transcription model", *STT_MODEL_CATALOG["openai"]),
-        "stt.openai.streaming_model": _select("OpenAI live transcription model (stt.streaming)", "gpt-live-transcribe",
-                                              "gpt-transcribe", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"),
-        "stt.mistral.model": _select("Mistral Voxtral transcription model", *STT_MODEL_CATALOG["mistral"]),
-        "stt.xai.model": _select("xAI transcription model", *STT_MODEL_CATALOG["xai"]),
-        "stt.elevenlabs.model_id": _select("ElevenLabs Scribe model", *STT_MODEL_CATALOG["elevenlabs"]),
-        "voice.voice_chat_mode": _select("Desktop voice conversation engine", *VOICE_CHAT_MODES),
-        "voice.greeting": {
-            "type": "boolean",
-            "description": "The live voice greets you when a call connects",
-        },
-        "voice.gpt_live.auth": _select(
-            "GPT-Live runs on: auto (ChatGPT sign-in first, then the OpenAI API key), subscription, or api_key",
-            *AUTH_MODES),
-        "voice.gpt_live.model": {
-            "type": "string",
-            "description": "OpenAI GPT-Live voice model",
-        },
-        "voice.gpt_live.voice": {
-            "type": "string",
-            "description": "OpenAI GPT-Live voice name",
-        },
-        "voice.gpt_live.instructions": {
-            "type": "string",
-            "description": "Extra persona instructions appended for GPT-Live",
-        },
-        "voice.grok_live.auth": _select(
-            "Grok Voice runs on: auto (SuperGrok / X Premium+ sign-in first, then the xAI API key), subscription, "
-            "or api_key", *AUTH_MODES),
-        "voice.grok_live.model": {
-            "type": "string",
-            "description": "xAI Grok Voice realtime model",
-        },
-        "voice.grok_live.voice": {
-            "type": "string",
-            "description": "xAI Grok Voice voice name",
-        },
-        "voice.grok_live.instructions": {
-            "type": "string",
-            "description": "Extra persona instructions appended for Grok Voice",
-        },
-        "voice.gemini_live.model": {
-            "type": "string",
-            "description": "Google Gemini Live voice model",
-        },
-        "voice.gemini_live.voice": {
-            "type": "string",
-            "description": "Google Gemini Live prebuilt voice name",
-        },
-        "voice.gemini_live.instructions": {
-            "type": "string",
-            "description": "Extra persona instructions appended for Gemini Live",
-        },
-        "voice.gemini_live.google_search": {
-            "type": "boolean",
-            "description": "Allow Gemini Live built-in Google Search grounding",
-        },
-        "voice.elevenlabs_live.model": _select("ElevenLabs Realtime voice model", *ELEVENLABS_LIVE_MODELS),
-        "voice.elevenlabs_live.voice": {
-            "type": "string",
-            "description": "ElevenLabs Realtime voice name",
-        },
-        "voice.elevenlabs_live.instructions": {
-            "type": "string",
-            "description": "Extra persona instructions appended for ElevenLabs Realtime",
-        },
-        "voice.gemini_live.turn_detection": _select(
-            "Gemini Live end-of-speech turn detection sensitivity",
-            "patient", "balanced", "snappy",
-        ),
-        "stt.gemini.model": _select("Gemini transcription model", *STT_MODEL_CATALOG["gemini"]),
-        "stt.gemini.mode": _select("Gemini transcription mode (smart drops fillers and applies spoken corrections)",
-                                   "verbatim", "smart"),
-        "display.skin": _select("CLI visual theme", "default", "ares", "mono", "slate"),
-        "dashboard.theme": _select(
-            "Web dashboard visual theme", "default", "midnight", "ember", "mono", "cyberpunk", "rose"
-        ),
-        "display.resume_display": _select("How resumed sessions display history", "minimal", "full", "off"),
-        "display.busy_input_mode": _select("Input behavior while agent is running", "interrupt", "queue", "steer"),
-        "approvals.mode": _select("Dangerous command approval mode", "manual", "smart", "off"),
-        "context.engine": _select("Context management engine", "compressor"),
-        "human_delay.mode": _select("Simulated typing delay mode", "off", "typing", "fixed"),
-        "logging.level": _select("Log level for agent.log", "DEBUG", "INFO", "WARNING", "ERROR"),
-        "agent.service_tier": _select(
-            "Fast mode: fast = always, auto = first N seconds of each turn, cold = first turn only",
-            "", "normal", "fast", "auto", "cold",
-        ),
-        "delegation.reasoning_effort": _select(
-            "Reasoning effort for delegated subagents",
-            "", "minimal", "low", "medium", "high", "xhigh", "max", "ultra",
-        ),
-        "updates.non_interactive_local_changes": _select(
-            "When the chat app / gateway updates Hermes (no terminal prompt), "
-            "what to do with uncommitted local source edits. 'stash' keeps them "
-            "and re-applies them after the update; 'discard' throws them away. "
-            "Terminal updates always ask, regardless of this setting.",
-            "stash", "discard",
-        ),
-        "updates.refresh_cua_driver": {
-            "type": "boolean",
-            "description": (
-                "Refresh an already-installed cua-driver during hermes update. "
-                "Disable this on non-admin macOS accounts where /Applications is "
-                "not writable."
-            ),
-        },
-        "browser.headed": {
-            "type": "boolean",
-            "description": "Run the local browser in headed mode (visible window). Also keeps the window open between turns; idle sessions are still reaped after browser.inactivity_timeout.",
-        },
-        "plugins.hook_callback_timeout": {
-            "type": "number",
-            "description": (
-                "Wall-clock cap (seconds) for timeout-bounded in-process Python "
-                "plugin hook callbacks (hot-path observers + pre_tool_call). "
-                "Timed-out pre_tool_call fails closed. 0 disables the cap; "
-                "values above 600 are clamped. Caller-thread hooks such as "
-                "subagent_stop are never moved onto a timeout worker."
-            ),
-        },
-        "plugins.load_timeout_seconds": {
-            "type": "number",
-            "description": (
-                "Deadline (seconds) for one plugin's import + register() at load. A plugin that "
-                "overruns it is skipped with the reason 'load timed out' and the rest keep loading. "
-                "0 disables the deadline; values above 600 are clamped."
-            ),
-        },
-    }
+    },
+}
 
 # Small categories fold into a bigger tab to avoid one-field orphan tabs. Several sources
 # (models_dev, onboarding, mcp, computer_use, telemetry, plugins, doctor, runtime, session,

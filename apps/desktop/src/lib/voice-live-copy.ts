@@ -7,7 +7,7 @@ import {
   type LiveAuthFallback,
   type LiveEngineMode,
   type VoiceChatMode
-} from './voice-live-meta'
+} from './voice-live'
 
 type ComposerCopy = Translations['composer']
 

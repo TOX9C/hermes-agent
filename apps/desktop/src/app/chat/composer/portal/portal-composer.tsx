@@ -24,7 +24,7 @@ import { PortalDictationTranscript } from './portal-dictation-transcript'
 import { PortalMicButton } from './portal-mic-button'
 import { PortalLiveWords } from './portal-mic-waveform'
 import { PortalMoreMenu } from './portal-more-menu'
-import { PortalPlaceholder, useCyclingPlaceholder } from './portal-placeholder'
+import { PortalCyclingPlaceholder } from './portal-placeholder'
 import { PortalVoiceOptionsMenu } from './portal-voice-options-menu'
 import { PortalVoiceStrip, useAgentName } from './portal-voice-strip'
 import type { PortalComposerProps } from './types'
@@ -206,27 +206,7 @@ export function PortalComposer(props: PortalComposerProps) {
   })
 
   const queued = queuedPrompts[0]
-  const view = composerView({
-    attachments: attachments.length,
-    composing,
-    dictating,
-    hasTypedChar,
-    queued: Boolean(queued)
-  })
-  const placeholder = useCyclingPlaceholder({
-    agent,
-    scopeKey,
-    stopped: placeholderStopped({
-      attachments: attachments.length,
-      busy,
-      conversationActive: conversation.active,
-      dictating,
-      empty,
-      messagesEmpty,
-      scopeKey,
-      touched
-    })
-  })
+  const view = composerView({ attachments: attachments.length, composing, dictating, hasTypedChar, queued: Boolean(queued) })
 
   return (
     <div
@@ -276,14 +256,23 @@ export function PortalComposer(props: PortalComposerProps) {
         onPointerDownCapture={() => setTouched(true)}
       >
         {input}
-        {view.showPlaceholder && (
-          <PortalPlaceholder
-            {...placeholder}
-            agent={agent}
-            busy={busy}
-            text={clarifyRequest ? 'Type your answer, or talk about something else' : undefined}
-          />
-        )}
+        <PortalCyclingPlaceholder
+          agent={agent}
+          busy={busy}
+          scopeKey={scopeKey}
+          stopped={placeholderStopped({
+            attachments: attachments.length,
+            busy,
+            conversationActive: conversation.active,
+            dictating,
+            empty,
+            messagesEmpty,
+            scopeKey,
+            touched
+          })}
+          text={clarifyRequest ? 'Type your answer, or talk about something else' : undefined}
+          visible={view.showPlaceholder}
+        />
       </div>
       {/* Dictation on: the words stream in under the draft as they are spoken, and stay until the
           transcript takes their place in it (dictation off). Every control stays where it was. */}

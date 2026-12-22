@@ -24,4 +24,8 @@ export const TRANSLATIONS: Record<BundledLocale, Translations> = {
   es
 }
 
-export { BUNDLED_LOCALES, isBundledLocale } from './bundled-locales'
+export const BUNDLED_LOCALES = Object.keys(TRANSLATIONS) as readonly BundledLocale[]
+
+export function isBundledLocale(value: unknown): value is BundledLocale {
+  return typeof value === 'string' && Object.hasOwn(TRANSLATIONS, value)
+}

@@ -141,6 +141,10 @@ export function useLazyComposerVoice(args: UseComposerVoiceArgs) {
     }
   }, [])
 
+  const cancelVoicePending = useCallback(() => {
+    actionsRef.current?.cancelVoicePending()
+  }, [])
+
   const stopAndSend = useCallback(() => {
     actionsRef.current?.stopAndSend()
   }, [])
@@ -226,6 +230,7 @@ export function useLazyComposerVoice(args: UseComposerVoiceArgs) {
 
   return {
     cancelDictation,
+    cancelVoicePending,
     conversation,
     dictate,
     endConversation,

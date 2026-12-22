@@ -5,44 +5,6 @@ import { setApiRequestConnection, setApiRequestProfile } from '@/api/client'
 import type { DesktopUpdateStatus, DesktopVersionInfo } from '@/global'
 import { en } from '@/i18n/en'
 
-const storage = new Map<string, string>()
-
-vi.mock('@/lib/storage', () => ({
-  persistBoolean: (key: string, value: boolean) => {
-    storage.set(key, String(value))
-  },
-  persistString: (key: string, value: null | string) => {
-    if (value === null) {
-      storage.delete(key)
-    } else {
-      storage.set(key, value)
-    }
-  },
-  // store/session persists its exact owner hints through the JSON helpers.
-  readJson: (key: string) => {
-    const value = storage.get(key)
-
-    try {
-      return value === undefined ? null : JSON.parse(value)
-    } catch {
-      return null
-    }
-  },
-  writeJson: (key: string, value: unknown) => {
-    if (value === null) {
-      storage.delete(key)
-    } else {
-      storage.set(key, JSON.stringify(value))
-    }
-  },
-  storedBoolean: (key: string, fallback: boolean) => {
-    const value = storage.get(key)
-
-    return value === undefined ? fallback : value === 'true'
-  },
-  storedString: (key: string) => storage.get(key) ?? null
-}))
-
 const notifySpy = vi.fn()
 const dismissSpy = vi.fn()
 
@@ -209,7 +171,7 @@ describe('gateway version refresh', () => {
 
 describe('maybeNotifyUpdateAvailable', () => {
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     vi.useRealTimers()
   })
@@ -338,7 +300,7 @@ describe('maybeNotifyUpdateAvailable', () => {
 
 describe('reportBackendContract', () => {
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     vi.useRealTimers()
@@ -441,7 +403,7 @@ describe('reportBackendContract', () => {
 
 describe('checkBackendUpdates', () => {
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     checkHermesUpdateSpy.mockReset()
     $backendUpdateStatus.set(null)
@@ -528,7 +490,7 @@ describe('requestActiveUpdate', () => {
   const checkClientMock = vi.fn()
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     applyClientMock.mockReset().mockResolvedValue({ ok: true, handedOff: true })
@@ -657,7 +619,7 @@ describe('explicit update targets', () => {
   const checkClientMock = vi.fn()
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     applyClientMock.mockReset().mockResolvedValue({ ok: true, handedOff: true })
@@ -738,7 +700,7 @@ describe('explicit update targets', () => {
     lastToast().action.onClick()
     expect($updateOverlayTarget.get()).toBe('client')
 
-    storage.clear() // clear the snooze the click just set
+    localStorage.clear() // clear the snooze the click just set
     maybeNotifyUpdateAvailable(status({ targetSha: 'sha-b' }), 'backend')
     lastToast().action.onClick()
     expect($updateOverlayTarget.get()).toBe('backend')
@@ -757,7 +719,7 @@ describe('applyEverythingUpdate', () => {
   const updateAllMock = vi.fn()
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     applyClientMock.mockReset().mockResolvedValue({ ok: true, handedOff: true })
@@ -956,7 +918,7 @@ describe('client nudge after a backend update', () => {
   const checkClientMock = vi.fn()
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     applyClientMock.mockReset().mockResolvedValue({ ok: true, handedOff: true })
@@ -1036,7 +998,7 @@ describe('applyUpdates terminal state', () => {
   const applyMock = vi.fn()
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     applyMock.mockReset()
@@ -1157,7 +1119,7 @@ describe('applyUpdates terminal state', () => {
 
 describe('applyBackendUpdate recovery', () => {
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     checkHermesUpdateSpy.mockReset()
     updateHermesSpy.mockReset()
     getActionStatusSpy.mockReset()
@@ -1652,7 +1614,7 @@ describe('startUpdatePoller', () => {
   const listeners: Record<string, Function> = {}
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     checkMock.mockReset()
     onProgressMock.mockReset()
     Object.keys(listeners).forEach(k => delete listeners[k])
@@ -1892,7 +1854,7 @@ describe('discontinued retirement notice', () => {
   })
 
   beforeEach(() => {
-    storage.clear()
+    localStorage.clear()
     notifySpy.mockClear()
     dismissSpy.mockClear()
     applyMock.mockClear()

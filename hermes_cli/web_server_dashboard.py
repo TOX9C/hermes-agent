@@ -257,6 +257,11 @@ def mount_spa(application: FastAPI):
             for attr in ('href="/assets/', 'src="/assets/', 'href="/favicon.ico"', 'href="/fonts/',
                          'href="/ds-assets/', 'src="/ds-assets/'):
                 html = html.replace(attr, attr.replace('"/', f'"{prefix}/', 1))
+        if surface == "webapp" and "/" in request.url.path.lstrip("/"):
+            # Desktop builds with Vite base './'. On a nested SPA fallback such as
+            # /webapp/ the browser would request /webapp/assets/* and get HTML.
+            # Anchor the entry links at the listener mount, not the client route.
+            html = html.replace('src="./', f'src="{prefix}/').replace('href="./', f'href="{prefix}/')
         theme_bootstrap = _render_active_theme_bootstrap_css()
         if theme_bootstrap:
             html = html.replace("</head>", f"{theme_bootstrap}</head>", 1)
@@ -342,7 +347,7 @@ def mount_spa(application: FastAPI):
                                 if hit is None:
                                     raw = candidate.read_bytes()
                                     media_type = mimetypes.guess_type(key)[0] or "application/octet-stream"
-                                    etag = f'"{hashlib.md5(f"{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest()}"'
+                                    etag = f'"{hashlib.md5(f"{st.st_mtime_ns}:{st.st_size}".encode(), usedforsecurity=False).hexdigest()}"'
                                     hit = (st.st_mtime_ns, st.st_size, raw, media_type, etag)
                                     with self._mem_lock:
                                         self._mem_cache[key] = hit

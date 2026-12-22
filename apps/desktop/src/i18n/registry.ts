@@ -30,9 +30,8 @@ import { atom } from 'nanostores'
 
 import { portalPresentation } from '@/store/shell-presentation'
 
-import { isBundledLocale } from './bundled-locales'
-import { ENGLISH_CATALOG, ensureBundledLocaleLoaded, getLoadedBundledCatalog } from './catalog-lazy'
-import { redesignCatalog } from './redesign/runtime'
+import { isBundledLocale, TRANSLATIONS } from './catalog'
+import { redesignCatalog } from './redesign'
 import type { Locale, Translations } from './types'
 
 /** Who registered a language: the backend's pack layer, a plugin, or app code. */
@@ -86,19 +85,7 @@ export function normalizeLocaleId(id: string): string {
 }
 
 function baseCatalog(id: Locale): Translations {
-  if (!isBundledLocale(id)) {
-    return ENGLISH_CATALOG
-  }
-
-  const loaded = getLoadedBundledCatalog(id)
-
-  if (loaded) {
-    return loaded
-  }
-
-  void ensureBundledLocaleLoaded(id, bump)
-
-  return ENGLISH_CATALOG
+  return isBundledLocale(id) ? TRANSLATIONS[id] : TRANSLATIONS.en
 }
 
 function toTree(translations: AppLocaleRegistration['translations'], base: Translations): Record<string, unknown> {

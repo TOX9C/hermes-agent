@@ -8,6 +8,7 @@ export type ComposerVoiceResult = ReturnType<typeof useComposerVoice>
 
 export interface ComposerVoiceActions {
   cancelDictation: ComposerVoiceResult['cancelDictation']
+  cancelVoicePending: ComposerVoiceResult['cancelVoicePending']
   conversationEnd: ComposerVoiceResult['conversation']['end']
   conversationStart: ComposerVoiceResult['conversation']['start']
   conversationStopTurn: ComposerVoiceResult['conversation']['stopTurn']
@@ -52,6 +53,7 @@ export default function ComposerVoiceBridge({
 
   actionsRef.current = {
     cancelDictation: voice.cancelDictation,
+    cancelVoicePending: voice.cancelVoicePending,
     conversationEnd: voice.conversation.end,
     conversationStart: voice.conversation.start,
     conversationStopTurn: voice.conversation.stopTurn,

@@ -1,17 +1,18 @@
-import { type RefObject, useEffect } from 'react'
+import { type RefObject, useEffect, useRef } from 'react'
 import type { StickToBottomInstance, StickToBottomState } from 'use-stick-to-bottom'
 
-import { hasNativeResizeObserver } from '@/lib/native-observer'
 import {
   readThreadScrollResizeMetrics,
   shouldReapplyFrozenThreadScrollOffset,
   THREAD_SCROLL_BOTTOM,
+  threadScrollEndTolerance,
   type ThreadScrollRestoreResizeMetrics,
   type ThreadScrollState,
   threadScrollStateFromMetrics,
   threadScrollTargetTop
 } from '@/store/thread-scroll'
 
+import { captureReadingAnchor, readingAnchorTop } from './reading-anchor'
 import type { ReaderHold } from './use-reader-hold'
 
 /** The timeline rail: pressing a tick, or Enter/Space on one, jumps the transcript. */
@@ -59,7 +60,11 @@ function readerMoved(scroller: Element, toward: 'down' | 'up'): boolean {
   )
 }
 
-const EDIT_COMPOSER = '[data-slot="aui_edit-composer-root"]'
+// Edit intent is broadcast on pointerdown and can outlive an abandoned click.
+// Only a mounted editor in this viewport owns its session restore.
+export function hasInlineEditor(scroller: Element): boolean {
+  return scroller.querySelector('[data-slot="aui_edit-composer-root"]') !== null
+}
 
 /**
  * A timeline-tick reveal is moving *scroller* (timeline.tsx marks the viewport
@@ -76,7 +81,7 @@ function isTimelineJumping(scroller: Element): boolean {
  * is still mounted (StrictMode remount), and a re-pin must never move an open editor.
  */
 function isEditing(scroller: Element): boolean {
-  return scroller.hasAttribute('data-editing') || scroller.querySelector(EDIT_COMPOSER) !== null
+  return scroller.hasAttribute('data-editing') || hasInlineEditor(scroller)
 }
 
 /**
@@ -195,13 +200,13 @@ export function shouldAbsorbViewportGrowClamp(
 export interface UseThreadResizePinOptions {
   clearanceRef: RefObject<HTMLDivElement | null>
   hold: ReaderHold
-  initialMetricsRef?: RefObject<{ metrics: ThreadScrollRestoreResizeMetrics; scrollTop: number } | null>
   isHistorical: boolean
   isRunningRef: RefObject<boolean>
   isSelecting: (el: HTMLElement) => boolean
   liveScrollStateRef: RefObject<ThreadScrollState>
   loadSettledRef: RefObject<boolean>
   paneVisible: boolean
+  restoringReply?: () => boolean
   stick: Pick<StickToBottomInstance, 'contentRef' | 'scrollRef' | 'scrollToBottom' | 'state'>
 }
 
@@ -220,15 +225,16 @@ export interface UseThreadResizePinOptions {
 export function useThreadResizePin({
   clearanceRef,
   hold,
-  initialMetricsRef,
   isHistorical,
   isRunningRef,
   isSelecting,
   liveScrollStateRef,
   loadSettledRef,
   paneVisible,
+  restoringReply,
   stick
-}: UseThreadResizePinOptions): void {
+}: UseThreadResizePinOptions) {
+  const foldReader = useRef<() => HTMLElement | null>(() => null)
   const { contentRef, scrollRef, scrollToBottom, state: stickState } = stick
   // eslint-disable-next-line hermes-desktop/no-atom-mirrored-ref -- DOM-event cache (scroll/ResizeObserver callbacks), not an atom mirror
   useEffect(() => {
@@ -244,16 +250,7 @@ export function useThreadResizePin({
     // ponytail: previous-metrics precision is load-bearing — the predicate must
     // see the frame BEFORE the growth, so a scroll event (which also writes it)
     // can't leave a stale gap that makes a mid-stream resize look like growth.
-    // Reuse the metrics already read by ThreadMessageListInner's layout effect
-    // BEFORE holdSessionSwitching() invalidated styles, avoiding a forced
-    // full-document style recalc + layout on every tab/session switch.
-    const seeded = initialMetricsRef?.current ?? null
-    const deferSeed = seeded === null && hasNativeResizeObserver()
-    let previousResizeMetrics: ThreadScrollRestoreResizeMetrics | null = seeded
-      ? seeded.metrics
-      : deferSeed
-        ? null
-        : resizeMetrics()
+    let previousResizeMetrics = resizeMetrics()
 
     // Exact scrollTop written by `onResize` below, awaiting its queued browser
     // `scroll` event.
@@ -295,6 +292,24 @@ export function useThreadResizePin({
         pendingGrowDelta = null
       }, 1)
     }
+
+    let lastScrollInput = readerInput.get(el)
+
+    // A completion may fold work above the held answer. Reuse the scroll
+    // owner's input guards; never compensate a navigation or bottom follow.
+    foldReader.current = () =>
+      hold.active &&
+      loadSettledRef.current &&
+      !isHistorical &&
+      !activePress &&
+      !stickState.animation &&
+      (readerInput.get(el) === lastScrollInput || (!readerMoved(el, 'up') && !readerMoved(el, 'down'))) &&
+      !isEditing(el) &&
+      !isSelecting(el) &&
+      !isTimelineJumping(el) &&
+      lastTop === el.scrollTop
+        ? el
+        : null
 
     const onWheelIntent = (event: WheelEvent) => {
       if (event.deltaY !== 0) {
@@ -343,7 +358,7 @@ export function useThreadResizePin({
       }
 
       const metrics = resizeMetrics()
-      const atEnd = metrics.scrollHeight - metrics.clientHeight - el.scrollTop <= 1
+      const atEnd = metrics.scrollHeight - metrics.clientHeight - el.scrollTop <= threadScrollEndTolerance()
 
       if (atEnd && hold.active) {
         hold.set(false)
@@ -399,7 +414,7 @@ export function useThreadResizePin({
       const metrics = resizeMetrics()
       const bottom = threadScrollTargetTop(THREAD_SCROLL_BOTTOM, metrics)
 
-      if (bottom - el.scrollTop > 1) {
+      if (bottom - el.scrollTop > threadScrollEndTolerance()) {
         el.scrollTop = bottom
         ownPinnedScrollTop = bottom
         lastTop = bottom
@@ -413,40 +428,64 @@ export function useThreadResizePin({
       }
     }
 
-    let lastTop = seeded ? seeded.scrollTop : deferSeed ? 0 : el.scrollTop
+    let lastTop = el.scrollTop
 
     // A settled live scroll event: reader input moving the view up from the end
     // holds it; reader input reaching the end again lets go. Any other movement
     // is layout and only schedules the re-pin.
     const trackReader = (next: ThreadScrollRestoreResizeMetrics, top: number): void => {
-      const atEnd = next.scrollHeight - next.clientHeight - top <= 1
+      const atEnd = next.scrollHeight - next.clientHeight - top <= threadScrollEndTolerance()
 
       const navigating = activePress || isTimelineJumping(el)
 
-      if (top < lastTop && !atEnd && (navigating || readerMoved(el, 'up'))) {
-        hold.set(true)
-      } else if (hold.active && atEnd && top > lastTop && (navigating || readerMoved(el, 'down'))) {
+      const up = top < lastTop && (navigating || readerMoved(el, 'up'))
+      const down = hold.active && top > lastTop && (navigating || readerMoved(el, 'down'))
+
+      if (!atEnd && (up || down)) {
+        const direct = (!hold.active || hold.readerScroll) && !isTimelineJumping(el) && !isSelecting(el)
+        hold.set(true, direct)
+      } else if (down && atEnd) {
         hold.set(false)
         void scrollToBottom('instant')
       } else if (!atEnd) {
         scheduleReconcile()
       }
     }
+
+    let previousWidth = el.clientWidth
+    let consumedInput = readerInput.get(el)
+    const pendingInput = () => {
+      const input = readerInput.get(el)
+
+      return input && input !== consumedInput && performance.now() - input.at <= READER_INTENT_WINDOW_MS
+    }
+    const stationaryReader = (top: number, metrics: ThreadScrollRestoreResizeMetrics) =>
+      hold.active &&
+      (top === lastTop || (top < lastTop && Math.abs(metrics.scrollHeight - metrics.clientHeight - top) <= threadScrollEndTolerance())) &&
+      !pendingInput() &&
+      !activePress &&
+      !isEditing(el) &&
+      !isSelecting(el) &&
+      !isTimelineJumping(el) &&
+      !stickState.animation
+
     const update = () => {
       const nextResizeMetrics = resizeMetrics()
 
       const top = el.scrollTop
 
-      if (previousResizeMetrics === null) {
-        previousResizeMetrics = nextResizeMetrics
-        lastTop = top
+      // Closing the dock can shrink the scroll range past the held top. If
+      // Chrome sends that clamp first, leave the saved reply for onResize.
+      if (top < lastTop && stationaryReader(top, nextResizeMetrics) && el.clientWidth !== previousWidth) {
+        return
       }
-
+      consumedInput = readerInput.get(el)
       if (loadSettledRef.current && !isHistorical && !isEditing(el)) {
         trackReader(nextResizeMetrics, top)
       }
 
       lastTop = top
+      lastScrollInput = readerInput.get(el)
 
       const isStaleOwnPin =
         ownPinnedScrollTop !== null &&
@@ -477,33 +516,34 @@ export function useThreadResizePin({
       previousResizeMetrics = nextResizeMetrics
       // Reuse this tick's geometry and the scrollTop already read above: re-reading either from
       // `el` laid the DOM out a second time per scroll event (HADESK-1008).
-      liveScrollStateRef.current = threadScrollStateFromMetrics(
+      // A programmatic restore scroll is not a new reading position. Once
+      // settled, record fresh intent (including the absence of an anchor).
+      const state = threadScrollStateFromMetrics(
         { ...nextResizeMetrics, scrollTop: top },
-        hold.active ? 1 : undefined
+        hold.active ? threadScrollEndTolerance() : undefined,
+        loadSettledRef.current ? undefined : liveScrollStateRef.current
       )
+      if (state.kind === 'offset' && hold.active && !isHistorical && loadSettledRef.current) {
+        state.anchor = captureReadingAnchor(el)
+      }
+      liveScrollStateRef.current = state
     }
 
+    const shouldRefreshAnchor = (state: ThreadScrollState, settled: boolean, next: ThreadScrollRestoreResizeMetrics) =>
+      hold.active &&
+      !restoringReply?.() &&
+      shouldReapplyFrozenThreadScrollOffset(state, settled, previousResizeMetrics, next)
+
     const onResize = () => {
+      const width = el.clientWidth
+      const reflowed = previousWidth !== width
+      previousWidth = width
       const nextResizeMetrics = resizeMetrics()
       const settledLive = loadSettledRef.current && !isHistorical
       // The one read of the frame, taken before any write below. Every comparison and the final
       // live-state record reuse it instead of forcing a fresh layout after the pin.
       const top = el.scrollTop
       let resolvedTop = top
-
-      if (previousResizeMetrics === null) {
-        previousResizeMetrics = nextResizeMetrics
-        lastTop = top
-
-        if (loadSettledRef.current) {
-          liveScrollStateRef.current = threadScrollStateFromMetrics(
-            { ...nextResizeMetrics, scrollTop: top },
-            hold.active ? 1 : undefined
-          )
-        }
-
-        return
-      }
 
       // Order A: ResizeObserver fired BEFORE the browser's clamped `scroll`
       // event when the viewport grew back. Tell use-stick-to-bottom to ignore
@@ -547,11 +587,32 @@ export function useThreadResizePin({
         }
       }
 
-      previousResizeMetrics = nextResizeMetrics
-      liveScrollStateRef.current = threadScrollStateFromMetrics(
+      // Opening a dock rewraps earlier turns without moving scrollTop. Correct
+      // only a stationary reader, before paint. A pending scroll, a drag or a
+      // jump owns the view; ordinary stream growth needs no scroll correction.
+      if (reflowed && settledLive && stationaryReader(top, nextResizeMetrics)) {
+        const anchored = readingAnchorTop(el, liveScrollStateRef.current)
+        if (anchored !== undefined && Math.abs(top - anchored) > 1) {
+          const maxTop = nextResizeMetrics.scrollHeight - nextResizeMetrics.clientHeight
+          resolvedTop = Math.max(0, Math.min(anchored, maxTop))
+          el.scrollTop = resolvedTop
+          lastTop = resolvedTop
+        }
+      }
+
+      const state = threadScrollStateFromMetrics(
         { ...nextResizeMetrics, scrollTop: resolvedTop },
-        hold.active ? 1 : undefined
+        hold.active ? threadScrollEndTolerance() : undefined,
+        liveScrollStateRef.current
       )
+      // Layout can replace the visible reply without a scroll. Capture before
+      // switch cleanup (which may already see the next transcript), but not
+      // for bottom follow, composer-only resizes or our own restore writes.
+      if (resolvedTop === top && state.kind === 'offset' && shouldRefreshAnchor(state, settledLive, nextResizeMetrics)) {
+        state.anchor = captureReadingAnchor(el)
+      }
+      previousResizeMetrics = nextResizeMetrics
+      liveScrollStateRef.current = state
 
       if (settledLive) {
         scheduleReconcile()
@@ -594,21 +655,24 @@ export function useThreadResizePin({
       document.removeEventListener('lostpointercapture', onPressEnd, { capture: true })
       document.removeEventListener('mouseup', onPressEnd, { capture: true })
       document.removeEventListener('keydown', onKeyIntent, { capture: true })
+      foldReader.current = () => null
       observer.disconnect()
     }
   }, [
     clearanceRef,
     contentRef,
     hold,
-    initialMetricsRef,
     isHistorical,
     isRunningRef,
     isSelecting,
     liveScrollStateRef,
     loadSettledRef,
     paneVisible,
+    restoringReply,
     scrollRef,
     scrollToBottom,
     stickState
   ])
+
+  return foldReader
 }

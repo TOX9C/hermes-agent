@@ -1704,7 +1704,6 @@ export { type GrabScroll, useGrabScroll } from '@/hooks/use-grab-scroll'
 export {
   type AppLocaleRegistration,
   type BundledLocale,
-  getRuntimeI18nLocale,
   type I18nConfigStatus,
   type I18nContextWithConfigStatus,
   type LanguageOption,

@@ -7,22 +7,23 @@ import json
 import logging
 import os
 import shutil
-import sys
 import threading
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, TYPE_CHECKING
+from typing import Optional
 
 from pm import paths
+from pm.artifact_mirror import resolve_artifacts
+from pm.downloader import DownloadPaused, ProgressFn
 from pm.environments import remember_inherited_path
-
-if TYPE_CHECKING:
-    from pm.downloader import ProgressFn
 from pm.filesystem import native, remove_tree, retry_held
 from pm.lock import Facts, Lockfile
 from pm.nix_admission import REMEDY as NIX_REMEDY, NixPackage, nix_package
-from pm.package import InstallError, Package, Runner, StatePackage, compose_env, denied_entry_remedy, denied_store_entry
+from pm.package import (
+    InstallError, Package, Runner, StatePackage, application_control_remedy, compose_env,
+    denied_entry_remedy, denied_store_entry,
+)
 from pm.plugin_inputs import Candidates, Members, PluginInput, Selection, StagedUpdate
 from pm.registry import get_package, walk
 from pm.store import (Store, current_target, digest_matches, entry_component, fetch_entry_name,
@@ -49,7 +50,6 @@ def _prepare_artifacts(package, store, scratch, artifacts, version, target, *,
     archives = store.fetch_many(artifacts, scratch, progress=tick, pause_event=pause_event)
     for index, archive in enumerate(archives):
         if pause_event is not None and pause_event.is_set():
-            from pm.downloader import DownloadPaused
             raise DownloadPaused("install paused")
         if progress is not None:
             label = f"{index + 1}/{len(artifacts)}" if len(artifacts) > 1 else ""
@@ -182,7 +182,7 @@ def _identity(lockfile: Lockfile, name: str, target: str):
     """The identity the lock currently pins for `name` on `target`:
     (target, tuple(artifact sha256s)) — or None when the lock pins no
     artifacts (nothing digest-bound to compare)."""
-    artifacts = lockfile.artifacts(name, target)
+    artifacts = resolve_artifacts(lockfile.artifacts(name, target), target)
     if not artifacts:
         return None
     return (target, tuple(a["sha256"] for a in artifacts))
@@ -370,7 +370,8 @@ def _publish_entry(package, store, staged, entry, previous_entry, target):
             store.publish(staged, entry.name)
         reason = package.verify(entry, target)
         if reason:
-            raise InstallError(package.name, f"published entry failed verification: {reason}")
+            raise InstallError(package.name, f"published entry failed verification: {reason}",
+                               application_control_remedy(target, reason))
         yield
     except BaseException:
         if previous_entry.exists():
@@ -523,13 +524,12 @@ def _install(
     if getattr(package, "pin_only", False):
         return entry
     entry_component(entry_name)
-    artifacts = lockfile.artifacts(package.name, target)
+    artifacts = resolve_artifacts(lockfile.artifacts(package.name, target), target)
     pin = json.dumps({"target": target, "sha256": [a["sha256"] for a in artifacts]})
     commit_guard = _commit_lock if _commit_lock is not None else nullcontext()
 
     with nullcontext() if _lock_held else store.install_lock():
         if pause_event is not None and pause_event.is_set():
-            from pm.downloader import DownloadPaused
             raise DownloadPaused("install paused")
         with commit_guard:
             if facts is not None:
@@ -575,7 +575,6 @@ def _install(
                                                 progress=progress, pause_event=pause_event,
                                                 download_progress=download_progress)
                 if pause_event is not None and pause_event.is_set():
-                    from pm.downloader import DownloadPaused
                     raise DownloadPaused("install paused")
                 if progress is not None:
                     progress("verify", 0, 0, "")
@@ -585,7 +584,11 @@ def _install(
                     repaired = True
                     reason, remedy = package.repair_staged_verification(staged, target, reason)
                 if reason:
-                    raise InstallError(package.name, f"staged entry failed verification: {reason}", remedy)
+                    raise InstallError(
+                        package.name,
+                        f"staged entry failed verification: {reason}",
+                        remedy or application_control_remedy(target, reason),
+                    )
                 if facts is None:
                     (staged / ".pm-stage-pin.json").write_text(pin, encoding="utf-8")
                 with commit_guard:
@@ -604,12 +607,9 @@ def _install(
                                 digest=final_digest,
                             )
                     _remove_downloads(store, artifacts)
-            except InstallError:
+            except (InstallError, DownloadPaused):
                 raise
             except Exception as e:
-                dl_mod = sys.modules.get("pm.downloader")
-                if dl_mod is not None and isinstance(e, dl_mod.DownloadPaused):
-                    raise
                 denied = denied_store_entry(e, store.root)
                 raise InstallError(package.name, f"install failed: {e}",
                                    denied_entry_remedy(denied) if denied is not None else "") from e
