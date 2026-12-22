@@ -217,6 +217,60 @@ def _serve(monkeypatch, doc: dict):
     _serve_with(monkeypatch, lambda request: httpx.Response(200, json=doc))
 
 
+def test_profiles_started_together_share_one_download_and_one_parse(tmp_path, monkeypatch):
+    """Every profile keeps its own copy of the published catalog and those expire together, so a gateway
+    serving twelve profiles downloaded and parsed the same 6 MB document twelve times before it was ready.
+    A profile whose copy differs still reads its own."""
+    import httpx
+    requests, parses = [], []
+    doc = {"generated_at": "2099-01-01T00:00:00Z", "entries": [_entry("shared")], "removed": []}
+
+    def answer(request):
+        requests.append(request)
+        return httpx.Response(200, json=doc)
+
+    parse = pc.entries_from_live_payload
+    _serve_with(monkeypatch, answer)
+    monkeypatch.setattr(pc, "_live_download", None)
+    monkeypatch.setattr(pc, "entries_from_live_payload", lambda data: parses.append(data) or parse(data))
+    for name in ("one", "two", "three"):
+        monkeypatch.setattr(pc, "_live_cache_path", lambda name=name: tmp_path / name / "plugin-catalog.json")
+        assert [entry.name for entry in pc.load_catalog_live()] == ["shared"]
+        assert json.loads((tmp_path / name / "plugin-catalog.json").read_text()) == doc
+    assert (len(requests), len(parses)) == (1, 1)
+
+    (tmp_path / "three" / "plugin-catalog.json").write_text(json.dumps({**doc, "entries": [_entry("own")]}))
+    assert [entry.name for entry in pc.load_catalog_live()] == ["own"]
+
+
+def test_a_new_process_parses_only_the_catalog_files_that_changed(tmp_path, monkeypatch):
+    """The checkout's catalog is thousands of YAML files and every process start parsed all of them. The kept
+    parse must never outlive a file: an edited, added or deleted one shows at the next start."""
+    tree = tmp_path / "catalog"
+    tree.mkdir()
+    for name in ("one", "two", "gone"):
+        (tree / f"{name}.yaml").write_text(yaml.safe_dump(_entry(name)))
+        os.utime(tree / f"{name}.yaml", (1_700_000_000, 1_700_000_000))
+    monkeypatch.setattr(pc, "get_catalog_dir", lambda: tree)
+    reads, safe_load = [], yaml.safe_load
+    monkeypatch.setattr(yaml, "safe_load", lambda text: reads.append(text) or safe_load(text))
+
+    def new_process():
+        pc._IN_TREE_CATALOG_CACHE.clear()
+        pc._YAML_CACHE.clear()
+        reads.clear()
+        return {entry.name: entry.description for entry in pc.load_catalog()}
+
+    first = new_process()
+    assert (sorted(first), len(reads)) == (["gone", "one", "two"], 3)
+    assert (new_process(), len(reads)) == (first, 0)
+
+    (tree / "gone.yaml").unlink()
+    (tree / "two.yaml").write_text(yaml.safe_dump(_entry("two", description="edited")))
+    (tree / "new.yaml").write_text(yaml.safe_dump(_entry("new")))
+    assert (new_process(), len(reads)) == ({"one": "d", "two": "edited", "new": "d"}, 2)
+
+
 def test_a_catalog_doc_past_two_mib_is_still_accepted(tmp_path, monkeypatch):
     """The published doc crossed 2 MiB on 2026-11-09 (1,268 entries). A 2 MiB cap made every client drop
     the live doc and install its in-tree pin instead, so catalog bumps merged after the client's own copy

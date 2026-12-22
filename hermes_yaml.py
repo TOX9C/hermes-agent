@@ -9,17 +9,38 @@ from io import StringIO
 from typing import Any, IO, overload
 
 from ruamel.yaml import YAML
+from ruamel.yaml.constructor import SafeConstructor
 from ruamel.yaml.emitter import RoundTripEmitter
 from ruamel.yaml.error import YAMLError
 from ruamel.yaml.events import MappingEndEvent
-from ruamel.yaml.resolver import VersionedResolver
+from ruamel.yaml.main import CParser
+from ruamel.yaml.resolver import VersionedResolver, implicit_resolvers
+
+
+def _yaml11_implicit_resolvers() -> dict[str, list[tuple[str, Any]]]:
+    table: dict[str, list[tuple[str, Any]]] = {}
+    for versions, tag, regexp, first_characters in implicit_resolvers:
+        if (1, 1) in versions:
+            for character in first_characters:
+                table.setdefault(character, []).append((tag, regexp))
+    return table
+
+
+_YAML11_IMPLICIT_RESOLVERS = _yaml11_implicit_resolvers()
 
 
 class _Yaml11Resolver(VersionedResolver):
-    # Quote strings like "off" without adding a %YAML directive to every config/snippet.
+    """Always YAML 1.1. Dumping quotes strings like "off" without adding a %YAML directive to every
+    config/snippet, and no scalar asks which version it is in or rebuilds the version's table: ruamel does
+    both for every parse, which cost more than the parse itself on the thousands of small files a start reads."""
+
     @property
     def processing_version(self) -> tuple[int, int]:
         return (1, 1)
+
+    @property
+    def versioned_resolver(self) -> dict[str, list[tuple[str, Any]]]:
+        return _YAML11_IMPLICIT_RESOLVERS
 
 
 # Loader attributes that form the self-referencing graph ``YAML.load`` leaves behind (see
@@ -58,8 +79,33 @@ def _release_loader(yaml: YAML) -> None:
             delattr(yaml, attr)
 
 
+class _PluginFreeYAML(YAML):
+    """The safe and base types take nothing from ruamel's plug-ins; ``YAML`` globs its package folder for
+    them on every instantiation."""
+
+    def official_plug_ins(self) -> list[str]:
+        return []
+
+
+class _CYaml11Loader(*((CParser,) if CParser is not None else ()), SafeConstructor, _Yaml11Resolver):
+    """The class ``YAML(typ="safe")`` builds anew for each document it reads with the C parser."""
+
+    def __init__(self, stream: str | bytes) -> None:
+        CParser.__init__(self, stream)
+        self._parser = self._composer = self
+        SafeConstructor.__init__(self, loader=self)
+        self.allow_duplicate_keys = False
+        _Yaml11Resolver.__init__(self, version=(1, 1), loadumper=self)
+
+
+class _CYaml(_PluginFreeYAML):
+    def get_constructor_parser(self, stream: str | bytes) -> tuple[_CYaml11Loader, _CYaml11Loader]:
+        self._scanner = loader = _CYaml11Loader(stream)
+        return loader, loader
+
+
 def _load(document: str | bytes, *, pure: bool) -> Any:
-    yaml = YAML(typ="safe", pure=pure)
+    yaml = _PluginFreeYAML(typ="safe", pure=True) if pure or CParser is None else _CYaml(typ="safe")
     yaml.version = (1, 1)
     try:
         return yaml.load(document)
@@ -72,7 +118,7 @@ def text_load(stream: str | bytes | IO[str] | IO[bytes]) -> Any:
     ``"1.10"`` where :func:`safe_load` reads the float ``1.1``. For values whose spelling is the meaning,
     such as a manifest's ``version``."""
     document = stream if isinstance(stream, (str, bytes)) else stream.read()
-    yaml = YAML(typ="base", pure=True)
+    yaml = _PluginFreeYAML(typ="base", pure=True)
     try:
         return yaml.load(document)
     finally:
@@ -117,7 +163,7 @@ def safe_dump(
 ) -> str | None:
     """Write standard YAML data with readable Unicode and indented block lists."""
     # The C emitter ignores sequence offsets and escapes astral Unicode.
-    yaml = YAML(typ="safe", pure=True)
+    yaml = _PluginFreeYAML(typ="safe", pure=True)
     yaml.Resolver = _Yaml11Resolver
     yaml.default_flow_style = default_flow_style
     yaml.allow_unicode = allow_unicode

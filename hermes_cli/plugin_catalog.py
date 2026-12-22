@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
 import json
 import logging
 import os
@@ -25,7 +26,7 @@ import threading
 import time
 import zlib
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import cache
@@ -344,7 +345,11 @@ def _removed_from_list(raw_list: Any) -> list[RemovedEntry]:
 _IN_TREE_CATALOG_CACHE_LOCK = threading.Lock()
 _IN_TREE_CATALOG_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], tuple[PluginCatalogEntry, ...]]] = {}
 _LIVE_CATALOG_ENTRIES_LOCK = threading.Lock()
-_LIVE_CATALOG_ENTRIES_CACHE: tuple[tuple[str, str, tuple[tuple[str, int, int], ...]], tuple[PluginCatalogEntry, ...]] | None = None
+# Keyed by the document's content, not its path: every profile keeps its own copy of the one published
+# catalog, and a path key made a gateway serving N profiles parse the same document N times at boot.
+_LIVE_CATALOG_ENTRIES_CACHE: tuple[tuple[str, tuple[tuple[str, int, int], ...]], tuple[PluginCatalogEntry, ...]] | None = None
+_LIVE_CATALOG_DIGESTS: dict[str, tuple[str, str]] = {}  # cache path -> (file signature, content digest)
+_CACHED_REMOVED: tuple[Optional[str], tuple[RemovedEntry, ...]] | None = None  # (content digest, its removals)
 _LIVE_REMOVED_CACHE: tuple[tuple[str, str], tuple[RemovedEntry, ...]] | None = None
 
 
@@ -361,6 +366,42 @@ def _catalog_dir_fingerprint(root: Path) -> Optional[tuple[tuple[str, int, int],
         return tuple(items)
     except OSError:
         return None
+
+
+_IN_TREE_SETTLED_NS = 2_000_000_000  # a file changed this recently may change again within one mtime tick
+
+
+def _in_tree_documents(root: Path, fingerprint: tuple[tuple[str, int, int], ...]) -> dict[str, Any]:
+    """The parsed documents of *root* (this checkout's catalog) by file name, kept under ``HERMES_HOME/cache``
+    so a process parses only the files changed since the last one: thousands of YAML files were most of the
+    time a gateway start spent before it answered. A file whose document JSON cannot hold (a date, a non-text
+    key) is left out, for the caller to read."""
+    from hermes_constants import get_hermes_home, mkdir_under_hermes_home
+    from utils import atomic_write_text
+    store = get_hermes_home() / "cache" / "plugin-catalog-tree.json"
+    known: dict[str, Any] = {}
+    try:
+        saved = json.loads(store.read_text(encoding="utf-8-sig"))
+        if isinstance(saved, dict) and saved.get("root") == str(root) and isinstance(saved.get("files"), dict):
+            known = saved["files"]
+    except (OSError, ValueError):
+        pass
+    files: dict[str, Any] = {}
+    settled_before = time.time_ns() - _IN_TREE_SETTLED_NS
+    for name, mtime_ns, size in fingerprint:
+        row = known.get(name)
+        if isinstance(row, list) and len(row) == 3 and row[:2] == [mtime_ns, size]:
+            files[name] = row
+            continue
+        data = _read_yaml(root / name)
+        with suppress(TypeError, ValueError):
+            if data is not None and mtime_ns < settled_before and json.loads(json.dumps(data)) == data:
+                files[name] = [mtime_ns, size, data]
+    if files.keys() != known.keys() or any(row is not known[name] for name, row in files.items()):
+        with suppress(OSError):
+            mkdir_under_hermes_home(store.parent)
+            atomic_write_text(store, json.dumps({"root": str(root), "files": files}), tmp_prefix=f"{store.name}.tmp-")
+    return {name: row[2] for name, row in files.items()}
 
 
 def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]:
@@ -381,10 +422,11 @@ def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]
                 if hit is not None and hit[0] == fp:
                     return list(hit[1])
     entries = []
+    documents = _in_tree_documents(root, fp) if use_cache and catalog_dir is None and fp else {}
     for path in sorted(root.glob("*.yaml")):
         if path.name == "removed.yaml":
             continue
-        data = _read_yaml(path)
+        data = documents[path.name] if path.name in documents else _read_yaml(path)
         entry = entry_from_mapping(data, str(path)) if data is not None else None
         if entry is not None:
             entries.append(entry)
@@ -468,9 +510,18 @@ def resolved_removed_entries() -> list[RemovedEntry]:
 
 def cached_removed_entries() -> list[RemovedEntry]:
     """In-tree list UNION the last fetched live copy, with NO network round-trip — for the load-time and
-    ``enable`` checks that run in every process and must never block on a dead catalog host."""
-    cached = _stale_live_cache(_live_cache_path()) or {}
-    return load_removed_list() + _removed_from_list(cached.get("removed"))
+    ``enable`` checks that run in every process and must never block on a dead catalog host. Parsed once per
+    document, whichever profile's copy holds it: every profile's plugin load asks."""
+    global _CACHED_REMOVED
+    signature = live_cache_signature(max_age=float("inf"))
+    digest = _live_cache_digest(signature) if signature is not None else None
+    known = _CACHED_REMOVED
+    if digest is None or known is None or known[0] != digest:
+        cached = _stale_live_cache(_live_cache_path()) or {}
+        known = (digest, tuple(_removed_from_list(cached.get("removed"))))
+        if digest is not None:
+            _CACHED_REMOVED = known
+    return load_removed_list() + list(known[1])
 
 
 def match_removed(
@@ -506,6 +557,8 @@ def invalidate_live_cache_for_home(home: Path) -> None:
     in-tree catalog while the network is down — both newer than what was deleted. Safe when the
     cache is absent (first run, other profiles that never opened the plugins hub).
     """
+    global _live_download
+    _live_download = None
     try:
         (Path(home) / "cache" / "plugin-catalog.json").unlink(missing_ok=True)
     except Exception as exc:
@@ -516,6 +569,25 @@ def invalidate_live_cache_for_home(home: Path) -> None:
 # full request timeout PER CALL (the plugins hub and ``plugins list`` used to ask once per
 # installed plugin), so the dashboard event loop stalled for minutes.
 _live_fetch_failed_until = 0.0
+
+
+# (monotonic time, document) of this process's last download. A gateway start asks once per served profile, each
+# with its own cache file, and those files expire together: without this it downloaded the one document N times.
+_live_download: tuple[float, str] | None = None
+_LIVE_DOWNLOAD_SHARE_SECONDS = 60.0
+
+
+def _shared_live_catalog(httpx: Any, *, force: bool) -> dict[str, Any]:
+    """The published document: this process's last download while it is seconds old (never with *force*)."""
+    global _live_download
+    recent = _live_download
+    if not force and recent is not None and time.monotonic() - recent[0] < _LIVE_DOWNLOAD_SHARE_SECONDS:
+        return json.loads(recent[1])
+    data = json.loads(_download_live_catalog(httpx))
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
+        raise ValueError("unexpected live catalog payload")
+    _live_download = (time.monotonic(), json.dumps(data))
+    return data
 
 
 def live_fetch_recently_failed() -> bool:
@@ -637,9 +709,7 @@ def fetch_live_catalog(*, force: bool = False) -> Optional[dict[str, Any]]:
         from hermes_constants import mkdir_under_hermes_home
         from utils import atomic_write_text
 
-        data = json.loads(_download_live_catalog(httpx))
-        if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
-            raise ValueError("unexpected live catalog payload")
+        data = _shared_live_catalog(httpx, force=force)
         mkdir_under_hermes_home(cache.parent)
         # Atomic: a concurrent reader (gateway, TUI, a second CLI) must never see a half-written
         # document, which would read as a fetch failure and start its own 60 s failure window.
@@ -764,6 +834,23 @@ def live_cache_signature(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[
     return f"{st.st_mtime_ns}:{st.st_size}"
 
 
+def _live_cache_digest(signature: str) -> Optional[str]:
+    """Content digest of the live cache whose :func:`live_cache_signature` is *signature*; read again only
+    when that changes."""
+    path = _live_cache_path()
+    known = _LIVE_CATALOG_DIGESTS.get(str(path))
+    if known is not None and known[0] == signature:
+        return known[1]
+    try:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    except OSError:
+        return None
+    if len(_LIVE_CATALOG_DIGESTS) >= 256:
+        _LIVE_CATALOG_DIGESTS.clear()
+    _LIVE_CATALOG_DIGESTS[str(path)] = (signature, digest)
+    return digest
+
+
 def load_catalog_cached(max_age: float = LIVE_CATALOG_TTL_SECONDS) -> Optional[list[PluginCatalogEntry]]:
     """Merged catalog entries from the on-disk live cache when younger than *max_age* (default
     :data:`LIVE_CATALOG_TTL_SECONDS`), with ZERO network I/O. Returns ``None`` when the cache is missing,
@@ -813,19 +900,34 @@ def load_catalog_live() -> list[PluginCatalogEntry]:
         and entry_from_mapping is _DEFAULT_ENTRY_FROM_MAPPING
         and _read_yaml is _DEFAULT_READ_YAML
     )
-    sig: Optional[tuple[str, str, tuple[tuple[str, int, int], ...]]] = None
-    if can_cache:
-        live_sig = live_cache_signature()
+
+    def signature() -> Optional[tuple[str, tuple[tuple[str, int, int], ...]]]:
+        live_sig = live_cache_signature() if can_cache else None
+        digest = _live_cache_digest(live_sig) if live_sig is not None else None
+        if digest is None:
+            return None
         tree_root = get_catalog_dir()
         tree_fp = _catalog_dir_fingerprint(tree_root) if tree_root.is_dir() else ()
-        if live_sig is not None and tree_fp is not None:
-            sig = (str(_live_cache_path()), live_sig, tree_fp)
+        return (digest, tree_fp) if tree_fp is not None else None
+
+    def cached(sig) -> Optional[list[PluginCatalogEntry]]:
+        if sig is not None:
             with _LIVE_CATALOG_ENTRIES_LOCK:
                 if _LIVE_CATALOG_ENTRIES_CACHE is not None and _LIVE_CATALOG_ENTRIES_CACHE[0] == sig:
                     return list(_LIVE_CATALOG_ENTRIES_CACHE[1])
-    merged = entries_from_live_payload(_catalog_payload())
+        return None
+
+    sig = signature()
+    if (hit := cached(sig)) is not None:
+        return hit
+    payload = _catalog_payload()
+    if sig is None:  # the copy was missing or expired: the fetch may have saved the document already parsed
+        sig = signature()
+        if (hit := cached(sig)) is not None:
+            return hit
+    merged = entries_from_live_payload(payload)
     if merged is not None:
-        if can_cache and sig is not None:
+        if sig is not None and signature() == sig:  # not replaced since the payload was read
             with _LIVE_CATALOG_ENTRIES_LOCK:
                 _LIVE_CATALOG_ENTRIES_CACHE = (sig, tuple(merged))
         return merged

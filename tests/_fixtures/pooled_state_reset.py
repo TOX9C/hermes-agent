@@ -344,6 +344,7 @@ def _reset_plugins_and_persistence() -> None:
         # The test network fence fails every real live-catalog fetch, and the failure is remembered
         # for 60 s: the next file would read "catalog unreachable" from a fetch it never made.
         pc._live_fetch_failed_until = 0.0
+        pc._live_download = None
 
 
 def _reset_relay_and_pools() -> None:

@@ -91,6 +91,20 @@ def test_native_yaml11_scalars_and_duplicate_key_policy():
     assert merged["local"]["enabled"] is False
 
 
+@pytest.mark.parametrize("document", [
+    "a: 2020-01-01\nb: 1:30\nc: 010\nd: 0o10\ne: 1_000\nf: .inf\ng: ~\nh: ''\ni:\nj: 0b11\nk: 1.5e+3\nl: 1e3\n",
+    "a: &x {p: 1}\nb: *x\nc: {<<: *x}\n",
+    "%YAML 1.2\n---\na: yes\nb: 010\n",
+    "? [a]\n: 1\n",
+    "!!set {a, b}",
+])
+def test_the_shared_loader_reads_what_a_stock_yaml11_instance_reads(document):
+    """safe_load reuses one loader class and one resolver table; ruamel builds both again for every document."""
+    stock = yaml.YAML(typ="safe")
+    stock.version = (1, 1)
+    assert repr(yaml.safe_load(document)) == repr(stock.load(document))
+
+
 def test_parallel_calls_do_not_share_parser_or_emitter_state():
     def roundtrip(index):
         data = {"index": index, "words": ["yes", "no", "on", "off", "y", "n"]}
@@ -116,15 +130,15 @@ def test_the_loader_graph_does_not_outlive_the_parse(monkeypatch, pure):
     document text and its libyaml buffers would survive until the next gen-2 cyclic collection. GC stays off
     here, so a loader that is still alive after ``_load`` returns is exactly the leak."""
     loaders = []
+    load = yaml.YAML.load
 
-    class _Recording(yaml.YAML):
-        def load(self, stream):
-            try:
-                return super().load(stream)
-            finally:
-                loaders.append(weakref.ref(self._scanner))
+    def recording(self, stream):
+        try:
+            return load(self, stream)
+        finally:
+            loaders.append(weakref.ref(self._scanner))
 
-    monkeypatch.setattr(yaml, "YAML", _Recording)
+    monkeypatch.setattr(yaml.YAML, "load", recording)
     gc.collect()
     gc.disable()
     try:
