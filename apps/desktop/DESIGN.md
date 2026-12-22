@@ -1137,7 +1137,7 @@ blocks'; an override under a media query (a width class, a coarse pointer) is no
 | `--portal-panel-title-line` | `2.25rem` | ″ |  |
 | `--portal-panel-first-row` | `7.625rem` | ″ |  |
 | `--portal-settings-column` | `40rem` | ″ | Global Settings ("Prod - Desktop" 06 · Settings/Account, Panel/flexible 16292:16447) and shared page cards (HADESK-379): a 640px column centred in the stage, its header 48px under the stage's top (HADESK-387: the same top as every page), or the page top less the breadcrumb band when a subpage shows one; every card bleeds 24px (16px under 640px) past the text edge with 8px block padding, and rows pad 12px top and bottom with no side padding so every page shares one text edge. `(min-width: 1440px)`: `52rem`; `(min-width: 1760px)`: `58rem`. |
-| `--portal-settings-top` | `3rem` | ″ | `(max-width: 1023.98px)`: `var(--portal-page-top)`. |
+| `--portal-settings-top` | `3rem` | ″ |  |
 | `--portal-settings-inset` | `1.5rem` | ″ | `(max-width: 639.98px)`: `1rem`. |
 | `--portal-sheet-bleed` | `1.5rem` | ″ | The Messaging platform sheet's card and banner bleed past its text edge (HADESK-528, Foundations 02/06): 24px at the 640 sheet, 16px under 640, matching the page's cards. `(max-width: 639.98px)`: `1rem`. |
 | `--portal-card-pad-block` | `0.5rem` | ″ |  |
@@ -1154,7 +1154,8 @@ blocks'; an override under a media query (a width class, a coarse pointer) is no
 | `--portal-row-chrome` | `1.875rem` | ″ | Row heights: 30 chrome buttons (906:19469), 40 panel list rows (1038:7408). `(hover: none), (pointer: coarse)` on `html[data-hermes-desktop-host='browser'][data-shell='portal']`: `var(--portal-touch-target)`. |
 | `--portal-row-panel` | `2.5rem` | ″ | `(hover: none), (pointer: coarse)` on `html[data-hermes-desktop-host='browser'][data-shell='portal']`: `var(--portal-touch-target)`. |
 | `--portal-row-trim` | `0px` | ″ | What Compact spacing takes off each side of a list row whose height is its padding or its own fixed floor (menus, page panel rows, side panel rows, Agents rows): nothing at the default, so such a row subtracts it twice from its comfortable size and keeps that size exactly. |
-| `--portal-composer-dock-floor` | `1.875rem` | ″ | Chat stage and composer/transcript dock spacing tokens. |
+| `--portal-icon-size` | `1rem` | ″ | Shared icon glyph box and chat stage/composer/transcript spacing tokens. |
+| `--portal-composer-dock-floor` | `1.875rem` | ″ |  |
 | `--portal-composer-dock-fade` | `1rem` | ″ |  |
 | `--portal-stage-header-height` | `0px` | ″ | Zero: the chat bar (Engineer mode) is an in-flow row at the top of the chat column, so the transcript reserves no header band. The conversation therefore starts at the column's own top edge, and nothing fades beneath a label row that no longer exists. |
 | `--portal-chat-bar-height` | `3rem` | ″ | The Engineer-mode chat bar at the top of the chat column (48px): chat tabs and their `+` (another chat tab), the status pill, the side-panel toggle and the View menu share one row. |

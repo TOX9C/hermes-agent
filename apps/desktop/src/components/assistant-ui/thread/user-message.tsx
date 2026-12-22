@@ -253,8 +253,8 @@ const AgentMessageNote: FC<{ text: string }> = ({ text }) => {
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex min-h-5 items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
-          <span className="truncate">{sender}</span>
           <span className="shrink-0 text-xs font-normal text-muted-foreground">Message from</span>
+          <span className="truncate">{sender}</span>
         </div>
         {body && (
           <div

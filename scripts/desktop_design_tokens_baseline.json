@@ -1,11 +1,13 @@
 {
   "files": {
-    "app/redesign/conversation-parity.css": 73,
-    "app/redesign/grokball-overrides.css": 321,
+    "app/chat/sidebar/portal/portal-sidebar.css": 24,
+    "app/redesign/conversation-parity.css": 63,
+    "app/redesign/grokball-overrides.css": 80,
     "app/redesign/overview-pane.css": 5,
     "app/redesign/portal-layout.css": 2,
     "app/redesign/portal-rail.css": 26,
-    "app/redesign/sidebar-list.css": 34,
-    "app/redesign/sidebar-parity.css": 217
+    "app/redesign/sidebar-list.css": 31,
+    "app/redesign/sidebar-parity.css": 81,
+    "components/ui/pixel-icon.css": 1
   }
 }

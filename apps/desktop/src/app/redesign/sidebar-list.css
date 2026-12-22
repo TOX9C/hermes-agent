@@ -7,8 +7,7 @@
   --portal-list-focus: #9a9a9a;
 }
 
-:root[data-shell='portal'].dark,
-:root[data-shell='portal'][data-theme='dark'] {
+:root[data-shell='portal'].dark {
   --portal-list-row-hover: #202020;
   --portal-list-row-active: #292929;
   --portal-list-muted: #999999;
@@ -26,7 +25,7 @@
   border-radius: 8px;
   gap: 6px;
   padding-inline: 8px;
-  color: var(--portal-text-primary, #171717);
+  color: var(--portal-text-primary);
   font-size: 13px;
   line-height: 18px;
   transition: background-color 120ms ease;
@@ -83,13 +82,9 @@
   block-size: 30px;
   border-radius: 8px;
   padding-inline: 8px;
-  color: var(--portal-text-primary, #171717);
+  color: var(--portal-text-primary);
   font-size: 13px;
   transition: background-color 120ms ease;
-}
-
-:root[data-shell='portal'] .portal-sidebar .portal-project-row:hover {
-  background: var(--portal-list-row-hover);
 }
 
 :root[data-shell='portal'] .portal-sidebar .portal-project-icon {
@@ -144,7 +139,7 @@
 
 :root[data-shell='portal'] .portal-sidebar .portal-session-more:hover {
   background: var(--portal-list-row-hover);
-  color: var(--portal-text-primary, #171717);
+  color: var(--portal-text-primary);
 }
 
 /* Mouse focus should not paint the thick shared ring. Keyboard focus keeps a quiet inset cue. */

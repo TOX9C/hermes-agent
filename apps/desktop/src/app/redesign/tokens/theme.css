@@ -1,0 +1,205 @@
+/* This build's look: every colour, radius, face and measure the monochrome theme changes, in one
+   place. Imported last by index.css so it wins over the token files above it. Component rules read
+   these names and never a raw colour, so a grey changes here and nowhere else. */
+
+:root[data-shell='portal'] {
+  --portal-surface-brand: #000000;
+  --portal-text-on-brand: #ffffff;
+  --portal-text-brand: #000000;
+  --portal-surface-brand-hover: #1a1a1a;
+  --portal-surface-brand-selected: color-mix(in srgb, #000000 10%, transparent);
+  --portal-nav-fill-selected: color-mix(in srgb, #000000 10%, transparent);
+  --portal-focus-ring-color: color-mix(in srgb, #000000 68%, transparent);
+  --portal-surface-brand-pressed: #333333;
+  --portal-surface-brand-tile-hover: #1a1a1a;
+  --portal-surface-brand-tile-pressed: #333333;
+  --portal-surface-brand-card: #f2f2f2;
+  --portal-raw-brand-60: color-mix(in srgb, #000000 60%, transparent);
+
+  --portal-radius-control: 8px;
+  --portal-radius-surface: 12px;
+  --portal-radius-frame: 16px;
+  --portal-radius-composer: 24px;
+  --portal-radius-composer-control: 999px;
+
+  --portal-font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --portal-font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --portal-font-signal: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Single left workspace surface: global destinations live in the Chats header menu. */
+  --global-nav-width: 0px !important;
+  --portal-rail-reserve: 0px !important;
+  --portal-rail-width: 0px !important;
+
+  /* Sidebar and bar geometry. The chat column keeps space.css's reading widths. */
+  --sessions-pane-width: 16rem;
+  --sessions-pane-min-width: 14.5rem;
+  --sessions-pane-max-width: 19.5rem;
+  --portal-column-conversation-gutter: 1.25rem;
+  --portal-composer-inset: 0.375rem;
+  --portal-chat-bar-height: 3.125rem;
+  --portal-workspace-inset-start: 0.75rem;
+  --portal-workspace-inset-end: 0px !important;
+
+  /* Sidebar internal rhythm tokens. */
+  --portal-sidebar-gutter: 0.625rem;
+  --portal-sidebar-head-top: 0.75rem;
+  --portal-sidebar-head-bottom: 0.625rem;
+  --portal-sidebar-head-start: 0.75rem;
+  --portal-sidebar-head-end: 0.625rem;
+  --portal-sidebar-inset: 0.75rem;
+  --portal-sidebar-pin-row: 2rem;
+  --portal-sidebar-chat-row: 2.125rem;
+  --portal-sidebar-section-gap: 0.5rem;
+  --portal-sidebar-row-gap: 0.125rem;
+  --portal-sidebar-chats-pad: 0.25rem;
+  --portal-sidebar-agent-pad-block: 0.375rem;
+  --portal-sidebar-agent-pad-start: 0.5rem;
+  --portal-sidebar-agent-pad-end: 0.5rem;
+  --portal-sidebar-agent-avatar: 2.125rem;
+  --portal-sidebar-agent-avatar-radius: 999px;
+  --portal-sidebar-agent-radius: 0.75rem;
+  --portal-sidebar-agent-gap: 0.625rem;
+
+  /* Chat: the transcript's own names, read by conversation-parity.css. */
+  --conversation-neutral-0: var(--portal-surface-stage);
+  --conversation-neutral-5: #f5f5f5;
+  --conversation-neutral-10: var(--portal-surface-row-hover);
+  --conversation-neutral-20: var(--portal-stroke-divider);
+  --conversation-neutral-40: var(--portal-text-quaternary);
+  --conversation-neutral-60: var(--portal-text-secondary);
+  --conversation-neutral-90: var(--portal-text-primary);
+  --conversation-bubble-agent: var(--portal-surface-row-hover);
+  --conversation-bubble-agent-border: transparent;
+  --conversation-bubble-user: #171717;
+  --conversation-bubble-user-ink: #ffffff;
+  --conversation-bubble-user-border: transparent;
+  --conversation-pill-bg: #f5f5f5;
+  --conversation-pill-border: var(--portal-stroke-divider);
+  --conversation-tooltip-bg: #1c1c1c;
+  --conversation-tooltip-ink: #f5f5f5;
+  --conversation-tooltip-border: rgb(0 0 0 / 8%);
+  --conversation-tooltip-shadow: 0 6px 18px rgb(0 0 0 / 16%);
+  --conversation-composer-bg: var(--portal-composer-fill);
+  --conversation-composer-border: var(--portal-stroke-divider);
+}
+
+:root[data-shell='portal']:not(.dark) {
+  --ui-base: #111111;
+  --ui-text-primary: var(--portal-text-primary);
+  --ui-text-secondary: var(--portal-text-secondary);
+  --ui-text-tertiary: var(--portal-text-tertiary);
+  --ui-text-quaternary: var(--portal-text-quaternary);
+  --portal-nav-brand-ink: var(--portal-text-primary);
+  --portal-nav-ink: var(--portal-text-secondary);
+  --portal-nav-ink-active: var(--portal-text-primary);
+  --portal-nav-count-ink: var(--portal-text-tertiary);
+
+  /* Reference light surfaces: quiet off-white sidebar, pure crisp white stage & inspector. */
+  --portal-surface-canvas: #f2f2f2;
+  --portal-surface-stage: #ffffff;
+  --portal-surface-stage-veil: #ffffff;
+  --portal-surface-stage-veil-conversation: #ffffff;
+  --portal-sidebar-background: #f2f2f2;
+  --portal-sidebar-panel-background: #f2f2f2;
+  --portal-page-background: #ffffff;
+  --portal-surface-card: #ffffff;
+  --portal-welcome-card: #ffffff;
+  --portal-surface-collection: #ffffff;
+  --portal-surface-elevated: #ffffff;
+  --portal-surface-floating: #ffffff;
+  --portal-composer-fill: #ffffff;
+
+  --portal-surface-selected: #e5e5e5;
+  --portal-surface-row-hover: #eeeeee;
+  --portal-surface-control: #eaeaea;
+  --portal-surface-control-hover: #e0e0e0;
+  --portal-surface-control-pressed: #d6d6d6;
+
+  --portal-stroke-divider: #e2e2e2;
+  --portal-stroke-hairline: #ededed;
+  --portal-stroke-control: #d6d6d6;
+  --portal-stroke-field: #bdbdbd;
+  --portal-stroke-strong: #999999;
+
+  --portal-text-primary: #111111;
+  --portal-text-secondary: #555555;
+  --portal-text-tertiary: #6b6b6b; /* 4.7:1 on the sidebar grey */
+  --portal-text-quaternary: #8a8a8a;
+
+  --portal-sidebar-card: #eaeaea;
+  --portal-sidebar-action: #eaeaea;
+  --portal-sidebar-action-hover: #e0e0e0;
+  --portal-sidebar-row-selected: #e5e5e5;
+  --portal-sidebar-row-selected-rule: #cccccc;
+  --portal-sidebar-row-selected-shadow: inset 0 0 0 1px #d6d6d6;
+
+  --ui-chat-surface-background: #ffffff;
+  --ui-bg-chrome: #f2f2f2;
+}
+
+:root[data-shell='portal'].dark {
+  --portal-surface-brand: #ffffff;
+  --portal-text-on-brand: #000000;
+  --portal-text-brand: #ffffff;
+  --portal-surface-brand-hover: #e5e5e5;
+  --portal-surface-brand-pressed: #cccccc;
+  --portal-surface-brand-tile-hover: #e5e5e5;
+  --portal-surface-brand-tile-pressed: #cccccc;
+  --portal-surface-brand-selected: color-mix(in srgb, #ffffff 16%, transparent);
+  --portal-nav-fill-selected: color-mix(in srgb, #ffffff 14%, transparent);
+  --portal-focus-ring-color: color-mix(in srgb, #ffffff 72%, transparent);
+  --portal-surface-brand-card: #222222;
+  --portal-raw-brand-60: color-mix(in srgb, #ffffff 60%, transparent);
+  --portal-surface-canvas: #080808;
+  --portal-surface-stage: #111111;
+  --portal-surface-stage-veil: #111111;
+  --portal-surface-stage-veil-conversation: #111111;
+  --portal-sidebar-background: #0d0d0d;
+  --portal-sidebar-panel-background: #0d0d0d;
+  --portal-page-background: #111111;
+  --portal-surface-card: #1b1b1b;
+  --portal-welcome-card: #1b1b1b;
+  --portal-surface-collection: #1b1b1b;
+  --portal-surface-elevated: #222222;
+  --portal-surface-floating: #202020;
+  --portal-composer-fill: #1d1d1d;
+
+  --portal-surface-selected: #2a2a2a;
+  --portal-surface-row-hover: #222222;
+  --portal-surface-control: #252525;
+  --portal-surface-control-hover: #303030;
+  --portal-surface-control-pressed: #3a3a3a;
+
+  --portal-stroke-divider: #303030;
+  --portal-stroke-hairline: #242424;
+  --portal-stroke-control: #3b3b3b;
+  --portal-stroke-field: #555555;
+  --portal-stroke-strong: #707070;
+
+  --portal-text-primary: #f5f5f5;
+  --portal-text-secondary: #c5c5c5;
+  --portal-text-tertiary: #999999;
+  --portal-text-quaternary: #777777;
+
+  --portal-sidebar-card: #1b1b1b;
+  --portal-sidebar-action: #191919;
+  --portal-sidebar-action-hover: #2a2a2a;
+  --portal-sidebar-row-selected: #2a2a2a;
+  --portal-sidebar-row-selected-rule: #444444;
+  --portal-sidebar-row-selected-shadow: inset 0 0 0 1px #3b3b3b;
+
+  --ui-chat-surface-background: #111111;
+  --ui-bg-chrome: #080808;
+
+  --conversation-neutral-5: #141414;
+  --conversation-bubble-agent-border: rgba(255, 255, 255, 0.065);
+  --conversation-bubble-user: #2d2d2d;
+  --conversation-bubble-user-ink: #f5f5f5;
+  --conversation-bubble-user-border: rgba(255, 255, 255, 0.08);
+  --conversation-pill-bg: #1c1c1c;
+  --conversation-tooltip-bg: #242424;
+  --conversation-tooltip-ink: #ececec;
+  --conversation-tooltip-border: rgb(255 255 255 / 10%);
+  --conversation-tooltip-shadow: 0 8px 24px rgb(0 0 0 / 48%);
+}

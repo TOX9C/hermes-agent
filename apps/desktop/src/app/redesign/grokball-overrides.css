@@ -1,183 +1,8 @@
 /* Grokball-inspired Portal visual layer.
    Consolidated theme-scoped pass over the existing Portal shell tokens. Preserves Hermes data,
    navigation, IPC, and interaction contracts while calibrating sidebar hierarchy, inspector panel
-   rhythm, and composer proportions toward the Grokbot/Grokball desktop reference pack. */
-
-/* ── 1. Shell Tokens & Layout Geometry ─────────────────────────────────────────────────────── */
-
-:root[data-shell='portal'] {
-  --portal-surface-brand: #000000;
-  --portal-text-on-brand: #ffffff;
-  --portal-text-brand: #000000;
-  --portal-surface-brand-hover: #1a1a1a;
-  --portal-surface-brand-selected: color-mix(in srgb, #000000 10%, transparent);
-  --portal-nav-fill-selected: color-mix(in srgb, #000000 10%, transparent);
-  --portal-focus-ring-color: color-mix(in srgb, #000000 68%, transparent);
-  --portal-surface-brand-pressed: #333333;
-  --portal-surface-brand-tile-hover: #1a1a1a;
-  --portal-surface-brand-tile-pressed: #333333;
-  --portal-surface-brand-card: #f2f2f2;
-  --portal-raw-brand-60: color-mix(in srgb, #000000 60%, transparent);
-
-  --portal-radius-control: 8px;
-  --portal-radius-surface: 12px;
-  --portal-radius-frame: 16px;
-  --portal-radius-composer: 24px;
-  --portal-radius-composer-control: 999px;
-
-  --portal-font-display: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --portal-font-body: ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --portal-font-signal: ui-monospace, SFMono-Regular, Menlo, monospace;
-
-  /* Single left workspace surface: global destinations live in the Chats header menu. */
-  --global-nav-width: 0px !important;
-  --portal-rail-reserve: 0px !important;
-  --portal-rail-width: 0px !important;
-
-  /* Calibrated sidebar, full-stage conversation column, and bar geometry. */
-  --sessions-pane-width: 16rem;
-  --sessions-pane-min-width: 14.5rem;
-  --sessions-pane-max-width: 19.5rem;
-  --portal-column-conversation: 100%;
-  --portal-column-conversation-gutter: 1.25rem;
-  --portal-composer-inset: 0.375rem;
-  --portal-chat-bar-height: 3.125rem;
-  --portal-workspace-inset-start: 0.75rem;
-  --portal-workspace-inset-end: 0px !important;
-
-  /* Sidebar internal rhythm tokens. */
-  --portal-sidebar-gutter: 0.625rem;
-  --portal-sidebar-head-top: 0.75rem;
-  --portal-sidebar-head-bottom: 0.625rem;
-  --portal-sidebar-head-start: 0.75rem;
-  --portal-sidebar-head-end: 0.625rem;
-  --portal-sidebar-inset: 0.75rem;
-  --portal-sidebar-pin-row: 2rem;
-  --portal-sidebar-chat-row: 2.125rem;
-  --portal-sidebar-section-gap: 0.5rem;
-  --portal-sidebar-row-gap: 0.125rem;
-  --portal-sidebar-chats-pad: 0.25rem;
-  --portal-sidebar-agent-pad-block: 0.375rem;
-  --portal-sidebar-agent-pad-start: 0.5rem;
-  --portal-sidebar-agent-pad-end: 0.5rem;
-  --portal-sidebar-agent-avatar: 2.125rem;
-  --portal-sidebar-agent-avatar-radius: 999px;
-  --portal-sidebar-agent-radius: 0.75rem;
-  --portal-sidebar-agent-gap: 0.625rem;
-}
-
-:root[data-shell='portal']:is([data-portal-reading-width='wide'], [data-portal-reading-width='full']) {
-  --portal-column-conversation: 100%;
-}
-
-:root[data-shell='portal']:not(.dark) {
-  --ui-base: #111111;
-  --ui-text-primary: #111111;
-  --ui-text-secondary: #555555;
-  --ui-text-tertiary: #777777;
-  --ui-text-quaternary: #999999;
-  --portal-nav-brand-ink: #111111;
-  --portal-nav-ink: #555555;
-  --portal-nav-ink-active: #111111;
-  --portal-nav-count-ink: #777777;
-
-  /* Reference light surfaces: quiet off-white sidebar, pure crisp white stage & inspector. */
-  --portal-surface-canvas: #f2f2f2;
-  --portal-surface-stage: #ffffff;
-  --portal-surface-stage-veil: #ffffff;
-  --portal-surface-stage-veil-conversation: #ffffff;
-  --portal-sidebar-background: #f2f2f2;
-  --portal-sidebar-panel-background: #f2f2f2;
-  --portal-page-background: #ffffff;
-  --portal-surface-card: #ffffff;
-  --portal-welcome-card: #ffffff;
-  --portal-surface-collection: #ffffff;
-  --portal-surface-elevated: #ffffff;
-  --portal-surface-floating: #ffffff;
-  --portal-composer-fill: #ffffff;
-
-  --portal-surface-selected: #e5e5e5;
-  --portal-surface-row-hover: #eeeeee;
-  --portal-surface-control: #eaeaea;
-  --portal-surface-control-hover: #e0e0e0;
-  --portal-surface-control-pressed: #d6d6d6;
-
-  --portal-stroke-divider: #e2e2e2;
-  --portal-stroke-hairline: #ededed;
-  --portal-stroke-control: #d6d6d6;
-  --portal-stroke-field: #bdbdbd;
-  --portal-stroke-strong: #999999;
-
-  --portal-text-primary: #111111;
-  --portal-text-secondary: #555555;
-  --portal-text-tertiary: #777777;
-  --portal-text-quaternary: #999999;
-
-  --portal-sidebar-card: #eaeaea;
-  --portal-sidebar-action: #eaeaea;
-  --portal-sidebar-action-hover: #e0e0e0;
-  --portal-sidebar-row-selected: #e5e5e5;
-  --portal-sidebar-row-selected-rule: #cccccc;
-  --portal-sidebar-row-selected-shadow: inset 0 0 0 1px #d6d6d6;
-
-  --ui-chat-surface-background: #ffffff;
-  --ui-bg-chrome: #f2f2f2;
-}
-
-:root[data-shell='portal'].dark {
-  --portal-surface-brand: #ffffff;
-  --portal-text-on-brand: #000000;
-  --portal-text-brand: #ffffff;
-  --portal-surface-brand-hover: #e5e5e5;
-  --portal-surface-brand-pressed: #cccccc;
-  --portal-surface-brand-tile-hover: #e5e5e5;
-  --portal-surface-brand-tile-pressed: #cccccc;
-  --portal-surface-brand-selected: color-mix(in srgb, #ffffff 16%, transparent);
-  --portal-nav-fill-selected: color-mix(in srgb, #ffffff 14%, transparent);
-  --portal-focus-ring-color: color-mix(in srgb, #ffffff 72%, transparent);
-  --portal-surface-brand-card: #222222;
-  --portal-raw-brand-60: color-mix(in srgb, #ffffff 60%, transparent);
-  --portal-surface-canvas: #080808;
-  --portal-surface-stage: #111111;
-  --portal-surface-stage-veil: #111111;
-  --portal-surface-stage-veil-conversation: #111111;
-  --portal-sidebar-background: #0d0d0d;
-  --portal-sidebar-panel-background: #0d0d0d;
-  --portal-page-background: #111111;
-  --portal-surface-card: #1b1b1b;
-  --portal-welcome-card: #1b1b1b;
-  --portal-surface-collection: #1b1b1b;
-  --portal-surface-elevated: #222222;
-  --portal-surface-floating: #202020;
-  --portal-composer-fill: #1d1d1d;
-
-  --portal-surface-selected: #2a2a2a;
-  --portal-surface-row-hover: #222222;
-  --portal-surface-control: #252525;
-  --portal-surface-control-hover: #303030;
-  --portal-surface-control-pressed: #3a3a3a;
-
-  --portal-stroke-divider: #303030;
-  --portal-stroke-hairline: #242424;
-  --portal-stroke-control: #3b3b3b;
-  --portal-stroke-field: #555555;
-  --portal-stroke-strong: #707070;
-
-  --portal-text-primary: #f5f5f5;
-  --portal-text-secondary: #c5c5c5;
-  --portal-text-tertiary: #999999;
-  --portal-text-quaternary: #777777;
-
-  --portal-sidebar-card: #1b1b1b;
-  --portal-sidebar-action: #191919;
-  --portal-sidebar-action-hover: #2a2a2a;
-  --portal-sidebar-row-selected: #2a2a2a;
-  --portal-sidebar-row-selected-rule: #444444;
-  --portal-sidebar-row-selected-shadow: inset 0 0 0 1px #3b3b3b;
-
-  --ui-chat-surface-background: #111111;
-  --ui-bg-chrome: #080808;
-}
+   rhythm, and composer proportions toward the Grokbot/Grokball desktop reference pack.
+   Colours, radii, faces and measures live in tokens/theme.css; rules here only read them. */
 
 /* ── 2. Navigation Rail & Workspace Switcher Menu ──────────────────────────────────────────── */
 
@@ -188,10 +13,6 @@
 :root[data-shell='portal'] .portal-nav-menu {
   min-width: 14.5rem;
   padding: 0.375rem;
-  border: 1px solid var(--portal-stroke-divider);
-  border-radius: 0.875rem;
-  background: var(--portal-surface-floating);
-  box-shadow: 0 12px 32px color-mix(in srgb, var(--portal-text-primary) 14%, transparent);
 }
 
 :root[data-shell='portal'] .portal-nav-menu-item {
@@ -211,28 +32,18 @@
 
 /* ── 3. Sidebar Hierarchy (Grokbot Roster Rhythm) ──────────────────────────────────────────── */
 
-:root[data-shell='portal'] .portal-sidebar {
-  border-inline-end: 1px solid var(--portal-stroke-divider);
-  background: var(--portal-sidebar-panel-background);
-}
-
 :root[data-shell='portal'] .portal-sidebar-content {
   gap: 0.5rem;
   padding-inline: var(--portal-sidebar-gutter);
 }
 
 :root[data-shell='portal'] .portal-sidebar-head {
-  align-items: center;
   padding-inline: var(--portal-sidebar-head-start) var(--portal-sidebar-head-end);
   padding-block: var(--portal-sidebar-head-top) var(--portal-sidebar-head-bottom);
 }
 
 :root[data-shell='portal'] .portal-sidebar-brand {
-  display: flex;
-  min-width: 0;
   flex-direction: row;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 :root[data-shell='portal'] .portal-sidebar-wordmark {
@@ -248,13 +59,8 @@
 
 :root[data-shell='portal'] .portal-sidebar-workspace-trigger,
 :root[data-shell='portal'] .portal-sidebar .portal-sidebar-search-toggle {
-  width: 2rem;
-  height: 2rem;
   flex: 0 0 auto;
   border: 1px solid transparent;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--portal-text-secondary);
 }
 
 :root[data-shell='portal'] .portal-sidebar-workspace-trigger:hover,
@@ -274,31 +80,18 @@
   min-width: 14.5rem;
 }
 
-:root[data-shell='portal'] .portal-new-session {
-  min-height: 2.375rem;
-  border: 1px solid var(--portal-stroke-divider);
-  border-radius: 0.6875rem;
-  background: var(--portal-surface-card);
-}
-
 :root[data-shell='portal'] .portal-sidebar-sections {
   gap: 0.375rem;
 }
 
 /* Quiet sentence-case group captions matching the reference sidebar's "Work" label. */
 :root[data-shell='portal'] .portal-sidebar .portal-section-header {
-  min-block-size: 1.625rem;
   margin-block-start: 0.25rem;
-  padding-inline: 0.5rem;
 }
 
 :root[data-shell='portal'] .portal-sidebar .portal-section-label {
-  color: var(--portal-text-tertiary);
   font-family: var(--portal-font-body);
-  font-size: 0.75rem;
-  font-weight: 500;
   letter-spacing: 0;
-  text-transform: none;
 }
 
 /* Machine / gateway groups stay flat and quiet, with an opaque sticky header so scrolling agents
@@ -310,8 +103,6 @@
 }
 
 :root[data-shell='portal'] .portal-sidebar [data-slot='gateway-heading'] {
-  min-height: 2rem;
-  padding-inline: 0.5rem;
   border-radius: 0.625rem;
   background: transparent;
   box-shadow: none;
@@ -340,7 +131,6 @@
 }
 
 :root[data-shell='portal'] .portal-sidebar .portal-agent-section {
-  border-radius: 0;
   background: transparent;
   box-shadow: none;
 }
@@ -353,11 +143,6 @@
    selected with a calm neutral pill rather than a textured bordered card. */
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
   position: relative;
-  min-height: 3.125rem;
-  padding: 0.375rem 0.5rem;
-  border: 1px solid transparent;
-  border-radius: 0.75rem;
-  background: transparent;
   box-shadow: none;
   outline: 0;
 }
@@ -371,14 +156,7 @@
   background: var(--portal-surface-row-hover);
 }
 
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'][data-active-agent] {
-  border-color: var(--portal-stroke-hairline);
-  background: var(--portal-surface-selected);
-}
-
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-chat {
-  min-height: 2.375rem;
-  gap: 0.625rem;
   padding: 0;
   border: 0;
   border-radius: 0.625rem;
@@ -392,11 +170,9 @@
 }
 
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-avatar {
-  width: 2.125rem;
-  height: 2.125rem;
-  flex: 0 0 2.125rem;
   border-radius: 999px;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--portal-text-primary) 10%, transparent);
+  flex-basis: 1.875rem;
 }
 
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-avatar[data-bible-strong='true'] {
@@ -410,59 +186,74 @@
   gap: 0.125rem;
 }
 
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-name {
-  color: var(--portal-text-primary);
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.25;
-}
-
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-subtitle {
   max-width: none;
-  color: var(--portal-text-tertiary);
-  font-size: 0.75rem;
   line-height: 1.3;
 }
 
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-menu-trigger,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-new,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-collapse {
-  opacity: 0;
-  transition: opacity 140ms ease;
+/* The row's controls stand over its end and take room from the name only while they show, so a name at
+   rest has the full width. Name and second line always stack, whatever the sidebar density. */
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-chat .portal-agent-text {
+  flex-direction: column;
+  align-items: stretch;
 }
 
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:hover .portal-agent-menu-trigger,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:hover .portal-agent-new,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:hover .portal-agent-collapse,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:focus-within .portal-agent-menu-trigger,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:focus-within .portal-agent-new,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:focus-within .portal-agent-collapse,
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'][data-active-agent] .portal-agent-collapse {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
+    --agent-action: calc(var(--portal-target-min) + 0.125rem);
+    --agent-actions-end: 0.375rem;
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:not(:has(.portal-agent-collapse)) {
+    --agent-actions-end: calc(0.375rem - var(--agent-action));
+
+    padding-inline-end: 0.5rem;
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] > :is(.portal-agent-menu-trigger, .portal-agent-new, .portal-agent-collapse-hold) {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    inset-inline-end: var(--agent-actions-end);
+    margin: 0;
+    opacity: 0;
+    translate: 0 -50%;
+    transition: opacity 140ms ease;
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] > .portal-agent-new {
+    inset-inline-end: calc(var(--agent-actions-end) + var(--agent-action));
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] > .portal-agent-menu-trigger {
+    inset-inline-end: calc(var(--agent-actions-end) + 2 * var(--agent-action));
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:is(:hover, :has(:focus-visible), :has([data-state='open']), :has([data-creating]))
+    > :is(.portal-agent-menu-trigger, .portal-agent-new, .portal-agent-collapse-hold) {
+    opacity: 1;
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:is(:hover, :has(:focus-visible), :has([data-state='open']), :has([data-creating]))
+    .portal-agent-text {
+    padding-inline-end: calc(var(--agent-actions-end) + 3 * var(--agent-action));
+  }
+
+  :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading']:is(:hover, :has(:focus-visible)) .portal-agent-unread-dot {
+    opacity: 0;
+  }
 }
 
 /* Nested session rows keep Hermes disclosure intact while staying visually subordinate to bots. */
 :root[data-shell='portal'] .portal-sidebar .portal-agent-sessions {
-  margin-inline-start: 1.3125rem;
   padding-block: 0.125rem 0.25rem;
-  padding-inline-start: 0.5rem;
   border-inline-start: 1px solid var(--portal-stroke-divider);
-}
-
-:root[data-shell='portal'] .portal-sidebar .portal-session-row {
-  min-height: 2rem;
-  border-radius: 0.5625rem;
 }
 
 :root[data-shell='portal'] .portal-sidebar .portal-session-row::before,
 :root[data-shell='portal'] .portal-sidebar .portal-session-row::after {
   inset-block: 0.0625rem;
   border-radius: 0.5625rem;
-}
-
-:root[data-shell='portal'] .portal-sidebar .portal-session-row[aria-current='page'] {
-  background: var(--portal-sidebar-row-selected);
-  box-shadow: var(--portal-sidebar-row-selected-shadow);
 }
 
 :root[data-shell='portal'] .portal-sidebar .portal-session-row[aria-current='page']::after {
@@ -472,10 +263,6 @@
 :root[data-shell='portal'] .portal-sidebar .portal-session-title {
   font-size: 0.8125rem;
   font-weight: 500;
-}
-
-:root[data-shell='portal'] .portal-sidebar .portal-session-meta {
-  font-size: 0.75rem;
 }
 
 /* Keep the roster focused like the reference's single bot list. Pinned chats stay visible, while
@@ -503,28 +290,12 @@
 }
 
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] {
-  min-height: 2.875rem;
   padding-block: 0.25rem;
-  border-radius: 0.6875rem;
-}
-
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-chat {
-  min-height: 2.375rem;
-}
-
-:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-avatar {
-  width: 1.875rem;
-  height: 1.875rem;
-  flex-basis: 1.875rem;
 }
 
 :root[data-shell='portal'] .portal-sidebar .portal-agent-sessions {
   margin-inline-start: 1.125rem;
   padding-inline-start: 0.375rem;
-}
-
-:root[data-shell='portal'] .portal-sidebar .portal-session-row {
-  min-height: 1.875rem;
 }
 
 /* Quiet live-working affordance on active bots. */
@@ -653,7 +424,7 @@
 }
 
 :root[data-shell='portal'] .portal-overview-status-dot[data-status='ready'] {
-  background: var(--portal-status-online, #2f8f57);
+  background: var(--portal-status-online);
 }
 
 :root[data-shell='portal'] .portal-chat-bar-tools .portal-chrome-button,
@@ -935,7 +706,7 @@
 }
 
 :root[data-shell='portal'] .portal-chat-details-status[data-status='active'] {
-  color: #2f8f57;
+  color: var(--portal-status-online);
 }
 
 :root[data-shell='portal'] .portal-chat-details-tabs {
@@ -1055,7 +826,7 @@
 }
 
 :root[data-shell='portal'] .portal-chat-details-device-dot[data-active='true'] {
-  background: #2f8f57;
+  background: var(--portal-status-online);
 }
 
 :root[data-shell='portal'] .portal-chat-details-library {
@@ -1108,17 +879,6 @@
 
 :root[data-shell='portal'] [data-portal-composer] [data-slot='composer-surface'] {
   --composer-input-min-height: var(--composer-control-size, 2rem);
-  min-height: 0;
-  padding: 0.375rem 0.4375rem;
-  border: 1px solid var(--portal-stroke-control) !important;
-  border-radius: 999px !important;
-  background: var(--portal-composer-fill);
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--portal-text-primary) 6%, transparent) !important;
-}
-
-:root[data-shell='portal'].dark [data-portal-composer] [data-slot='composer-surface'] {
-  border-color: var(--portal-stroke-control) !important;
-  box-shadow: 0 4px 16px color-mix(in srgb, #000000 28%, transparent) !important;
 }
 
 /* Multi-line, dictation, attachments, or live voice states ease from full pill to a clean 20px card. */
@@ -1129,18 +889,12 @@
   [data-portal-composer]:is([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
   [data-slot='composer-surface'],
 :root[data-shell='portal']
-  [data-portal-composer]:has([data-slot='composer-attachments']:not(:empty))
+  [data-portal-composer][data-composer-attachments]
   .portal-composer-shell,
 :root[data-shell='portal']
-  [data-portal-composer]:has([data-slot='composer-attachments']:not(:empty))
+  [data-portal-composer][data-composer-attachments]
   [data-slot='composer-surface'] {
   border-radius: 1.25rem !important;
-}
-
-:root[data-shell='portal']
-  [data-portal-composer]:is([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
-  [data-slot='composer-surface'] {
-  padding: 0.5rem 0.625rem !important;
 }
 
 :root[data-shell='portal'] [data-portal-composer] [data-slot='composer-surface']:focus-within {
@@ -1157,10 +911,7 @@
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-tools :is([data-testid='model-pill'], [data-testid='reasoning-pill']) {
-  height: 1.75rem;
   padding: 0 0.4375rem 0 0.5rem;
-  border-radius: 999px !important;
-  font-size: 0.75rem;
 }
 
 :root[data-shell='portal']
@@ -1175,10 +926,6 @@
   border-radius: 999px !important;
   background: var(--portal-surface-brand);
   box-shadow: none;
-}
-
-:root[data-shell='portal'] [data-portal-composer] .portal-composer-send:hover:not(:disabled) {
-  background: var(--portal-surface-brand-hover);
 }
 
 /* ── 7. Discovery Welcome ──────────────────────────────────────────────────────────────────── */

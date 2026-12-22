@@ -1753,6 +1753,7 @@ export const ChatBar = memo(function ChatBar({
               // Ctrl+primary-button drag. pt-4 is the carved-out grab band.
               hudNativeDrag && 'hud-native-drag pt-4 [-webkit-app-region:drag]'
             )}
+            data-composer-attachments={attachments.length > 0 ? '' : undefined}
             data-composer-dictating={portalComposerLayout.dictating ? '' : undefined}
             data-composer-expanded={portalComposerLayout.expanded ? '' : undefined}
             data-composer-voice-active={portalComposerLayout.voiceActive ? '' : undefined}

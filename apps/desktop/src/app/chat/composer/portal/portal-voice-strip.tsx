@@ -1,5 +1,6 @@
 import { useStore } from '@nanostores/react'
 import type { ReadableAtom } from 'nanostores'
+import type { CSSProperties } from 'react'
 
 import { AgentOrb } from '@/components/ui/agent-orb'
 import { Button } from '@/components/ui/button'
@@ -191,7 +192,7 @@ export function PortalVoiceStrip({ connectionId, conversation, disabled, profile
       data-muted={conversation.muted ? '' : undefined}
       data-slot="portal-voice-strip"
       data-speaking={speaking ? '' : undefined}
-      style={accent ? { ['--portal-bot-accent' as string]: accent } : undefined}
+      style={accent ? ({ '--portal-bot-accent': accent } as CSSProperties) : undefined}
     >
       <span className="portal-voice-avatar">
         <AgentOrb connectionId={connectionId} profile={profile || undefined} selected={!conversation.muted} size={32} />

@@ -660,7 +660,6 @@ export function PortalConversationHeader({ paneId }: { paneId: string }) {
           connectionId={connectionId}
           profile={profileKey}
           selected
-          size={64}
         />
         <span className="portal-conversation-identity-name">{displayName}</span>
       </button>

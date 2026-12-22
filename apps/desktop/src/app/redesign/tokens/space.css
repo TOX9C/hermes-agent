@@ -223,7 +223,8 @@
      such a row subtracts it twice from its comfortable size and keeps that size exactly. */
   --portal-row-trim: 0px;
 
-  /* Chat stage and composer/transcript dock spacing tokens. */
+  /* Shared icon glyph box and chat stage/composer/transcript spacing tokens. */
+  --portal-icon-size: 1rem;
   --portal-composer-dock-floor: 1.875rem;
   --portal-composer-dock-fade: 1rem;
   /* Zero: the chat bar (Engineer mode) is an in-flow row at the top of the chat column, so the
