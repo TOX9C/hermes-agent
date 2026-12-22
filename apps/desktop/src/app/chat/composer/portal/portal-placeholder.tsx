@@ -183,16 +183,17 @@ interface PortalPlaceholderProps {
   leaving: null | string
   phrase: string
   animated: boolean
+  text?: string
 }
 
 /** Visual only. The editor keeps `aria-label="Message Hermes"` and its own aria placeholder. */
-export function PortalPlaceholder({ agent, animated, busy = false, leaving, phrase }: PortalPlaceholderProps) {
+export function PortalPlaceholder({ agent, animated, busy = false, leaving, phrase, text }: PortalPlaceholderProps) {
   const shortName = agent?.split(' · ', 1)[0]?.trim()
-  const displayPhrase = shortName
+  const displayPhrase = text ?? (shortName
     ? busy
       ? `Guide ${shortName} while it works, or press ⌘↵ to queue`
       : `Message ${shortName}`
-    : phrase
+    : phrase)
 
   return (
     <div

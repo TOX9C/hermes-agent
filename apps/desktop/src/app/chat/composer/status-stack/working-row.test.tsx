@@ -1,9 +1,10 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import { ComposerSurfaceProvider } from '@/app/chat/composer/scope'
 import { I18nProvider } from '@/i18n'
-import { $activeSessionId, $busy } from '@/store/session'
+import { $activeSessionId, $busy, $messages } from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
 import { $todosBySession } from '@/store/todos'
 import { setSessionDraftingTool } from '@/store/tool-drafting'
@@ -11,6 +12,10 @@ import { setSessionDraftingTool } from '@/store/tool-drafting'
 import { $composerWorkingSessions } from './working-row'
 
 import { ComposerStatusStack } from './index'
+
+const { requestOneShot } = vi.hoisted(() => ({ requestOneShot: vi.fn(async () => 'Analyzing image') }))
+
+vi.mock('@/lib/oneshot', () => ({ requestOneShot }))
 
 function renderStack(sessionId = 'working-session') {
   return render(
@@ -23,6 +28,7 @@ function renderStack(sessionId = 'working-session') {
 }
 
 beforeEach(() => {
+  requestOneShot.mockResolvedValue('Analyzing image')
   $shellChoice.set(true)
   $activeSessionId.set('working-session')
   $busy.set(false)
@@ -34,6 +40,7 @@ afterEach(() => {
   $activeSessionId.set(null)
   $shellChoice.set(null)
   $todosBySession.set({})
+  $messages.set([])
   setSessionDraftingTool('working-session', '')
 })
 
@@ -45,7 +52,7 @@ it('shows the live working strip inside the Portal composer tray while busy and 
   const status = screen.getByRole('status', { name: 'Thinking' })
   expect(status.getAttribute('data-slot')).toBe('composer-working-row')
   expect(status.querySelector('[data-slot="aui_wait-glyph"]')).not.toBeNull()
-  expect(status.querySelectorAll('.aui-wait-dot')).toHaveLength(3)
+  expect(status.querySelector('[data-slot="aui_wait-dots"]')).toBeNull()
   expect($composerWorkingSessions.get().has('working-session')).toBe(true)
 
   act(() => setSessionDraftingTool('working-session', 'search_files'))
@@ -69,4 +76,54 @@ it('prefers the active in-progress todo title when no tool is drafting', () => {
 
   renderStack()
   expect(screen.getByRole('status', { name: 'Finding clearer images' })).toBeTruthy()
+})
+
+it('uses a generated activity label for the latest user prompt when no more specific status exists', async () => {
+  $messages.set([
+    {
+      id: 'user-1',
+      parts: [{ text: '  Review   this   prompt and explain the result  ', type: 'text' }],
+      role: 'user'
+    }
+  ])
+  $busy.set(true)
+
+  renderStack()
+  await waitFor(() => expect(screen.getByRole('status', { name: 'Analyzing image' })).toBeTruthy())
+})
+
+it('keeps a useful activity label when the auxiliary route is unavailable', async () => {
+  requestOneShot.mockRejectedValueOnce(new Error('auxiliary route unavailable'))
+  $messages.set([
+    {
+      id: 'user-1',
+      parts: [{ text: 'Please review this TypeScript error', type: 'text' }],
+      role: 'user'
+    }
+  ])
+  $busy.set(true)
+
+  renderStack()
+  await waitFor(() => expect(screen.getByRole('status', { name: 'Reviewing code' })).toBeTruthy())
+})
+
+it('claims working ownership by surfaceId even before a fresh draft has a runtime sessionId', async () => {
+  $activeSessionId.set(null)
+  $busy.set(true)
+
+  const view = render(
+    <I18nProvider configClient={null} initialLocale="en">
+      <MemoryRouter initialEntries={['/settings']}>
+        <ComposerSurfaceProvider value="draft-surface">
+          <ComposerStatusStack queue={null} sessionId={null} />
+        </ComposerSurfaceProvider>
+      </MemoryRouter>
+    </I18nProvider>
+  )
+
+  expect(screen.getByRole('status', { name: 'Thinking' })).toBeTruthy()
+  expect($composerWorkingSessions.get().has('draft-surface')).toBe(true)
+
+  view.unmount()
+  await waitFor(() => expect($composerWorkingSessions.get().has('draft-surface')).toBe(false))
 })

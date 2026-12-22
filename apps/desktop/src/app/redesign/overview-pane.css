@@ -190,6 +190,25 @@
   clip-path: circle(50%);
 }
 
+/* Bible Strong characters render an organic body outside their SVG view box. Keep the
+   legacy photo and sprite orbs circular, while giving the repository avatars the room
+   their published runtime requires. */
+.portal-overview-orb:has(> .portal-agent-orb[data-bible-strong='true']) {
+  width: 5.5rem !important;
+  height: 5.5rem !important;
+  overflow: visible !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.portal-overview-orb:has(> .portal-agent-orb[data-bible-strong='true'])::after {
+  display: none !important;
+}
+
+.portal-overview-orb:has(> .portal-agent-orb[data-bible-strong='true']) > .portal-overview-orb-tile {
+  clip-path: none !important;
+}
+
 /* Group chat avatar stack (Figma 3175:11109): up to 4 overlapping 88px orbs + optional +N pill. */
 .portal-overview-orb-stack {
   display: inline-flex;
@@ -204,7 +223,7 @@
   align-items: center;
 }
 
-.portal-overview-orb-group .portal-overview-orb {
+.portal-overview-orb-group .portal-overview-orb:not(:has(> .portal-agent-orb[data-bible-strong='true'])) {
   border: 3px solid var(--portal-sidebar-panel-background);
 }
 

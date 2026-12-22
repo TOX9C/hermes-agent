@@ -34,12 +34,13 @@
   --portal-rail-reserve: 0px !important;
   --portal-rail-width: 0px !important;
 
-  /* Calibrated sidebar, conversation column, and bar geometry. */
+  /* Calibrated sidebar, full-stage conversation column, and bar geometry. */
   --sessions-pane-width: 16rem;
   --sessions-pane-min-width: 14.5rem;
   --sessions-pane-max-width: 19.5rem;
-  --portal-column-conversation: 48rem;
-  --portal-column-conversation-gutter: 1.5rem;
+  --portal-column-conversation: 100%;
+  --portal-column-conversation-gutter: 1.25rem;
+  --portal-composer-inset: 0.375rem;
   --portal-chat-bar-height: 3.125rem;
   --portal-workspace-inset-start: 0.75rem;
   --portal-workspace-inset-end: 0px !important;
@@ -63,6 +64,10 @@
   --portal-sidebar-agent-avatar-radius: 999px;
   --portal-sidebar-agent-radius: 0.75rem;
   --portal-sidebar-agent-gap: 0.625rem;
+}
+
+:root[data-shell='portal']:is([data-portal-reading-width='wide'], [data-portal-reading-width='full']) {
+  --portal-column-conversation: 100%;
 }
 
 :root[data-shell='portal']:not(.dark) {
@@ -394,6 +399,12 @@
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--portal-text-primary) 10%, transparent);
 }
 
+:root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-avatar[data-bible-strong='true'] {
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 :root[data-shell='portal'] .portal-sidebar [data-slot='agent-heading'] .portal-agent-text {
   min-width: 0;
   gap: 0.125rem;
@@ -552,7 +563,7 @@
   :root[data-shell='portal']
     .portal-sidebar
     [data-slot='agent-heading'][data-working='true']
-    .portal-agent-avatar[data-grokbot='true'] {
+    .portal-agent-avatar:is([data-grokbot='true'], [data-bible-strong='true']) {
     box-shadow: none;
     animation: none;
   }
@@ -1078,29 +1089,29 @@
 
 /* ── 6. Composer Proportions (Grokbot Pill Bar) ────────────────────────────────────────────── */
 
-/* The dock inherits the shared 48rem conversation column from stage.css so transcript, above-strip,
-   status drawer, and composer share one crisp vertical edge. */
+/* The dock shares the full-stage conversation column so the slim pill bar aligns cleanly
+   with the left edge of bot bubbles and the right edge of user bubbles. */
 :root[data-shell='portal']
   [data-slot='composer-dock'][data-redesigned-composer]:not([data-popped-out]):has(> [data-portal-composer]) {
-  --portal-composer-dock-floor: 1rem;
+  --portal-composer-dock-floor: 0.875rem;
 }
 
 :root[data-shell='portal'] [data-portal-composer] {
-  --composer-control-size: 2.125rem;
+  --composer-control-size: 2rem;
   --portal-type-composer-size: 0.9375rem;
   --portal-type-composer-line: 1.375rem;
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-shell {
-  border-radius: 1.5rem;
+  border-radius: 999px;
 }
 
 :root[data-shell='portal'] [data-portal-composer] [data-slot='composer-surface'] {
-  --composer-input-min-height: 2.125rem;
-  min-height: 3rem;
-  padding: 0.375rem 0.5rem;
+  --composer-input-min-height: var(--composer-control-size, 2rem);
+  min-height: 0;
+  padding: 0.375rem 0.4375rem;
   border: 1px solid var(--portal-stroke-control) !important;
-  border-radius: 1.5rem !important;
+  border-radius: 999px !important;
   background: var(--portal-composer-fill);
   box-shadow: 0 1px 3px color-mix(in srgb, var(--portal-text-primary) 6%, transparent) !important;
 }
@@ -1110,20 +1121,26 @@
   box-shadow: 0 4px 16px color-mix(in srgb, #000000 28%, transparent) !important;
 }
 
-/* Multi-line, dictation, or live voice states ease from full pill to a clean 18px rounded card. */
+/* Multi-line, dictation, attachments, or live voice states ease from full pill to a clean 20px card. */
 :root[data-shell='portal']
   [data-portal-composer]:is([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
   .portal-composer-shell,
 :root[data-shell='portal']
   [data-portal-composer]:is([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
+  [data-slot='composer-surface'],
+:root[data-shell='portal']
+  [data-portal-composer]:has([data-slot='composer-attachments']:not(:empty))
+  .portal-composer-shell,
+:root[data-shell='portal']
+  [data-portal-composer]:has([data-slot='composer-attachments']:not(:empty))
   [data-slot='composer-surface'] {
-  border-radius: 1.125rem !important;
+  border-radius: 1.25rem !important;
 }
 
 :root[data-shell='portal']
   [data-portal-composer]:is([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
   [data-slot='composer-surface'] {
-  padding: 0.5rem 0.625rem;
+  padding: 0.5rem 0.625rem !important;
 }
 
 :root[data-shell='portal'] [data-portal-composer] [data-slot='composer-surface']:focus-within {
@@ -1136,14 +1153,14 @@
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-field {
-  min-height: 2.125rem;
+  min-height: var(--composer-control-size, 2rem);
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-tools :is([data-testid='model-pill'], [data-testid='reasoning-pill']) {
-  height: 1.875rem;
-  padding: 0 0.5rem 0 0.625rem;
+  height: 1.75rem;
+  padding: 0 0.4375rem 0 0.5rem;
   border-radius: 999px !important;
-  font-size: 0.8125rem;
+  font-size: 0.75rem;
 }
 
 :root[data-shell='portal']
@@ -1153,8 +1170,8 @@
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-send {
-  width: 2.125rem;
-  height: 2.125rem;
+  width: var(--composer-control-size, 2rem);
+  height: var(--composer-control-size, 2rem);
   border-radius: 999px !important;
   background: var(--portal-surface-brand);
   box-shadow: none;

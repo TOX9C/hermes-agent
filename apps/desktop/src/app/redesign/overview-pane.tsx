@@ -712,7 +712,13 @@ function OverviewPaneContent() {
       <div className="portal-overview-inner">
         <header className="portal-overview-agent" data-section="agent">
           <span className="portal-overview-orb">
-            <AgentOrb className="portal-overview-orb-tile" connectionId={orbConnectionId} profile={profile} size={88} />
+            <AgentOrb
+              className="portal-overview-orb-tile"
+              connectionId={orbConnectionId}
+              profile={profile}
+              selected
+              size={88}
+            />
           </span>
           <h2 className="portal-overview-name">{shortAgentName(name)}</h2>
           <OverviewAgentLabel

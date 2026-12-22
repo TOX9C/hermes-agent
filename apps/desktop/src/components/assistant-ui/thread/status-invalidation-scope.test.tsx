@@ -142,10 +142,9 @@ describe('streaming-status invalidation scope', () => {
   })
 
   it('keeps the same root DOM node across the settle transition', async () => {
-    // The inter-agent reply collapses once it settles. Rendering that as a
-    // competing root swapped the element type at this position, so React
-    // unmounted the row and mounted a fresh one — discarding the DOM the
-    // scroll anchor was holding.
+    // The inter-agent reply changes presentation once it settles. Rendering
+    // that as a competing root would swap the element type at this position,
+    // so React would unmount the row and discard the scroll anchor.
     const delivery = 'Message from 🤖 Hermes (@hermes): please check the build'
     const messages = [user('u1', delivery), assistant('a1', 'working on it', true)]
     const { container, findByText, rerender } = render(<Harness messages={messages} />)

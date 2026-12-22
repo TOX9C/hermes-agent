@@ -248,6 +248,44 @@ function latestAgentPreview(sessions: readonly SessionInfo[]): string | undefine
   return undefined
 }
 
+/** Keeps heading hover state local so moving across card controls never re-renders expanded sessions. */
+function AgentHeading({
+  children,
+  onPointerCancel,
+  onPointerEnter,
+  onPointerLeave,
+  ref,
+  renderRow,
+  ...rest
+}: Omit<ComponentProps<'div'>, 'children'> & {
+  children: ReactNode
+  renderRow: (hovered: boolean) => ReactNode
+}) {
+  const [hovered, setHovered] = useState(false)
+
+  return (
+    <div
+      {...rest}
+      onPointerCancel={event => {
+        setHovered(false)
+        onPointerCancel?.(event)
+      }}
+      onPointerEnter={event => {
+        setHovered(true)
+        onPointerEnter?.(event)
+      }}
+      onPointerLeave={event => {
+        setHovered(false)
+        onPointerLeave?.(event)
+      }}
+      ref={ref}
+    >
+      {renderRow(hovered)}
+      {children}
+    </div>
+  )
+}
+
 /** An agent block inside its machine (1250:37611): colour tile, name over a second line, then the
  *  menu and a new chat (hover/focus affordances) and the disclosure, with its chats underneath. */
 function AgentCard({
@@ -348,7 +386,7 @@ function AgentCard({
         onOpen={() => onOpenAgent(agent)}
         pending={pending !== null}
       >
-        <div
+        <AgentHeading
           className={cn(lifted && DRAGGING)}
           data-active-agent={selected ? '' : undefined}
           data-drag-source={lifted ? 'true' : undefined}
@@ -364,22 +402,25 @@ function AgentCard({
           onContextMenu={event => event.stopPropagation()}
           onPointerDown={order.onPointerDown}
           ref={headingRef}
-        >
-          <svg aria-hidden="true" className="portal-agent-outline">
-            <rect pathLength={1} ref={outlineRef} rx={9} ry={9} />
-          </svg>
-          <SimplifiedBotChatRow
-            agent={agent}
-            ariaLabel={rollupSpoken ? `${agent.label}, ${rollupSpoken}` : undefined}
-            count={bareCount}
-            fallbackSummary={summary}
-            preview={previewText}
-            summary={collapsedRollup}
-            working={collapsedLive.workingAttr === 'true'}
-          />
-          {hasUnreadChat && (
-            <span aria-hidden className="portal-agent-unread-dot" data-slot="agent-unread-dot" />
+          renderRow={hovered => (
+            <>
+              <svg aria-hidden="true" className="portal-agent-outline">
+                <rect pathLength={1} ref={outlineRef} rx={9} ry={9} />
+              </svg>
+              <SimplifiedBotChatRow
+                agent={agent}
+                ariaLabel={rollupSpoken ? `${agent.label}, ${rollupSpoken}` : undefined}
+                count={bareCount}
+                fallbackSummary={summary}
+                hovered={hovered}
+                preview={previewText}
+                summary={collapsedRollup}
+                working={collapsedLive.workingAttr === 'true'}
+              />
+            </>
           )}
+        >
+          {hasUnreadChat && <span aria-hidden className="portal-agent-unread-dot" data-slot="agent-unread-dot" />}
           <PortalAgentMenu
             agent={agent}
             hidden={hidden}
@@ -452,7 +493,7 @@ function AgentCard({
               )}
             </SearchHeldTip>
           )}
-        </div>
+        </AgentHeading>
       </PortalAgentContextMenu>
       <PortalDisclosure className="portal-agent-body-clip" open={open} ownerSelector=".portal-agent-collapse">
         {() => (

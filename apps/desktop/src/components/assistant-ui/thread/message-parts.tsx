@@ -359,6 +359,7 @@ const ThinkingDisclosure: FC<{
       className="text-[length:var(--conversation-tool-font-size)] text-(--ui-text-tertiary)"
       data-conversation-scaffold=""
       data-slot="aui_thinking-disclosure"
+      data-state={pending ? 'live' : 'settled'}
       ref={enterRef}
     >
       <ScaffoldRow
@@ -532,7 +533,6 @@ function clipGraphemes(text: string, max: number, end: 'head' | 'tail'): string 
 
   return ''
 }
-
 
 const SETTLED_SNIPPET_CACHE_MAX = 256
 const settledSnippetCache = new Map<string, string>()

@@ -153,7 +153,13 @@ const PortalTitlebarTabItem = memo(function PortalTitlebarTabItem({
       role="tab"
       tabIndex={0}
     >
-      <AgentOrb className="portal-titlebar-tab-avatar" connectionId={connectionId} profile={profile} size={16} />
+      <AgentOrb
+        className="portal-titlebar-tab-avatar"
+        connectionId={connectionId}
+        profile={profile}
+        selected={active}
+        size={16}
+      />
       <span className="portal-titlebar-tab-title">
         <TitlebarTabLabel connectionId={connectionId} profile={profile} rawTitle={title} sessionId={sessionId} />
       </span>

@@ -58,6 +58,8 @@ interface ThreadProps {
   sessionId?: string | null
   sessionKey?: string | null
   scrollProfile?: string
+  /** Portal's top conversation hero already owns the empty stage — skip duplicate plugin empty cards. */
+  suppressEmptySlot?: boolean
 }
 
 // A history page (a timeline-rail jump) is a display window, not the live
@@ -92,7 +94,8 @@ export const Thread = memo(function Thread({
   onRetryFailedTurn,
   sessionId = null,
   scrollProfile,
-  sessionKey
+  sessionKey,
+  suppressEmptySlot = false
 }: ThreadProps) {
   const { t } = useI18n()
   const copy = t.assistant.thread
@@ -226,7 +229,13 @@ export const Thread = memo(function Thread({
   // must not paint for those frames or the switch reads as "this chat is
   // empty" before its messages arrive (HADESK-620).
   const emptyBody =
-    loading === 'session' ? null : intro ? <Intro {...intro} /> : sessionId ? <ChatEmptySlot sessionId={sessionId} /> : null
+    loading === 'session'
+      ? null
+      : intro
+        ? <Intro {...intro} />
+        : sessionId && !suppressEmptySlot
+          ? <ChatEmptySlot sessionId={sessionId} />
+          : null
 
   const emptyPlaceholder = emptyBody ? (
     <div

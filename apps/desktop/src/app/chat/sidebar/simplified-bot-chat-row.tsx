@@ -1,9 +1,9 @@
 import { useStore } from '@nanostores/react'
-import { type ReactNode, useId } from 'react'
+import { type FocusEvent, memo, type ReactNode, useCallback, useId, useState } from 'react'
 
 import { AgentOrb } from '@/components/ui/agent-orb'
 import { RowButton } from '@/components/ui/row-button'
-import { OverflowTip, Tip } from '@/components/ui/tooltip'
+import { Tip } from '@/components/ui/tooltip'
 import { $pluginRecords } from '@/contrib/plugins-store'
 import { qualifiedAgentLabel } from '@/lib/machine-label'
 import { useStoreSelector, useStoresSelector } from '@/lib/use-session-slice'
@@ -100,10 +100,52 @@ interface SimplifiedBotChatRowProps {
   count?: string
   /** True when one of this agent's chats is actively running a turn. */
   working?: boolean
+  /** True while an enclosing agent card header is hovered, so trailing card controls keep the avatar awake. */
+  hovered?: boolean
   onOpen?: () => void
 }
 
-export function SimplifiedBotChatRow({
+function useRowSelected(bot: ReturnType<typeof hydrateRosterBot>, key: string): boolean {
+  return useStoresSelector([$focusedStoredSessionId, $sessionTiles, $openBotChat], () => {
+    const focused = $focusedStoredSessionId.get()
+    if (!focused) {
+      return false
+    }
+
+    const opened = $openBotChat.get()
+    const tile = $sessionTiles.get().find(item => item.storedSessionId === focused)
+
+    return (
+      (tile?.workspaceMode === 'bots' &&
+        tile.workspaceOwnerKey === botWorkspaceOwnerKey(bot) &&
+        tile.workspaceTabTitle === CANONICAL_CHAT_TITLE) ||
+      (opened?.key === key && (opened.openedSessionId === focused || opened.openedRegistryId === focused))
+    )
+  })
+}
+
+function useRowOrbInteraction(enabled: boolean) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const onBlur = useCallback((event: FocusEvent<HTMLButtonElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      setFocused(false)
+    }
+  }, [])
+  const onFocus = useCallback(() => setFocused(true), [])
+  const onPointerEnter = useCallback(() => setHovered(true), [])
+  const onPointerLeave = useCallback(() => setHovered(false), [])
+
+  return {
+    focused,
+    hovered,
+    handlers: enabled
+      ? { onBlur, onFocus, onPointerCancel: onPointerLeave, onPointerEnter, onPointerLeave }
+      : undefined
+  }
+}
+
+export const SimplifiedBotChatRow = memo(function SimplifiedBotChatRow({
   agent,
   appearance = 'card',
   ariaLabel,
@@ -112,15 +154,17 @@ export function SimplifiedBotChatRow({
   fallbackSummary,
   count,
   working = false,
+  hovered = false,
   onOpen
 }: SimplifiedBotChatRowProps) {
-  const pending = useStore($pendingBotOpen)
   const roster = useStore($lastRoster)
   // An agent's own ongoing chat is Bot Mode's. With the plugin off the agent is still a profile:
   // its name starts a new chat with it, as New chat does.
   const botMode = useBotModeLoaded()
   const nameId = useId()
   const subtitleId = useId()
+  const showOrb = appearance !== 'hidden'
+  const interaction = useRowOrbInteraction(showOrb)
 
   const bot = hydrateRosterBot(
     {
@@ -136,27 +180,16 @@ export function SimplifiedBotChatRow({
 
   const key = botRosterKey(bot)
   const subtitle = summary || restingSubtitle(appearance, count, bot.description, fallbackSummary)
-  const loading = pending?.key === key
+  const loading = useStoreSelector($pendingBotOpen, pending => pending?.key === key)
 
   // This row's own flag, not the focused id: opening any chat re-renders only the rows it lights.
-  const selected = useStoresSelector([$focusedStoredSessionId, $sessionTiles, $openBotChat], () => {
-    const focused = $focusedStoredSessionId.get()
-    const opened = $openBotChat.get()
-    const tile = $sessionTiles.get().find(item => item.storedSessionId === focused)
-
-    return (
-      Boolean(focused) &&
-      ((tile?.workspaceMode === 'bots' &&
-        tile.workspaceOwnerKey === botWorkspaceOwnerKey(bot) &&
-        tile.workspaceTabTitle === CANONICAL_CHAT_TITLE) ||
-        (opened?.key === key && (opened.openedSessionId === focused || opened.openedRegistryId === focused)))
-    )
-  })
+  const selected = useRowSelected(bot, key)
 
   return (
     <Tip label={appearance === 'hidden' ? qualifiedAgentLabel(agent.label, agent.gateway) : undefined}>
       <RowButton
         {...botChatAriaProps(ariaLabel, nameId, subtitleId, Boolean(subtitle))}
+        {...interaction.handlers}
         aria-busy={loading || undefined}
         aria-current={selected ? 'page' : undefined}
         className="portal-agent-chat"
@@ -171,31 +204,36 @@ export function SimplifiedBotChatRow({
           }
         }}
       >
-        {appearance !== 'hidden' && (
+        <span
+          aria-hidden="true"
+          className="portal-agent-working-indicator"
+          data-slot="agent-working-indicator"
+          data-working={working ? 'true' : undefined}
+        />
+        {showOrb && (
           <AgentOrb
             className="portal-agent-avatar"
             connectionId={agent.connectionId}
+            focused={interaction.focused}
+            hovered={hovered || interaction.hovered}
             mood={working ? 'working' : 'idle'}
             profile={agent.profile}
+            selected={selected || working}
           />
         )}
         <span className="portal-agent-text">
-          <OverflowTip label={appearance === 'hidden' ? undefined : agent.label}>
+          <Tip label={appearance === 'hidden' ? undefined : agent.label} placement="row">
             <span className="portal-agent-name" id={nameId}>
               {agent.label}
             </span>
-          </OverflowTip>
+          </Tip>
           {preview && !summary && appearance !== 'hidden' && (
             <span className="portal-agent-preview" data-slot="agent-preview">
               {preview}
             </span>
           )}
           {subtitle && (
-            <span
-              className="portal-agent-subtitle"
-              data-fallback={preview ? 'true' : undefined}
-              id={subtitleId}
-            >
+            <span className="portal-agent-subtitle" data-fallback={preview ? 'true' : undefined} id={subtitleId}>
               {subtitle}
             </span>
           )}
@@ -203,4 +241,4 @@ export function SimplifiedBotChatRow({
       </RowButton>
     </Tip>
   )
-}
+})

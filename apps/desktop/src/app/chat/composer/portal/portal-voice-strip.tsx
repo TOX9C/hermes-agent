@@ -9,12 +9,13 @@ import type { DesktopAgentRoster } from '@/global'
 import { useI18n } from '@/i18n'
 import { connectionMachineName } from '@/lib/machine-label'
 import { isBrowserHostedDesktop } from '@/lib/platform'
+import { resolveProfileColor } from '@/lib/profile-color'
 import { cn } from '@/lib/utils'
 import { $botMeta, type BotMetaSnapshot } from '@/plugins/hermes-bots/data'
 import { $connectionsRegistry } from '@/store/connection-registry-state'
 import { $activeConnectionId } from '@/store/connections'
 import { $fleetRoster } from '@/store/fleet-roster'
-import { $activeProfile, $profiles, defaultAgentDisplayName, profileLabel } from '@/store/profile'
+import { $activeProfile, $profileColors, $profiles, defaultAgentDisplayName, profileLabel } from '@/store/profile'
 import type { ProfileInfo } from '@/types/hermes'
 
 import { GHOST_ICON_BTN } from '../control-classes'
@@ -179,8 +180,10 @@ export function PortalVoiceStrip({ connectionId, conversation, disabled, profile
   const { t } = useI18n()
   const c = t.composer
   const agent = useAgentName(profile, connectionId)
+  const profileColors = useStore($profileColors)
   const speaking = conversation.status === 'speaking'
   const label = conversation.muted ? c.hermesMuted(agent) : voiceStripLabel(conversation.status, agent, c)
+  const accent = resolveProfileColor(profile, profileColors)
 
   return (
     <div
@@ -188,9 +191,10 @@ export function PortalVoiceStrip({ connectionId, conversation, disabled, profile
       data-muted={conversation.muted ? '' : undefined}
       data-slot="portal-voice-strip"
       data-speaking={speaking ? '' : undefined}
+      style={accent ? { ['--portal-bot-accent' as string]: accent } : undefined}
     >
       <span className="portal-voice-avatar">
-        <AgentOrb connectionId={connectionId} profile={profile || undefined} size={32} />
+        <AgentOrb connectionId={connectionId} profile={profile || undefined} selected={!conversation.muted} size={32} />
       </span>
       <span className="portal-voice-status" data-slot="portal-voice-status">
         {label}

@@ -2,8 +2,12 @@ import { useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
 import { type CSSProperties, type FC, type ReactNode, useEffect, useMemo, useState } from 'react'
 
-import { useComposerScope } from '@/app/chat/composer/scope'
-import { $composerWorkingSessions, useAgentWorkingAccent } from '@/app/chat/composer/status-stack/working-row'
+import { useComposerScope, useComposerSurfaceId } from '@/app/chat/composer/scope'
+import {
+  $composerWorkingSessions,
+  isComposerWorkingOwned,
+  useAgentWorkingAccent
+} from '@/app/chat/composer/status-stack/working-row'
 import { useSessionView } from '@/app/chat/session-view'
 import {
   activitySignature,
@@ -306,8 +310,9 @@ export const ResponseLoadingIndicator: FC<{ thinking?: boolean }> = ({ thinking 
   const portal = usePortalShell()
   const modelName = useSessionModelName()
   const composerWorking = useStore($composerWorkingSessions)
+  const surfaceId = useComposerSurfaceId()
   const { compacting, drafting, providerWait, sessionId, turnStartedAt } = useThreadSessionStatus()
-  const ownedByComposer = portal && Boolean(sessionId && composerWorking.has(sessionId))
+  const ownedByComposer = portal && isComposerWorkingOwned(composerWorking, sessionId, surfaceId)
   const elapsed = useElapsedSeconds(true, undefined, turnStartedAt)
   // Track when hidden reasoning started separately from turnStartedAt so a long
   // pre-first-token wait does not immediately label fresh reasoning "Still thinking".
@@ -333,6 +338,10 @@ export const ResponseLoadingIndicator: FC<{ thinking?: boolean }> = ({ thinking 
     modelName
   })
   const waitStatus = portal ? { ...resolved, label: portalWaitLabel(t.assistant.thread, resolved.prolonged) } : resolved
+
+  if (ownedByComposer) {
+    return null
+  }
 
   return (
     <StatusRow
@@ -480,8 +489,9 @@ export const TurnActivityIndicator: FC<{ thinking?: boolean }> = ({ thinking = f
   const [quietSince, setQuietSince] = useState<number | undefined>(undefined)
   const portal = usePortalShell()
   const composerWorking = useStore($composerWorkingSessions)
+  const surfaceId = useComposerSurfaceId()
   const { awaitingInput, busy, compacting, drafting, providerWait, sessionId, turnStartedAt } = useThreadSessionStatus()
-  const ownedByComposer = portal && Boolean(sessionId && composerWorking.has(sessionId))
+  const ownedByComposer = portal && isComposerWorkingOwned(composerWorking, sessionId, surfaceId)
   const hint = useStatusHint(compacting, drafting, providerWait)
 
   // A tool run at the tail already narrates the wait — its summary counts the

@@ -26,6 +26,7 @@ import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
 import type { VoiceAside } from '@/lib/voice-aside'
 import { parkQueuedPrompts } from '@/store/composer-queue'
+import { $showsAdvancedChrome } from '@/store/interface-mode'
 import { $introSplash } from '@/store/intro-splash'
 import { $activeGatewayProfile, $gatewaySwapTarget, $hydrationSyncProfile } from '@/store/profile'
 import { $profileSwitchFailure } from '@/store/profile-switch-state'
@@ -50,6 +51,7 @@ import { isAuxiliaryWindow } from '@/store/windows'
 
 import { ChatDiscovery } from '../discovery/chat-discovery'
 import { useIntroUnlessHeld } from '../discovery/held-exchange'
+import { $portalConversationZones } from '../redesign/portal-zone-stripless'
 import { primaryRouteSelectedSessionId, routeSessionId } from '../routes'
 
 import { ChatDropOverlay } from './chat-drop-overlay'
@@ -709,6 +711,24 @@ const ChatViewContent = memo(function ChatViewContent({
     target: composerScope.target
   })
 
+  const portal = usePortalShell()
+  const showsAdvancedChrome = useStore($showsAdvancedChrome)
+  const conversationZones = useStore($portalConversationZones)
+  const zoneHasConversationHero =
+    portal &&
+    showsAdvancedChrome &&
+    !isAuxiliaryWindow() &&
+    (conversationZones.count <= 1 || conversationZones.trailingId === groupId)
+  const emptyHero =
+    zoneHasConversationHero &&
+    composerEmpty &&
+    !busy &&
+    !landing.centered &&
+    !setupChat &&
+    !introHoldsThread &&
+    !connection.blocksFullPane &&
+    !readOnlyByFreeTier
+
   // Edges and tab strips own the drag visual, so a surface subscribes only inside its hook.
   const overlayKind = useDropOverlayKind(dragKind)
   const paneVisible = usePaneVisible()
@@ -727,6 +747,41 @@ const ChatViewContent = memo(function ChatViewContent({
       group.removeAttribute('data-zone-landing')
     }
   }, [landing.centered, paneVisible])
+
+  // Empty conversation in Portal: let the single top agent hero enlarge and center in the
+  // open stage instead of stacking a second avatar/prompt in the middle, then glide back up
+  // as soon as a prompt is sent or messages arrive.
+  useEffect(() => {
+    const group = surfaceRef.current?.closest<HTMLElement>('[data-tree-group]')
+
+    if (!group || !paneVisible) {
+      return
+    }
+
+    if (emptyHero) {
+      group.setAttribute('data-zone-empty-chat', 'true')
+
+      return
+    }
+
+    if (group.getAttribute('data-zone-empty-chat') !== 'true') {
+      return
+    }
+
+    // Keep the stateful ancestor in place for one motion cycle. Removing it in
+    // the same commit that sends the first prompt can otherwise skip the
+    // transform transition and make the hero teleport to its resting position.
+    group.setAttribute('data-zone-empty-chat', 'exit')
+    const exitTimer = window.setTimeout(() => {
+      if (group.getAttribute('data-zone-empty-chat') === 'exit') {
+        group.removeAttribute('data-zone-empty-chat')
+      }
+    }, 420)
+
+    return () => {
+      window.clearTimeout(exitTimer)
+    }
+  }, [emptyHero, paneVisible])
 
   return (
     <div
@@ -799,6 +854,7 @@ const ChatViewContent = memo(function ChatViewContent({
             scrollProfile={modelOptionsProfile || activeGatewayProfile}
             sessionId={activeSessionId}
             sessionKey={threadKey}
+            suppressEmptySlot={emptyHero}
           />
           {classicPrimary && <IntroCopy />}
           <ChatDiscovery primary={isPrimary} routedSessionId={routedSessionId} />

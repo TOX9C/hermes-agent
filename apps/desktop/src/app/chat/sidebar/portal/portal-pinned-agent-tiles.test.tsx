@@ -213,4 +213,47 @@ describe('PortalOrphanPinnedChats', () => {
     expect(screen.getByRole('button', { name: 'Agent Inbox' })).toBeTruthy()
     expect(container.querySelector('.portal-section-header')).toBeNull()
   })
+
+  it('activates the Bible Strong avatar while hovering or focusing an orphan pinned chat row or pinned tile', () => {
+    const poteto = makeAgent('poteto', 'Poteto · Personal assistant')
+    const session = {
+      connection_id: 'studio',
+      id: 'inbox-1',
+      profile: 'poteto',
+      title: 'Agent Inbox'
+    } as SessionInfo
+    $portalPinnedAgents.set([JSON.stringify(['studio', 'poteto'])])
+
+    const tilesView = render(<GroupsHarness agents={[poteto]} />)
+    const tiles = tilesView.container.querySelector<HTMLElement>('[data-slot="pinned-agent-tiles"]')!
+    const tile = within(tiles).getByRole('button', { name: 'Poteto · Personal assistant' })
+    const tileAvatar = tile.querySelector<HTMLElement>('[data-slot="bible-strong-avatar"]')!
+
+    expect(tileAvatar.getAttribute('data-motion-active')).toBeNull()
+    fireEvent.pointerEnter(tile)
+    expect(tileAvatar.getAttribute('data-motion-active')).toBe('true')
+    fireEvent.pointerLeave(tile)
+    expect(tileAvatar.getAttribute('data-motion-active')).toBeNull()
+    fireEvent.focus(tile)
+    expect(tileAvatar.getAttribute('data-motion-active')).toBe('true')
+    fireEvent.blur(tile)
+    expect(tileAvatar.getAttribute('data-motion-active')).toBeNull()
+
+    tilesView.unmount()
+
+    const orphanView = render(<PortalOrphanPinnedChats onResume={() => {}} sessions={[session]} />)
+    const orphanRow = screen.getByRole('button', { name: /Agent Inbox/ })
+    const orphanAvatar = orphanRow.querySelector<HTMLElement>('[data-slot="bible-strong-avatar"]')!
+
+    expect(orphanAvatar.getAttribute('data-motion-active')).toBeNull()
+    fireEvent.pointerEnter(orphanRow)
+    expect(orphanAvatar.getAttribute('data-motion-active')).toBe('true')
+    fireEvent.pointerLeave(orphanRow)
+    expect(orphanAvatar.getAttribute('data-motion-active')).toBeNull()
+    fireEvent.focus(orphanRow)
+    expect(orphanAvatar.getAttribute('data-motion-active')).toBe('true')
+    fireEvent.blur(orphanRow)
+    expect(orphanAvatar.getAttribute('data-motion-active')).toBeNull()
+    orphanView.unmount()
+  })
 })

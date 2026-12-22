@@ -1,5 +1,6 @@
 import { useStore } from '@nanostores/react'
 import { AnimatePresence, motion, type Transition } from 'motion/react'
+import { atom } from 'nanostores'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
@@ -74,6 +75,8 @@ const GROUP_TIER: Record<StatusGroup['type'], Tiered> = {
   background: { tier: 'advanced' }
 }
 
+const EMPTY_PROMPT = atom('')
+
 const groupLabel = (group: StatusGroup, s: Translations['statusStack']) => {
   if (group.type === 'goal') {
     const status = group.items[0]?.goalStatus
@@ -144,6 +147,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   const subagentSummary = useStoreSelector($sessionSubagentSummaryById, map => (durableId ? map[durableId] : undefined))
   const retainedTodos = useSessionSlice($retainedTodosBySession, sessionId)
   const busy = useStore(view.$busy)
+  const activePrompt = useStore(view.$lastVisibleUserPrompt ?? EMPTY_PROMPT)
   const portal = usePortalShell()
   const awaitingInput = useStore(useMemo(() => sessionAwaitingInput(sessionId), [sessionId]))
   const previews = useSessionSlice($previewStatusBySession, sessionId)
@@ -376,7 +380,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   if (showWorking) {
     sections.push({
       key: 'working',
-      node: <ComposerWorkingRow activeTodoTitle={activeTodoTitle} sessionId={sessionId} />
+      node: <ComposerWorkingRow activePrompt={activePrompt} activeTodoTitle={activeTodoTitle} sessionId={sessionId} />
     })
   }
 

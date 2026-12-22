@@ -2521,6 +2521,14 @@ body.guest-pointer-lock :is(webview, iframe) {
   display: none;
 }
 
+/* Completed work is useful while it is happening, but the transcript should
+   read as the answer once the turn settles. Keep the live rows and their
+   accessibility state, then remove the settled labels from the reading flow. */
+[data-slot='aui_thinking-disclosure'][data-state='settled'],
+[data-slot='aui_turn-work-summary'][data-state='settled'] {
+  display: none;
+}
+
 /* Fade scaffolding so the prose reading column stays primary. Each surface
    opts in with `data-conversation-scaffold` — thinking header, tool row, run
    summary, live status line — instead of being named by its own selector here.

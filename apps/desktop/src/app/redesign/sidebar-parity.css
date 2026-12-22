@@ -151,8 +151,17 @@
 
 :root[data-shell='portal'] .portal-sidebar-account .profile-switcher-avatar {
   flex: 0 0 auto;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account .profile-switcher-avatar:not([data-bible-strong='true']) {
   border-radius: 999px;
   overflow: hidden;
+}
+
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher']:has(.profile-switcher-avatar[data-bible-strong='true']),
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher']:has(.profile-switcher-avatar[data-bible-strong='true']) > button,
+:root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher']:has(.profile-switcher-avatar[data-bible-strong='true']) > button > span {
+  overflow: visible;
 }
 
 :root[data-shell='portal'] .portal-sidebar-account [data-slot='profile-switcher'] > button:hover,
@@ -470,14 +479,24 @@
   background: #fff;
 }
 
-/* Pinned agent tiles: centered flex-wrap grid in normal scroll flow above agent groups. */
+/* Pinned agent tiles stay on one row. Safe centering keeps a short set centered, then falls back to
+   a reachable start edge when the set is wider than the sidebar and needs horizontal scrolling. */
 :root[data-shell='portal'] .portal-pinned-agent-tiles {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-wrap: nowrap;
+  justify-content: safe center;
   align-items: flex-start;
   gap: 0.5rem;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
   padding: 0.125rem 0.25rem 0.625rem;
+  scrollbar-width: none;
+  overscroll-behavior-inline: contain;
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tiles::-webkit-scrollbar {
+  display: none;
 }
 
 /* Kept at the same weight as the hover/active rules below so they can still paint the tile:
@@ -489,6 +508,7 @@
   justify-content: center;
   width: 4.75rem;
   height: 4.75rem;
+  flex: 0 0 4.75rem;
   min-width: 0;
   min-height: 4.75rem;
   gap: 0.25rem;
@@ -520,6 +540,11 @@
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:root[data-shell='portal'] .portal-pinned-agent-tile .portal-agent-orb[data-bible-strong='true'],
+:root[data-shell='portal'] .portal-pinned-agent-tile .portal-agent-orb[data-bible-strong='true'] span {
+  overflow: visible;
 }
 
 /* Pinned chats inside their own agent group: small muted pin glyph before the title. */

@@ -51,3 +51,49 @@ it('renders legacy and current process completions as tool disclosures without i
     unmount()
   }
 })
+
+it('renders cron deliveries as a completed routine divider instead of a user bubble', () => {
+  const messages = toChatMessages([
+    {
+      role: 'user',
+      content:
+        '[Cronjob "morning-brief" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\nToday is clear.',
+      timestamp: 1,
+      display_kind: 'internal_notification'
+    } as SessionMessage
+  ]).map(toRuntimeMessage)
+
+  const { container, getByRole } = render(
+    <ThreadRuntime messages={messages}>
+      <Thread />
+    </ThreadRuntime>
+  )
+
+  expect(container.querySelector('[data-slot="aui_routine-completion"]')).toBeTruthy()
+  expect(container.querySelector('[data-role="user"]')).toBeNull()
+  expect(getByRole('button', { name: /Routine completed.*morning-brief/i })).toBeTruthy()
+
+  fireEvent.click(getByRole('button', { name: /Routine completed.*morning-brief/i }))
+  expect(container.textContent).toContain('Today is clear.')
+})
+
+it('renders failed legacy cron deliveries as a failed routine divider instead of a user bubble', () => {
+  const messages = toChatMessages([
+    {
+      role: 'user',
+      content:
+        '[Cronjob "morning-brief" output — scheduled job, not the user. Review it, act on anything that needs action, and summarize for the chat.]\n\n⚠️ Cron \'morning-brief\' failed: no response within 300s.',
+      timestamp: 1
+    } as SessionMessage
+  ]).map(toRuntimeMessage)
+
+  const { container, getByRole } = render(
+    <ThreadRuntime messages={messages}>
+      <Thread />
+    </ThreadRuntime>
+  )
+
+  expect(container.querySelector('[data-slot="aui_routine-completion"]')).toBeTruthy()
+  expect(container.querySelector('[data-role="user"]')).toBeNull()
+  expect(getByRole('button', { name: /Routine failed.*morning-brief/i })).toBeTruthy()
+})

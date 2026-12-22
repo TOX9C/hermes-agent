@@ -7,9 +7,13 @@ import { AssistantRuntimeProvider, type ThreadMessage, useExternalStoreRuntime }
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { $composerWorkingSessions } from '@/app/chat/composer/status-stack/working-row'
 import { __resetElapsedTimerRegistryForTests } from '@/components/chat/activity-timer'
+import { registry } from '@/contrib/registry'
+import { CHAT_EMPTY_AREA } from '@/lib/chat-empty'
 import { setSessionCompacting } from '@/store/compaction'
 import { $activeSessionId, $busy, $turnStartedAt } from '@/store/session'
+import { $shellChoice } from '@/store/shell-variant'
 
 import { stubThreadEnvironment, stubThreadViewportSize, userMessage } from '../test-utils'
 
@@ -54,7 +58,17 @@ function runningAssistantMessage(id: string, text: string): ThreadMessage {
   } as ThreadMessage
 }
 
-function Harness({ messages, isRunning = false }: { messages: ThreadMessage[]; isRunning?: boolean }) {
+function Harness({
+  messages,
+  isRunning = false,
+  sessionId: threadSessionId,
+  suppressEmptySlot
+}: {
+  messages: ThreadMessage[]
+  isRunning?: boolean
+  sessionId?: string | null
+  suppressEmptySlot?: boolean
+}) {
   // The runtime adapter is idle to avoid auto-appending a placeholder to
   // trailing user/system rows. The session's busy claim independently owns
   // whether the tail activity row may render.
@@ -72,7 +86,7 @@ function Harness({ messages, isRunning = false }: { messages: ThreadMessage[]; i
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <Thread />
+      <Thread sessionId={threadSessionId} suppressEmptySlot={suppressEmptySlot} />
     </AssistantRuntimeProvider>
   )
 }
@@ -90,6 +104,8 @@ describe('TurnActivityIndicator tail gating (#68634)', () => {
   afterEach(() => {
     cleanup()
     setSessionCompacting(sessionId, false)
+    $composerWorkingSessions.set(new Set())
+    $shellChoice.set(null)
     $busy.set(false)
     $activeSessionId.set(null)
     $turnStartedAt.set(null)
@@ -215,5 +231,48 @@ describe('TurnActivityIndicator tail gating (#68634)', () => {
 
     expect(document.querySelectorAll('[data-slot="aui_response-loading"]').length).toBe(1)
     expect(document.querySelectorAll('[data-slot="aui_turn-activity"]').length).toBe(0)
+  })
+
+  it('hides the transcript placeholder wait row in Portal while the composer owns Thinking', () => {
+    setSessionCompacting(sessionId, false)
+    $shellChoice.set(true)
+    $busy.set(true)
+    $composerWorkingSessions.set(new Set([sessionId]))
+
+    const placeholderView = render(<Harness isRunning messages={[userMessage('user-1', 'hello?')]} />)
+
+    expect(document.querySelector('[data-slot="aui_response-loading"]')).toBeNull()
+    expect(document.querySelector('[data-slot="portal-assistant-group-label"]')).toBeNull()
+    placeholderView.unmount()
+
+    // Once the first token lands, the reply appears without a repeated agent label.
+    render(
+      <Harness
+        isRunning
+        messages={[userMessage('user-1', 'hello?'), runningAssistantMessage('assistant-1', 'Hi!')]}
+      />
+    )
+    expect(screen.getByText('Hi!')).toBeTruthy()
+    expect(document.querySelector('[data-slot="portal-assistant-group-label"]')).toBeNull()
+    expect(document.querySelector('[data-slot="aui_response-loading"]')).toBeNull()
+    expect(document.querySelector('[data-slot="aui_turn-activity"]')).toBeNull()
+  })
+
+  it('suppresses the empty chat slot when Portal top conversation hero owns the empty stage', () => {
+    const dispose = registry.register({
+      area: CHAT_EMPTY_AREA,
+      data: { render: () => <div data-testid="plugin-empty-card">Duplicate empty</div> },
+      id: 'test-empty-plugin:empty'
+    })
+
+    try {
+      const view = render(<Harness messages={[]} sessionId={sessionId} suppressEmptySlot />)
+      expect(screen.queryByTestId('plugin-empty-card')).toBeNull()
+
+      view.rerender(<Harness messages={[]} sessionId={sessionId} suppressEmptySlot={false} />)
+      expect(screen.getByTestId('plugin-empty-card')).toBeTruthy()
+    } finally {
+      dispose()
+    }
   })
 })

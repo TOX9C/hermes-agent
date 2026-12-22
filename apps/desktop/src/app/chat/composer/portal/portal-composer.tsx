@@ -8,6 +8,7 @@ import { Slot as ContribSlot } from '@/contrib/react/slot'
 import { useI18n } from '@/i18n'
 import { iconSize, Loader2 } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+import { $clarifyRequest } from '@/store/clarify'
 import { isFreshDraftScope } from '@/store/composer'
 import { $interfaceMode } from '@/store/interface-mode'
 
@@ -162,6 +163,7 @@ export function PortalComposer(props: PortalComposerProps) {
   // Subscribe to the per-session boolean atom instead of assistant-ui's thread selector so
   // streaming deltas (~30/s) and keystrokes never run a Proxy snapshot check here.
   const messagesEmpty = useStore(useSessionView().$messagesEmpty)
+  const clarifyRequest = useStore($clarifyRequest)
   // Track live draft length only while transcribing so idle typing never re-renders the card.
   const transcribingDraftLength = useAuiState(selector =>
     dictation.status === 'transcribing' ? selector.composer.text.length : -1
@@ -226,22 +228,6 @@ export function PortalComposer(props: PortalComposerProps) {
     })
   })
 
-  if (conversation.active) {
-    return (
-      <div className="portal-composer-body" data-slot="portal-composer-body" data-voice-active>
-        {/* What the caller is saying, until the chat shows it (a "You said" line or their prompt). */}
-        <PortalLiveWords wordsStore={conversation.wordsStore} />
-        <PortalVoiceStrip
-          connectionId={effectiveConnectionId}
-          conversation={conversation}
-          disabled={disabled}
-          profile={effectiveProfile}
-        />
-        {region}
-      </div>
-    )
-  }
-
   return (
     <div
       className="portal-composer-body"
@@ -249,7 +235,20 @@ export function PortalComposer(props: PortalComposerProps) {
       data-empty={empty ? '' : undefined}
       data-expanded={grown || dictating ? '' : undefined}
       data-slot="portal-composer-body"
+      data-voice-active={conversation.active ? '' : undefined}
     >
+      {conversation.active && (
+        <div className="portal-voice-docked" data-slot="portal-voice-docked">
+          {/* Keep voice feedback above the text lane so a user can type or paste while talking. */}
+          <PortalLiveWords wordsStore={conversation.wordsStore} />
+          <PortalVoiceStrip
+            connectionId={effectiveConnectionId}
+            conversation={conversation}
+            disabled={disabled}
+            profile={effectiveProfile}
+          />
+        </div>
+      )}
       {view.showQueued && !queuedOverlapsDrawer && (
         <div className="portal-composer-queued" data-slot="portal-composer-queued">
           <span className="portal-composer-queued-label">{c.queuedForRun}</span>
@@ -277,7 +276,14 @@ export function PortalComposer(props: PortalComposerProps) {
         onPointerDownCapture={() => setTouched(true)}
       >
         {input}
-        {view.showPlaceholder && <PortalPlaceholder {...placeholder} agent={agent} busy={busy} />}
+        {view.showPlaceholder && (
+          <PortalPlaceholder
+            {...placeholder}
+            agent={agent}
+            busy={busy}
+            text={clarifyRequest ? 'Type your answer, or talk about something else' : undefined}
+          />
+        )}
       </div>
       {/* Dictation on: the words stream in under the draft as they are spoken, and stay until the
           transcript takes their place in it (dictation off). Every control stays where it was. */}

@@ -1468,6 +1468,26 @@ it('HADESK-439: gives distinct React keys to sibling rows sharing a targetProfil
   }
 })
 
+it('activates the agent card avatar when hovering anywhere on the card heading', () => {
+  const view = mount([agent('studio', 'poteto', 'Studio')])
+  const heading = view.container.querySelector<HTMLElement>('[data-slot="agent-heading"]')!
+  const avatar = heading.querySelector<HTMLElement>('[data-slot="bible-strong-avatar"]')!
+
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.pointerEnter(heading)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+
+  fireEvent.pointerLeave(heading)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.pointerEnter(heading)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+
+  fireEvent.pointerCancel(heading)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+})
+
 describe('Bot Mode sessions sheet', () => {
   afterEach(() => {
     $archivedSessions.set([])

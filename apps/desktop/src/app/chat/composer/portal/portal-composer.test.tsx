@@ -66,6 +66,21 @@ describe('simplified composer (HADESK-378)', () => {
     expect(overlay?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ask Hermes anything')
   })
 
+  it('lets an active clarify request replace the rotating starter copy', () => {
+    const view = wrap(
+      <PortalPlaceholder
+        animated
+        leaving={null}
+        phrase="Ask Hermes anything"
+        text="Type your answer, or talk about something else"
+      />
+    )
+
+    expect(view.container.querySelector('[data-slot="portal-composer-placeholder"]')?.textContent).toBe(
+      'Type your answer, or talk about something else'
+    )
+  })
+
   it('offers only files/photos + link and the paste hint in Simple', async () => {
     wrap(
       <PortalAttachMenu

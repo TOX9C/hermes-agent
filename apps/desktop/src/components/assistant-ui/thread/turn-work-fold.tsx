@@ -315,7 +315,7 @@ export function TurnWorkSummary({
   const copy = t.assistant.thread
 
   return (
-    <div className="min-w-0" data-conversation-scaffold="" data-slot="aui_turn-work-summary">
+    <div className="min-w-0" data-conversation-scaffold="" data-slot="aui_turn-work-summary" data-state="settled">
       <ScaffoldRow onToggle={onToggle} open={open}>
         <span className={SCAFFOLD_LABEL_CLASS}>
           {durationS === undefined ? copy.worked : copy.workedFor(formatWorkDuration(durationS))}

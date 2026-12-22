@@ -6,6 +6,7 @@ import type { HermesActiveWork } from '@/global'
 
 import { createStreamThrottle } from '../../electron/stream-throttle'
 
+import { $profiles } from './profile'
 import { $sessions } from './session'
 import { clearAllSessionStates, publishSessionState } from './session-states'
 import { $autoSpeakReplies } from './voice-prefs'
@@ -17,7 +18,8 @@ const setActiveWork = vi.fn()
 const busy = (storedSessionId: string, isBusy: boolean) =>
   ({ busy: isBusy, needsInput: false, storedSessionId }) as ClientSessionState
 
-const session = (id: string, title: null | string) => ({ id, title }) as (typeof $sessions.value)[number]
+const session = (id: string, title: null | string, profile = 'default') =>
+  ({ id, title, profile }) as (typeof $sessions.value)[number]
 
 beforeAll(async () => {
   desktopWindow.hermesDesktop = { setActiveWork } as unknown as Window['hermesDesktop']
@@ -30,22 +32,23 @@ beforeEach(() => {
   $autoSpeakReplies.set(false)
   clearAllSessionStates()
   $sessions.set([])
+  $profiles.set([{ name: 'poteto', display_name: 'Poteto' }] as never)
   setActiveWork.mockClear()
 })
 
 describe('active work bridge', () => {
   it('reports a busy session by title', () => {
-    $sessions.set([session('s1', 'Fix login'), session('s2', 'Idle chat')])
+    $sessions.set([session('s1', 'Fix login', 'poteto'), session('s2', 'Idle chat')])
     publishSessionState('runtime-1', busy('s1', true))
 
-    expect(setActiveWork).toHaveBeenLastCalledWith({ count: 1, titles: ['Fix login'] })
+    expect(setActiveWork).toHaveBeenLastCalledWith({ count: 1, titles: ['Poteto · Fix login'] })
   })
 
-  it('counts an untitled busy session without inventing a title', () => {
-    $sessions.set([session('s1', null)])
+  it('identifies an untitled busy session by agent', () => {
+    $sessions.set([session('s1', null, 'poteto')])
     publishSessionState('runtime-1', busy('s1', true))
 
-    expect(setActiveWork).toHaveBeenLastCalledWith({ count: 1, titles: [] })
+    expect(setActiveWork).toHaveBeenLastCalledWith({ count: 1, titles: ['Poteto'] })
   })
 
   it('drops back to nothing when the turn ends', () => {
@@ -76,10 +79,10 @@ describe('active work bridge', () => {
     })
 
     $autoSpeakReplies.set(true)
-    $sessions.set([session('s1', ' Fix login '), session('s2', null)])
+    $sessions.set([session('s1', ' Fix login ', 'poteto'), session('s2', null, 'default')])
     publishSessionState('runtime-1', busy('s1', true))
     publishSessionState('runtime-2', busy('s2', true))
-    const work = { count: 2, titles: ['Fix login'] }
+    const work = { count: 2, titles: ['Poteto · Fix login', 'Hermes'] }
     expect(setActiveWork).toHaveBeenLastCalledWith(work)
     expect(owner.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(true)
     expect(peer.webContents.setBackgroundThrottling).toHaveBeenLastCalledWith(true)

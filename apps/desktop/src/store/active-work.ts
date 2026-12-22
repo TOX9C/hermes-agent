@@ -12,18 +12,28 @@
 import { computed } from 'nanostores'
 
 import type { HermesActiveWork } from '@/global'
+import { $profiles, profileLabel } from '@/store/profile'
 import { $sessions } from '@/store/session'
 import { $workingSessionIds } from '@/store/session-states'
 import { $voiceStreamPaintOwners } from '@/store/voice-stream-paint'
 
 const $activeWork = computed(
-  [$workingSessionIds, $sessions, $voiceStreamPaintOwners],
-  (workingIds, sessions, voiceOwners): HermesActiveWork => {
-    const titleById = new Map(sessions.map(session => [session.id, session.title?.trim() ?? '']))
+  [$workingSessionIds, $sessions, $profiles, $voiceStreamPaintOwners],
+  (workingIds, sessions, profiles, voiceOwners): HermesActiveWork => {
+    const profileByName = new Map(profiles.map(profile => [profile.name, profile]))
+    const labelById = new Map(
+      sessions.map(session => {
+        const title = session.title?.trim() ?? ''
+        const profile = profileByName.get(session.profile ?? '') ?? { name: session.profile ?? 'default' }
+        const agent = profileLabel(profile)
+
+        return [session.id, title ? `${agent} · ${title}` : agent]
+      })
+    )
 
     return {
       count: workingIds.length,
-      titles: workingIds.map(id => titleById.get(id) ?? '').filter(Boolean),
+      titles: workingIds.map(id => labelById.get(id) ?? '').filter(Boolean),
       // Auto-speak waits for completed replies; only local conversations need live text.
       ...(voiceOwners > 0 ? { voiceActive: true } : {})
     }

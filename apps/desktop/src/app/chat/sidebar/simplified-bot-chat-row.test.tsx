@@ -85,6 +85,19 @@ it('shows progress and selection only on the matching owner and focused canonica
   expect(row.hasAttribute('aria-current')).toBe(false)
 })
 
+it('shows a working indicator beside the agent avatar when one of its chats is running', () => {
+  const { rerender } = render(<SimplifiedBotChatRow agent={agent} />)
+  const row = screen.getByRole('button', { name: 'Alpha' })
+
+  expect(row.querySelector('[data-slot="agent-working-indicator"]')?.getAttribute('data-working')).toBeNull()
+
+  rerender(<SimplifiedBotChatRow agent={agent} working />)
+
+  const indicator = row.querySelector('[data-slot="agent-working-indicator"]')
+  expect(indicator?.getAttribute('data-working')).toBe('true')
+  expect(indicator?.getAttribute('aria-hidden')).toBe('true')
+})
+
 it('highlights a canonical tab after its temporary open claim is released', () => {
   $sessionTiles.set([
     {
@@ -189,4 +202,31 @@ it('shows only the bare chat count on a slim or rows card while a screen reader 
   expect(screen.getByRole('button', { description: '3 chats' })).toBe(counted)
   expect(empty.querySelector('.portal-agent-subtitle [aria-hidden]')?.textContent).toBe('')
   expect(screen.getByRole('button', { description: 'No chats yet' })).toBe(empty)
+})
+
+it('animates the Bible Strong avatar while hovering or focusing the whole bot row', () => {
+  render(<SimplifiedBotChatRow agent={agent} />)
+  const row = screen.getByRole('button', { name: 'Alpha' })
+  const avatar = row.querySelector('[data-slot="bible-strong-avatar"]')!
+
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.pointerEnter(row)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+
+  fireEvent.pointerLeave(row)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.pointerEnter(row)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+  fireEvent.pointerCancel(row)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
+
+  fireEvent.focus(row)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+  fireEvent.pointerEnter(row)
+  fireEvent.pointerLeave(row)
+  expect(avatar.getAttribute('data-motion-active')).toBe('true')
+  fireEvent.blur(row)
+  expect(avatar.getAttribute('data-motion-active')).toBeNull()
 })

@@ -8,6 +8,10 @@
   --conversation-neutral-60: #666;
   --conversation-neutral-90: #171717;
   --conversation-bubble-agent: #f0f0f0;
+  --conversation-bubble-agent-border: transparent;
+  --conversation-bubble-user: #171717;
+  --conversation-bubble-user-ink: #ffffff;
+  --conversation-bubble-user-border: transparent;
   --conversation-pill-bg: #f5f5f5;
   --conversation-pill-border: #e3e3e3;
   --conversation-composer-bg: #fff;
@@ -22,16 +26,22 @@
   --conversation-neutral-40: #8a8a8a;
   --conversation-neutral-60: #999;
   --conversation-neutral-90: #f5f5f5;
-  --conversation-bubble-agent: #1f1f1f;
+  --conversation-bubble-agent: #1a1a1a;
+  --conversation-bubble-agent-border: rgba(255, 255, 255, 0.065);
+  --conversation-bubble-user: #2d2d2d;
+  --conversation-bubble-user-ink: #f5f5f5;
+  --conversation-bubble-user-border: rgba(255, 255, 255, 0.08);
   --conversation-pill-bg: #1c1c1c;
   --conversation-pill-border: #2e2e2e;
-  --conversation-composer-bg: #1c1c1c;
-  --conversation-composer-border: #2e2e2e;
+  --conversation-composer-bg: #171717;
+  --conversation-composer-border: rgba(255, 255, 255, 0.11);
 }
 
 /* Conversation header: centered agent hero (no bar, no border) + top-right floating action pill.
    Scoped to `[data-panel-header]` instead of `div` so Blink never evaluates `:has()` on every div in the DOM. */
 :root[data-shell='portal'] [data-panel-header]:has(> [data-slot='portal-chat-bar-tools']) {
+  position: relative;
+  z-index: 2;
   height: auto !important;
   min-height: 7.25rem !important;
   max-height: none !important;
@@ -64,7 +74,8 @@
 :root[data-shell='portal'] .portal-conversation-identity {
   position: relative;
   inset-inline-start: auto;
-  transform: none;
+  transform: translateY(0) scale(1);
+  transform-origin: center top;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -79,6 +90,35 @@
   box-shadow: none;
   cursor: pointer;
   color: var(--conversation-neutral-90);
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Empty conversation: enlarge and center the single top hero in the open stage,
+   gliding smoothly back to the top once a prompt is sent or messages arrive. */
+:root[data-shell='portal'] [data-tree-group][data-zone-empty-chat='true'] .portal-conversation-identity {
+  transform: translateY(clamp(2rem, 26vh, 17rem)) scale(1.38);
+}
+
+:root[data-shell='portal']
+  [data-tree-group][data-zone-empty-chat='true']:not([data-window-top])
+  .portal-conversation-identity {
+  transform: translateY(clamp(1rem, 12vh, 6rem)) scale(1.22);
+}
+
+@media (max-height: 36rem) {
+  :root[data-shell='portal'] [data-tree-group][data-zone-empty-chat='true'] .portal-conversation-identity {
+    transform: translateY(clamp(0.75rem, 12vh, 5rem)) scale(1.2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-shell='portal'] .portal-conversation-identity {
+    transition: none;
+  }
+}
+
+:root[data-shell='portal'][data-renderer-animations-paused] .portal-conversation-identity {
+  transition: none;
 }
 
 :root[data-shell='portal'].dark .portal-conversation-identity {
@@ -101,6 +141,12 @@
   border-radius: 999px;
   background: transparent !important;
   color: var(--conversation-neutral-90);
+}
+
+:root[data-shell='portal'] .portal-conversation-identity-avatar[data-bible-strong='true'] {
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 :root[data-shell='portal'] .portal-conversation-identity-name {
@@ -191,6 +237,29 @@
   padding-top: 0.75rem;
 }
 
+/* Settled clarify answers become a compact transcript receipt. The full question stays readable,
+   while the answer carries the keycap-like visual weight Grok uses for resolved choices. */
+:root[data-shell='portal'] [data-clarify-settled] {
+  max-width: min(68%, 42rem);
+  gap: 0.375rem !important;
+  padding: 0.5rem 0.75rem !important;
+  border: 1px solid var(--conversation-bubble-agent-border);
+  border-radius: 0.875rem;
+  background: color-mix(in srgb, var(--conversation-bubble-agent) 82%, transparent);
+}
+
+:root[data-shell='portal'] [data-clarify-settled] [data-clarify-answer] {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  align-items: center;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--portal-surface-brand) 8%, transparent);
+  color: var(--conversation-neutral-90);
+  font-size: 0.8125rem;
+}
+
 /* A lone conversation has no tab strip. The tablist still returns when a second pane is opened. */
 :root[data-shell='portal'] [role='tablist']:has(> span:only-child > [data-slot='pane-tab']:only-child) {
   display: none !important;
@@ -200,15 +269,13 @@
   display: none !important;
 }
 
-/* Reference two-row composer card (radius ~20px):
-   Row 1: full-width input
-   Row 2: "+" left · muted model/reasoning, mic, voice waveform, round send/stop right
-   Balanced: 10px above the draft row and 10px below the control row (plus the 1px border). */
+/* Sleek single-row Grok Bot pill composer (~46px tall at rest, full pill radius),
+   expanding smoothly to a two-row rounded card when multi-line, dictating, or carrying attachments. */
 :root[data-shell='portal'] [data-portal-composer] [data-slot='composer-surface'] {
-  min-height: 5.5rem;
-  padding: 0.625rem 0.75rem !important;
+  min-height: 0;
+  padding: 0.375rem 0.4375rem !important;
   border: 1px solid var(--conversation-composer-border) !important;
-  border-radius: 1.25rem !important;
+  border-radius: 999px !important;
   background: var(--conversation-composer-bg) !important;
   box-shadow: 0 1px 4px color-mix(in srgb, #000 6%, transparent) !important;
 }
@@ -219,8 +286,31 @@
   box-shadow: 0 4px 16px color-mix(in srgb, #000 24%, transparent) !important;
 }
 
+:root[data-shell='portal']
+  [data-portal-composer]:is([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
+  [data-slot='composer-surface'],
+:root[data-shell='portal']
+  [data-portal-composer]:has([data-slot='composer-attachments']:not(:empty))
+  [data-slot='composer-surface'] {
+  padding: 0.5rem 0.625rem !important;
+  border-radius: 1.25rem !important;
+}
+
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body:not([data-voice-active]) {
   display: grid !important;
+  grid-template-columns: auto minmax(6rem, 1fr) auto !important;
+  grid-template-areas:
+    'q q q'
+    'chips chips chips'
+    'add field tools' !important;
+  align-items: center !important;
+  row-gap: 0 !important;
+  column-gap: 0.375rem !important;
+}
+
+:root[data-shell='portal']
+  [data-portal-composer]
+  .portal-composer-body:is([data-expanded], [data-dictating]):not([data-voice-active]) {
   grid-template-columns: auto minmax(0, 1fr) auto !important;
   grid-template-areas:
     'q q q'
@@ -228,50 +318,48 @@
     'field field field'
     'add . tools' !important;
   align-items: center !important;
-  /* No row gap: the queue/chips rows are usually empty, and a grid still paints a gap after an
-     empty track (two of them made a 16px band above the draft). Rows that exist space themselves. */
-  row-gap: 0 !important;
-  column-gap: 0.5rem !important;
 }
 
-:root[data-shell='portal'] [data-portal-composer] .portal-composer-body:not([data-voice-active]) > :is(.portal-composer-add, .portal-composer-tools) {
-  margin-block-start: 0.5rem;
+:root[data-shell='portal']
+  [data-portal-composer]
+  .portal-composer-body:is([data-expanded], [data-dictating]):not([data-voice-active])
+  > :is(.portal-composer-add, .portal-composer-tools) {
+  margin-block-start: 0.375rem;
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body:not([data-voice-active]) > [data-slot='composer-attachments']:not(:empty) {
-  margin-block-end: 0.5rem;
+  margin-block-end: 0.375rem;
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body[data-dictating] > .portal-dictation-transcript {
   margin-block-start: 0.25rem;
 }
 
-/* The draft row is one control lane tall (36px) with its single line centred in it, and the
-   cycling placeholder sits on exactly that line box, so the caret and "Message X" share a baseline.
+/* Single-line draft aligns dead-centre in the 32px pill lane with "+" on the left and controls on the right.
    `.portal-composer-body` in each selector outranks portal-composer.css, which can load later. */
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body .portal-composer-field {
   min-width: 0;
-  min-height: var(--composer-control-size, 2.25rem);
+  min-height: var(--composer-control-size, 2rem);
   padding-block: 0;
   padding-inline: 0.375rem;
-  align-items: flex-start;
+  align-items: center;
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body[data-expanded] .portal-composer-field {
-  /* Growing to a second line must not nudge the first one down. */
+  align-items: flex-start;
   padding-block: 0 !important;
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body [data-slot='composer-rich-input'] {
-  min-height: var(--composer-control-size, 2.25rem);
-  padding: calc((var(--composer-control-size, 2.25rem) - 1lh) / 2) 0 !important;
+  min-height: var(--composer-control-size, 2rem);
+  padding: calc((var(--composer-control-size, 2rem) - 1lh) / 2) 0 !important;
 }
 
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body .portal-composer-placeholder {
   left: 0.375rem !important;
   right: 0.375rem !important;
   top: calc(
-    (var(--composer-control-size, 2.25rem) - var(--portal-type-composer-line) * var(--chat-text-scale-relative, 1)) / 2
+    (var(--composer-control-size, 2rem) - var(--portal-type-composer-line) * var(--chat-text-scale-relative, 1)) / 2
   );
   margin-top: 0;
   align-items: center;
@@ -280,9 +368,9 @@
 }
 
 /* The control row is as tall as its largest control (the round send/talk/stop), so nothing in it
-   pokes past the card's clipped content box (the white circle lost its bottom 2px). */
+   pokes past the card's clipped content box. */
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-body .portal-composer-tools {
-  min-height: var(--composer-control-size, 2.25rem);
+  min-height: var(--composer-control-size, 2rem);
 }
 
 :root[data-shell='portal'] [data-portal-composer] [data-slot='composer-rich-input']::before {
@@ -335,8 +423,8 @@
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-mic,
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-more,
 :root[data-shell='portal'] [data-portal-composer] .portal-composer-queue {
-  width: 2rem;
-  height: 2rem;
+  width: var(--composer-control-size, 2rem);
+  height: var(--composer-control-size, 2rem);
   border-radius: 999px !important;
   color: var(--conversation-neutral-60) !important;
   background: transparent !important;
@@ -435,16 +523,21 @@
   box-shadow: 0 4px 14px color-mix(in srgb, #000 38%, transparent);
 }
 
-/* User bubbles stay as they are. */
+/* User bubbles hug the right edge of the full-stage chat pane with crisp contrast from bot replies. */
+:root[data-shell='portal'] [data-slot='aui_user-bubble-actions'],
+:root[data-shell='portal'] [data-slot='aui_user-message-attachments'] {
+  max-width: min(100%, max(23.75rem, min(58%, 44rem)));
+}
+
 :root[data-shell='portal'] [data-slot='aui_user-message-root'] .composer-human-message {
   width: fit-content;
-  max-width: min(85%, 46rem);
+  max-width: 100%;
   margin-inline-start: auto;
-  padding: 0.75rem 1rem !important;
-  border: 0 !important;
+  padding: 0.5625rem 0.9375rem !important;
+  border: 1px solid var(--conversation-bubble-user-border) !important;
   border-radius: 1.25rem;
-  background: var(--conversation-neutral-10) !important;
-  color: var(--conversation-neutral-90);
+  background: var(--conversation-bubble-user) !important;
+  color: var(--conversation-bubble-user-ink) !important;
   box-shadow: none;
 }
 
@@ -469,16 +562,18 @@
   line-height: 1.25;
 }
 
-/* Agent bubbles: neutral gray rounded rectangle (light #f0f0f0, dark #1f1f1f, radius 16px). */
+/* Agent bubbles hug the left edge of the full-stage chat pane, capped comfortably so bot and user
+   messages stay cleanly separated across wide windows. */
 :root[data-shell='portal'] [data-slot='aui_assistant-message-content'] {
   color: var(--conversation-neutral-90);
 }
 
 :root[data-shell='portal'] [data-slot='aui_assistant-message-content'] > .aui-md {
   width: fit-content;
-  max-width: min(85%, 46rem);
-  padding: 0.625rem 0.875rem;
-  border-radius: 1rem;
+  max-width: min(68%, 52rem);
+  padding: 0.625rem 0.9375rem;
+  border: 1px solid var(--conversation-bubble-agent-border);
+  border-radius: 1.125rem;
   background: var(--conversation-bubble-agent);
   color: var(--conversation-neutral-90);
 }
@@ -556,9 +651,13 @@
   grid-area: 1 / 1;
   width: 1.375rem !important;
   height: 1.375rem !important;
+  transform-origin: 50% 65%;
+  animation: portal-working-avatar-morph var(--portal-wait-morph) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+:root[data-shell='portal'] :is([data-slot='aui_turn-activity'], [data-slot='aui_response-loading'], [data-slot='composer-working-row']) .aui-wait-avatar:not([data-bible-strong='true']) {
   border-radius: 999px;
   overflow: hidden;
-  transform-origin: 50% 65%;
   will-change: transform, opacity;
   animation:
     portal-working-avatar-morph var(--portal-wait-morph) cubic-bezier(0.22, 1, 0.36, 1) both,
@@ -897,12 +996,62 @@
     background-clip: border-box !important;
     -webkit-background-clip: border-box !important;
   }
+
+  /* The working strip is an active progress signal. Keep its motion visible even when the
+     system preference disables decorative transitions elsewhere in the shell. */
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-avatar {
+    animation: portal-working-avatar-alive 2.4s ease-in-out infinite !important;
+  }
+
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dots {
+    display: inline-grid !important;
+    opacity: 1 !important;
+    animation: portal-working-dots-pulse 1.2s ease-in-out infinite !important;
+  }
+
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dots > span {
+    animation: portal-working-dot-pulse 1.2s ease-in-out infinite !important;
+  }
+
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dot-left {
+    --working-dot-offset: -7px;
+  }
+
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-dot-right {
+    --working-dot-offset: 7px;
+  }
+
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .composer-working-label-wrap,
+  :root[data-shell='portal'] [data-slot='composer-working-row'] .aui-wait-label {
+    animation: portal-wait-shimmer 1.85s linear infinite !important;
+  }
 }
 
-/* Status tray ("Previous tasks 9/10", active tasks, working strip, queue) nested behind the
-   rounded composer card (matching the Grokbot reference): the composer keeps all four rounded
-   corners in front, while the quieter recessed tray wraps smoothly behind its top curve with
-   zero flat cut and low-contrast hairline borders. */
+@keyframes portal-working-dots-pulse {
+  0%,
+  100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.08);
+  }
+}
+
+@keyframes portal-working-dot-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: translateX(0) scale(0.78);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(var(--working-dot-offset, 0)) scale(1.18);
+  }
+}
+
+/* Status tray ("Previous tasks 9/10", active tasks, working strip, queue) sits above the
+   composer card so the working indicator has its own readable space and never overlaps the
+   input surface. */
 :root[data-shell='portal'] [data-redesigned-composer] > [data-portal-composer] {
   position: relative;
   z-index: 2;
@@ -913,30 +1062,27 @@
   > .status-drawer:not([data-collapsed]):has([data-slot='composer-status-stack']) {
   position: relative;
   z-index: 1;
-  margin-bottom: -1.375rem;
+  margin-bottom: 0.5rem;
 }
 
 :root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-status-stack'] > div {
   border: 1px solid #e6e6e6 !important;
-  border-bottom: 0 !important;
-  border-radius: 1.375rem 1.375rem 0 0 !important;
+  border-radius: 1.375rem !important;
   background: #f5f5f5 !important;
-  padding-bottom: 1.375rem !important;
   box-shadow: none !important;
 }
 
 :root[data-shell='portal'].dark [data-redesigned-composer] [data-slot='composer-status-stack'] > div {
   border-color: rgba(255, 255, 255, 0.065) !important;
-  border-bottom: 0 !important;
-  background: #151515 !important;
+  background: #141414 !important;
 }
 
 :root[data-shell='portal']
   [data-redesigned-composer]
   > .status-drawer:not([data-collapsed]):has([data-slot='composer-status-stack'])
-  ~ [data-portal-composer]
+  ~ [data-portal-composer]:not([data-composer-expanded], [data-composer-dictating], [data-composer-voice-active])
   [data-slot='composer-surface'] {
-  border-radius: 1.25rem !important;
+  border-radius: 1.4375rem !important;
 }
 
 :root[data-shell='portal']
@@ -959,10 +1105,10 @@
 /* Header rows inside the tray ("Previous tasks 9/10", todos, queue) align cleanly with the
    composer's inner edge and stay calm and harmonious against the recessed tray surface. */
 :root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-status-stack'] .status-section-trigger {
-  min-height: 2.375rem;
-  padding: 0.4375rem 0.9375rem 0.375rem 0.9375rem;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
+  min-height: 2rem;
+  padding: 0.3125rem 0.8125rem 0.25rem 0.8125rem;
+  gap: 0.4375rem;
+  font-size: 0.75rem;
   font-weight: 450;
   color: rgba(0, 0, 0, 0.56);
   transition: color 140ms ease-out;

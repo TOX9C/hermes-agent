@@ -232,36 +232,37 @@ const AgentMessageNote: FC<{ text: string }> = ({ text }) => {
     }
   }, [handle])
 
-  // Grok-bots shape: an inter-agent delivery is a timeline EVENT, not a
-  // conversation bubble — a subtle centered notice ("Message from 🤖 X"),
-  // with the delivered text one click away instead of shouting in the
-  // transcript. The recipient's reply below it stays a normal assistant
-  // message, so the exchange still reads in order.
+  // Agent-to-agent delivery rows stay in the transcript as readable messages.
+  // The sender identity and body are visible together so the exchange can be
+  // followed without opening a disclosure or decoding a centered notice.
   return (
     <div
-      className="flex max-w-[min(86%,44rem)] flex-col gap-0.5 self-center px-2 py-0.5 text-[0.6875rem] leading-5 text-muted-foreground/60"
-      data-slot="aui_agent-message-note"
+      className="group/agent-message flex w-full min-w-0 max-w-[min(86%,44rem)] items-start gap-3 self-start py-2.5"
+      data-slot="aui_agent-message-row"
     >
-      <span className="flex items-center justify-center gap-1.5">
+      <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-(--ui-bg-quaternary) text-sm">
         {avatar ? (
-          <img alt="" aria-hidden className="size-4 shrink-0 rounded-full object-cover" src={avatar} />
+          <img alt="" aria-hidden className="size-full object-cover" src={avatar} />
         ) : (
-          <span aria-hidden className="text-[0.8125rem] leading-none">
+          <span aria-hidden className="text-[0.9375rem] leading-none">
             🤖
           </span>
         )}
-        <span className="wrap-anywhere">Message from {sender}</span>
-      </span>
-      {body && (
-        <details className="self-center">
-          <summary className="cursor-pointer select-none text-center text-muted-foreground/45 hover:text-muted-foreground/70">
-            show message
-          </summary>
-          <div className="mt-1 max-w-[36rem] rounded-lg border border-(--ui-stroke-tertiary) px-3 py-2 text-left text-[0.75rem] leading-5 text-foreground/85">
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex min-h-5 items-center gap-2 text-[0.8125rem] font-semibold text-foreground">
+          <span className="truncate">{sender}</span>
+          <span className="shrink-0 text-xs font-normal text-muted-foreground">Message from</span>
+        </div>
+        {body && (
+          <div
+            className="wrap-anywhere max-w-full rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-quaternary) px-3 py-2 text-left text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground/90"
+            data-agent-message-body=""
+          >
             <UserMessageText text={body} />
           </div>
-        </details>
-      )}
+        )}
+      </div>
     </div>
   )
 }

@@ -1728,6 +1728,50 @@ button.portal-section-title:hover {
   border-radius: var(--portal-radius-round);
 }
 
+.portal-agent-working-indicator {
+  position: relative;
+  display: inline-flex;
+  width: 0.5rem;
+  height: 0.5rem;
+  flex: 0 0 0.5rem;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.portal-agent-working-indicator::before {
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: 9999px;
+  background: var(--portal-surface-brand, var(--ui-accent));
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--portal-surface-brand, var(--ui-accent)) 36%, transparent);
+  content: '';
+}
+
+.portal-agent-working-indicator[data-working='true'] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .portal-agent-working-indicator[data-working='true']::before {
+    animation: portal-agent-working-pulse 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes portal-agent-working-pulse {
+  0%,
+  100% {
+    transform: scale(0.8);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--portal-surface-brand, var(--ui-accent)) 36%, transparent);
+  }
+
+  50% {
+    transform: scale(1.15);
+    box-shadow: 0 0 0 0.25rem color-mix(in srgb, var(--portal-surface-brand, var(--ui-accent)) 0%, transparent);
+  }
+}
+
 /* On a card the circular artwork orb fills Figma's 32px avatar slot (2326:21212). */
 [data-slot='agent-heading'] .portal-agent-avatar {
   width: var(--portal-sidebar-agent-avatar);

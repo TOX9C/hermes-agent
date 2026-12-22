@@ -27,9 +27,45 @@ import { isWatchWindow } from '@/store/windows'
 const SLASH_STATUS_RE = /^slash:(?<command>\/[^\n]+)\n(?<output>[\s\S]*)$/
 const STEER_NOTE_RE = /^steer:(?<text>[\s\S]+)$/
 const REVIEW_NOTE_RE = /^review:(?<label>[^:\n]+):?\s*(?<detail>[\s\S]*)$/
+const CRON_ROUTINE_RE = /^\[Cronjob\s+"(?<name>[^"]+)"\s+output[^\]]*\]\s*(?<report>[\s\S]*)$/i
+const CRON_FAILURE_RE = /(?:⚠️\s*)?Cron\s+'[^']+'\s+failed\b|\bfailed:\s+no response\b/i
 // A usage-window plan gauge exactly as the backend renders it: `[` + 10 cells of
 // `|` then spaces + `]`. Only a window plan's /usage output carries one.
 const USAGE_WINDOW_GAUGE_RE = /\[(?=[| ]{10}\])\|* *\]/
+
+const RoutineCompletionNote: FC<{ name: string; report: string }> = ({ name, report }) => {
+  const [open, setOpen] = useState(false)
+  const failed = CRON_FAILURE_RE.test(report)
+
+  return (
+    <MessagePrimitive.Root
+      className="w-full min-w-0 self-center px-2 py-1 text-[0.6875rem] leading-5 text-muted-foreground/60"
+      data-role="system"
+      data-slot="aui_routine-completion"
+    >
+      <button
+        aria-expanded={open}
+        className="group flex w-full min-w-0 items-center gap-3 text-left"
+        onClick={() => setOpen(value => !value)}
+        type="button"
+      >
+        <span aria-hidden className="h-px min-w-0 flex-1 bg-(--ui-stroke-tertiary)" />
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary) px-2.5 py-0.5 text-muted-foreground group-hover:text-foreground">
+          <span aria-hidden className={cn('size-1.5 rounded-full', failed ? 'bg-red-400' : 'bg-emerald-400')} />
+          <span className="font-medium">{failed ? 'Routine failed' : 'Routine completed'}</span>
+          <span className="text-muted-foreground/55">{name}</span>
+        </span>
+        <span aria-hidden className="h-px min-w-0 flex-1 bg-(--ui-stroke-tertiary)" />
+      </button>
+      {open && report && (
+        <div className="mx-auto mt-2 w-[min(60%,44rem)] rounded-lg border border-(--ui-stroke-tertiary) px-3 py-2 text-left text-foreground/80">
+          <MarkdownTextContent isRunning={false} text={report} />
+        </div>
+      )}
+      <MessageTimelineTimestamp className="mt-0.5 block text-center" />
+    </MessagePrimitive.Root>
+  )
+}
 
 interface BackgroundResultProps {
   text: string
@@ -225,6 +261,12 @@ const SystemMessageBody: FC = () => {
     return null
   }
 
+  const cronRoutine = text.match(CRON_ROUTINE_RE)
+
+  if (cronRoutine?.groups) {
+    return <RoutineCompletionNote name={cronRoutine.groups.name.trim()} report={cronRoutine.groups.report.trim()} />
+  }
+
   // A plugin's card whose Desktop half claims the directive renders as that
   // plugin's component; unclaimed, it falls through to the plain text row.
   if (pluginCard) {
@@ -332,8 +374,6 @@ const SystemMessageBody: FC = () => {
     </MessagePrimitive.Root>
   )
 }
-
-
 /** System rows plus the failed-turn notice's inline retry. Split from the body
  *  so the notice's one extra branch stays out of that row dispatcher. */
 export const SystemMessage: FC<{

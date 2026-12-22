@@ -265,16 +265,23 @@ const NOTICE_DISPLAY_KINDS = [
   // greyed with a notice. Rendered through the system path, never a user bubble.
   'content_refused',
   // A plugin's card (`ctx.post_card`): a note no one typed, rendered by the plugin.
-  'plugin_card'
+  'plugin_card',
+  // Cron deliveries are gateway-authored notes, never human prompts.
+  'internal_notification'
 ] as const
+
+const CRON_NOTIFICATION_RE = /^\[Cronjob\s+"[^"]+"\s+output[^\]]*\]/i
 
 // agent/turn_failure_copy.py::CONTENT_REFUSED_DISPLAY_KIND. The retained turn
 // arrives as a single `user` row carrying the user's original message plus a
 // notice in display_metadata.content_refused (CONTENT_REFUSED_METADATA_KEY).
 const CONTENT_REFUSED_DISPLAY_KIND = 'content_refused'
 
-function isMachineNotice(displayKind: SessionMessage['display_kind']): boolean {
-  return displayKind !== undefined && (NOTICE_DISPLAY_KINDS as readonly string[]).includes(displayKind)
+function isMachineNotice(displayKind: SessionMessage['display_kind'], content: null | string): boolean {
+  return (
+    (displayKind !== undefined && (NOTICE_DISPLAY_KINDS as readonly string[]).includes(displayKind)) ||
+    (typeof content === 'string' && CRON_NOTIFICATION_RE.test(content.trim()))
+  )
 }
 
 // A remote backend older than this app serves display_metadata as raw JSON text,
@@ -825,7 +832,7 @@ export function toChatMessages(messages: SessionMessage[]): ChatMessage[] {
       timelineDisplayContent(message, displayContentForMessage(message.role, content))
     )
 
-    const displayRole = isMachineNotice(message.display_kind) ? 'system' : message.role
+    const displayRole = isMachineNotice(message.display_kind, rawDisplayContent) ? 'system' : message.role
 
     // Persisted user turns carry `@image:<path>` directive lines inline in
     // the text (see tui_gateway/server.py's persist-time rewrite). The

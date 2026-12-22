@@ -1,11 +1,8 @@
 // Two contracts with no coverage before the invalidation-scoping work split
 // AssistantMessage into InterAgentAssistantMessage + AssistantMessageBody:
 //
-// 1. The collapse gate. A reply to an inter-agent delivery renders collapsed
-//    ("Replied to <sender>", expandable) ONLY once it settles — never while it
-//    streams, because the user should see progress. That gate is the sole
-//    remaining root-level `isRunning` subscription, so it is the thing most
-//    likely to break if the split is revisited.
+// 1. A reply to an inter-agent delivery stays readable once it settles. The
+//    sender label and reply body remain visible in the transcript.
 // 2. The streaming marker. `data-message-streaming` moved off the message root
 //    onto a permanently-mounted hidden leaf, and
 //    scripts/run-short-session-hang-repro.mjs derives its settled-row count by
@@ -124,16 +121,17 @@ describe('inter-agent collapse gate', () => {
     expect(screen.queryByText('show reply')).toBeNull()
   })
 
-  it('still collapses the reply to an unsolicited delivery (dispatch went to another teammate)', async () => {
+  it('shows the reply to an unsolicited delivery (dispatch went to another teammate)', async () => {
     render(
       <Harness messages={[dispatch('a0', 'scribe'), user('u2', DELIVERY), assistant('a1', 'build is green', false)]} />
     )
 
     expect(await screen.findByText(/Replied to/)).toBeTruthy()
-    expect(screen.getByText('show reply')).toBeTruthy()
+    expect(screen.getByText('build is green')).toBeTruthy()
+    expect(screen.queryByText('show reply')).toBeNull()
   })
 
-  it('collapses the reply to a LATER unsolicited delivery from a teammate dispatched to earlier', async () => {
+  it('shows the reply to a LATER unsolicited delivery from a teammate dispatched to earlier', async () => {
     // One dispatch exempts only the answer that follows it. Turns later, the
     // same teammate messages in on its own — that exchange had no dispatch,
     // so the deliberate fold (#85884) must still apply.
@@ -154,10 +152,10 @@ describe('inter-agent collapse gate', () => {
 
     expect(await screen.findByText(/Replied to/)).toBeTruthy()
     expect(screen.getAllByText(/Replied to/)).toHaveLength(1)
-    expect(screen.getByText('show reply')).toBeTruthy()
+    expect(screen.getByText('on it, checking the build')).toBeTruthy()
   })
 
-  it('collapses the reply to a teammate whose earlier message_agent from this bot was refused (HADESK-819)', async () => {
+  it('shows the reply to a teammate whose earlier message_agent from this bot was refused (HADESK-819)', async () => {
     // The same-turn reply guard refused this bot's message_agent to @hermes: nothing was queued, so
     // hermes' next message is unsolicited and the reply to it folds like any other.
     render(
@@ -177,13 +175,16 @@ describe('inter-agent collapse gate', () => {
 
     await screen.findAllByText(/Replied to/)
     expect(screen.getAllByText(/Replied to/)).toHaveLength(2)
+    expect(screen.getByText('the build is green')).toBeTruthy()
+    expect(screen.getByText('noted, deploy at five')).toBeTruthy()
   })
 
-  it('collapses a settled reply to an inter-agent delivery', async () => {
+  it('renders a settled reply to an inter-agent delivery with its body visible', async () => {
     render(<Harness messages={[user('u1', DELIVERY), assistant('a1', 'build is green', false)]} />)
 
     expect(await screen.findByText(/Replied to/)).toBeTruthy()
-    expect(screen.getByText('show reply')).toBeTruthy()
+    expect(screen.getByText('build is green')).toBeTruthy()
+    expect(screen.queryByText('show reply')).toBeNull()
   })
 
   it('does NOT collapse while that reply is still streaming', async () => {
@@ -200,5 +201,13 @@ describe('inter-agent collapse gate', () => {
 
     await screen.findByText('ordinary answer')
     expect(screen.queryByText(/Replied to/)).toBeNull()
+  })
+
+  it('renders the inbound agent message body without a disclosure', async () => {
+    render(<Harness messages={[user('u1', DELIVERY)]} />)
+
+    expect(await screen.findByText('Hermes')).toBeTruthy()
+    expect(screen.getByText('please check the build')).toBeTruthy()
+    expect(screen.queryByText('show message')).toBeNull()
   })
 })

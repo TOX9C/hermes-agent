@@ -20,7 +20,6 @@ import {
   requestComposerSubmit,
   requestModelMenuToggle
 } from '@/app/chat/composer/focus'
-import { useAgentName } from '@/app/chat/composer/portal/portal-voice-strip'
 import { useComposerScope } from '@/app/chat/composer/scope'
 import { useSessionView } from '@/app/chat/session-view'
 import { SETTINGS_ROUTE } from '@/app/routes'
@@ -198,22 +197,18 @@ export const AssistantMessage: FC<AssistantMessageProps> = props => {
   )
 }
 
-/** The compact stand-in a settled inter-agent reply collapses to (Grok-bots
- *  parity — the transcript shows the event; the text is one click away). */
+/** A settled reply to an inter-agent delivery, kept readable in the transcript. */
 const InterAgentCollapsedNotice: FC<{ sender: string }> = ({ sender }) => (
-  <div className="flex max-w-[min(86%,44rem)] flex-col gap-0.5 self-center px-2 py-0.5 text-xs leading-5 text-muted-foreground">
-    <span className="flex items-center justify-center gap-1.5">
+  <div className="flex w-full min-w-0 max-w-[min(86%,44rem)] items-start gap-3 self-start py-2.5">
+    <div className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-(--ui-bg-quaternary) text-muted-foreground">
       <Codicon className="shrink-0 text-muted-foreground" name="arrow-small-right" size="0.8125rem" />
-      <span className="wrap-anywhere">Replied to {sender}</span>
-    </span>
-    <details className="self-center">
-      <summary className="cursor-pointer select-none text-center text-muted-foreground hover:text-foreground">
-        show reply
-      </summary>
-      <div className="mt-1 max-w-[36rem] rounded-lg border border-(--ui-stroke-tertiary) px-3 py-2 text-left text-[0.75rem] leading-5 text-foreground/85">
+    </div>
+    <div className="min-w-0 flex-1">
+      <div className="mb-1 min-h-5 text-[0.8125rem] font-semibold text-foreground">Replied to {sender}</div>
+      <div className="wrap-anywhere max-w-full rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-quaternary) px-3 py-2 text-left text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground/90">
         {MESSAGE_PARTS}
       </div>
-    </details>
+    </div>
   </div>
 )
 
@@ -447,7 +442,6 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
   // Double-click the reply to heart it (iMessage). Undefined while reactions
   // are off, so the root carries no listener at all.
   const onDoubleClick = useTapbackDoubleClick(messageId, 'assistant')
-  const showGroupLabel = portal && isFirstInGroup
   const showStopped = paused || isInterrupted
   const showFooter = shouldShowAssistantFooter(hasVisibleText, isInterim, messageId, responseIds)
 
@@ -469,7 +463,6 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
       <ToolDrawerAutoRetract messageId={messageId} />
       {collapsedNotice ?? (
         <>
-          {showGroupLabel && <PortalAssistantGroupLabel />}
           <div
             className="wrap-anywhere min-w-0 max-w-full overflow-hidden text-pretty text-[length:var(--conversation-text-font-size)] leading-(--dt-line-height) text-foreground"
             data-slot="aui_assistant-message-content"
@@ -509,21 +502,6 @@ const AssistantMessageBody: FC<AssistantMessageProps & { collapsedNotice?: null 
         </>
       )}
     </MessagePrimitive.Root>
-  )
-}
-
-const PortalAssistantGroupLabel: FC = () => {
-  const scope = useComposerScope()
-  const agentName = useAgentName(scope.profile, scope.connectionId)
-
-  if (!agentName.trim()) {
-    return null
-  }
-
-  return (
-    <div className="portal-assistant-group-label" data-slot="portal-assistant-group-label">
-      {agentName}
-    </div>
   )
 }
 

@@ -1,6 +1,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { ComposerSurfaceProvider } from '@/app/chat/composer/scope'
+import { $composerWorkingSessions } from '@/app/chat/composer/status-stack/working-row'
 import { __resetElapsedTimerRegistryForTests } from '@/components/chat/activity-timer'
 import { I18nProvider } from '@/i18n'
 import { $providerWaitSessions, setSessionProviderWait } from '@/store/provider-wait'
@@ -35,6 +37,7 @@ describe('ResponseLoadingIndicator timer', () => {
     $activeSessionId.set(null)
     $turnStartedAt.set(null)
     $providerWaitSessions.set({})
+    $composerWorkingSessions.set(new Set())
     $shellChoice.set(null)
     __resetElapsedTimerRegistryForTests()
     vi.restoreAllMocks()
@@ -138,5 +141,30 @@ describe('ResponseLoadingIndicator timer', () => {
 
     void act(() => vi.advanceTimersByTime(25_000))
     expect(screen.getByRole('status', { name: 'Still thinking' })).toBeTruthy()
+  })
+
+  it('suppresses the transcript wait row in Portal while the composer tray owns the session or surface', () => {
+    $shellChoice.set(true)
+    $activeSessionId.set('session-owned')
+    $turnStartedAt.set(Date.now())
+    $composerWorkingSessions.set(new Set(['session-owned']))
+
+    const bySession = renderIndicator()
+    expect(screen.queryByRole('status')).toBeNull()
+    bySession.unmount()
+
+    // Fresh draft before runtime sessionId arrives: surfaceId still suppresses the duplicate row.
+    $activeSessionId.set(null)
+    $composerWorkingSessions.set(new Set(['fresh-surface']))
+
+    const bySurface = render(
+      <I18nProvider configClient={null} initialLocale="en">
+        <ComposerSurfaceProvider value="fresh-surface">
+          <ResponseLoadingIndicator />
+        </ComposerSurfaceProvider>
+      </I18nProvider>
+    )
+    expect(screen.queryByRole('status')).toBeNull()
+    bySurface.unmount()
   })
 })

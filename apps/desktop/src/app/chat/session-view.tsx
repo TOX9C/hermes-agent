@@ -2,7 +2,7 @@ import { computed, type ReadableAtom } from 'nanostores'
 import { createContext, useContext } from 'react'
 
 import type { ClientSessionState } from '@/app/types'
-import type { ChatMessage } from '@/lib/chat-messages'
+import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import {
   $activeSessionId,
   $awaitingResponse,
@@ -55,6 +55,7 @@ export interface SessionView {
   $awaitingResponse: ReadableAtom<boolean>
   $messagesEmpty: ReadableAtom<boolean>
   $lastVisibleIsUser: ReadableAtom<boolean>
+  $lastVisibleUserPrompt?: ReadableAtom<string>
   /** Epoch ms this surface's current turn began, null when idle. Per-surface
    *  for the same reason $busy is: a tile's activity timer must count its own
    *  turn, not whichever session the global mirror last reflected. */
@@ -94,6 +95,12 @@ function primaryField<T>(select: (state: ClientSessionState) => T, $draft: Reada
 
 const $primaryMessages = primaryField<ChatMessage[]>(state => state.messages, $messages)
 
+function lastVisibleUserPrompt(messages: ChatMessage[]): string {
+  const message = messages.findLast(item => item.role === 'user' && !item.hidden)
+
+  return message ? chatMessageText(message).trim() : ''
+}
+
 /**
  * Turn-busy for the workspace pane. A selected stored session that has no
  * slice yet (cold resume) must stay idle — the global `$busy` atom is a
@@ -128,6 +135,7 @@ export const PRIMARY_SESSION_VIEW: SessionView = {
   $fast: primaryField<boolean>(state => state.fast, $currentFastMode),
   $serviceTier: primaryField<string>(state => state.serviceTier, $currentServiceTier),
   $lastVisibleIsUser: computed($primaryMessages, lastVisibleMessageIsUser),
+  $lastVisibleUserPrompt: computed($primaryMessages, lastVisibleUserPrompt),
   $messages: $primaryMessages,
   $messagesEmpty: computed($primaryMessages, messages => messages.length === 0),
   $model: primaryField<string>(state => state.model, $currentModel),

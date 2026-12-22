@@ -1,10 +1,10 @@
 import { useStore } from '@nanostores/react'
-import type { PointerEvent } from 'react'
+import { type ComponentProps, type PointerEvent, useState } from 'react'
 
 import { AgentOrb } from '@/components/ui/agent-orb'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { OverflowTip } from '@/components/ui/tooltip'
+import { Tip } from '@/components/ui/tooltip'
 import type { SessionInfo } from '@/hermes'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { $botMeta, $lastRoster } from '@/plugins/hermes-bots/data'
@@ -110,6 +110,103 @@ export function orderPinnedAgents(
   return pinned.sort((a, b) => rank(a) - rank(b))
 }
 
+interface PinnedAgentTileProps extends Omit<ComponentProps<typeof Button>, 'children'> {
+  active: boolean
+  agent: SimplifiedAgent
+}
+
+function PinnedAgentTile({
+  active,
+  agent,
+  onBlur,
+  onFocus,
+  onPointerCancel,
+  onPointerEnter,
+  onPointerLeave,
+  ...rest
+}: PinnedAgentTileProps) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+
+  return (
+    <Button
+      {...rest}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false)
+        }
+        onBlur?.(event)
+      }}
+      onFocus={event => {
+        setFocused(true)
+        onFocus?.(event)
+      }}
+      onPointerCancel={event => {
+        setHovered(false)
+        onPointerCancel?.(event)
+      }}
+      onPointerEnter={event => {
+        setHovered(true)
+        onPointerEnter?.(event)
+      }}
+      onPointerLeave={event => {
+        setHovered(false)
+        onPointerLeave?.(event)
+      }}
+      type="button"
+      variant="ghost"
+    >
+      <AgentOrb focused={focused} hovered={hovered} profile={agent.profile} selected={active} size={44} />
+      <Tip label={agent.label} placement="row">
+        <span>{shortAgentName(agent.label)}</span>
+      </Tip>
+    </Button>
+  )
+}
+
+function OrphanPinnedChatRow({
+  onResume,
+  row
+}: {
+  onResume: (id: string, row?: SessionInfo) => void
+  row: SessionInfo
+}) {
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const title = row.title?.trim() || 'Untitled chat'
+
+  return (
+    <button
+      aria-label={title}
+      className="portal-orphan-pinned-row"
+      data-session-key={sessionRowKey(row)}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          setFocused(false)
+        }
+      }}
+      onClick={() => onResume(row.id, row)}
+      onFocus={() => setFocused(true)}
+      onPointerCancel={() => setHovered(false)}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
+      type="button"
+    >
+      <Codicon aria-hidden className="portal-pinned-glyph" name="pin" size="0.75rem" />
+      <AgentOrb
+        className="portal-orphan-pinned-avatar"
+        focused={focused}
+        hovered={hovered}
+        profile={row.profile || 'default'}
+        size={18}
+      />
+      <Tip label={title}>
+        <span className="portal-orphan-pinned-title">{title}</span>
+      </Tip>
+    </button>
+  )
+}
+
 /** Pinned agents rendered as compact rounded-square tiles in normal scroll flow. While an agent row is
  *  lifted the tiles become its drop target (an empty zone when none is pinned yet), with an insertion
  *  bar where it would land; a lifted tile reorders among them. */
@@ -186,24 +283,20 @@ export function PortalPinnedAgentTiles({
             onOpen={() => settingsAction(agent)}
             pending={false}
           >
-            <Button
+            <PinnedAgentTile
+              active={active}
+              agent={agent}
               aria-label={agent.label}
               className="portal-pinned-agent-tile"
               data-active={active ? 'true' : undefined}
               data-agent-key={agentKey(agent)}
+              data-agent-label={agent.label}
               data-dragging={liftedTile === ownerKey ? 'true' : undefined}
               data-insert={insert}
               data-pinned-owner-key={ownerKey}
               onClick={() => onOpen(agent)}
               onPointerDown={onTilePointerDown ? event => onTilePointerDown(event, agent) : undefined}
-              type="button"
-              variant="ghost"
-            >
-              <AgentOrb profile={agent.profile} size={44} />
-              <OverflowTip label={agent.label}>
-                <span>{shortAgentName(agent.label)}</span>
-              </OverflowTip>
-            </Button>
+            />
           </PortalAgentContextMenu>
         )
       })}
@@ -225,25 +318,9 @@ export function PortalOrphanPinnedChats({ onResume, sessions }: PortalOrphanPinn
 
   return (
     <div className="portal-orphan-pinned-chats" data-slot="orphan-pinned-chats">
-      {sessions.map(row => {
-        const title = row.title?.trim() || 'Untitled chat'
-
-        return (
-          <button
-            className="portal-orphan-pinned-row"
-            data-session-key={sessionRowKey(row)}
-            key={sessionRowKey(row)}
-            onClick={() => onResume(row.id, row)}
-            type="button"
-          >
-            <Codicon aria-hidden className="portal-pinned-glyph" name="pin" size="0.75rem" />
-            <AgentOrb className="portal-orphan-pinned-avatar" profile={row.profile || 'default'} size={18} />
-            <OverflowTip label={title}>
-              <span className="portal-orphan-pinned-title">{title}</span>
-            </OverflowTip>
-          </button>
-        )
-      })}
+      {sessions.map(row => (
+        <OrphanPinnedChatRow key={sessionRowKey(row)} onResume={onResume} row={row} />
+      ))}
     </div>
   )
 }
