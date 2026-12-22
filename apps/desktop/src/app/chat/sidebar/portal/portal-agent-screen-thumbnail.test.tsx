@@ -26,7 +26,11 @@ vi.mock('@/plugins/hermes-bots/screen-connection', async original => ({
 const OPS = { connectionId: 'lab', name: 'ops', sourceScoped: true } as RosterRow
 const onOpened = vi.fn()
 const mount = () => render(<AgentScreenThumbnail bot={OPS} onOpened={onOpened} />)
-const flush = () => act(() => vi.advanceTimersByTimeAsync(0))
+// The screen view loads on first use, so its chunk has to land before the frames do.
+const flush = async () => {
+  await act(() => vi.dynamicImportSettled())
+  await act(() => vi.advanceTimersByTimeAsync(0))
+}
 
 beforeEach(() => {
   vi.useFakeTimers()

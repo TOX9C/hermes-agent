@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HermesGateway } from '@/hermes'
 import { $gateway } from '@/store/gateway'
 import { $activeGatewayProfile } from '@/store/profile'
+import type * as SessionStore from '@/store/session'
 import { $shellChoice } from '@/store/shell-variant'
 
 import { ChatRoutesSurface } from './surfaces'
@@ -21,7 +22,8 @@ vi.mock('@/store/session-focus', () => ({
   $focusedSessionIsTile: atom(false),
   $focusedStoredSessionId: atom(null)
 }))
-vi.mock('@/store/session', () => ({
+vi.mock('@/store/session', async importOriginal => ({
+  ...(await importOriginal<typeof SessionStore>()),
   $freshDraftReady: atom(false),
   $gatewayState: atom('open')
 }))

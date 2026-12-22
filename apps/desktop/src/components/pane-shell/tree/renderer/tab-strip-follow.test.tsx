@@ -54,7 +54,11 @@ function mountStrip() {
 
     return { left, width: scroller ? 300 : tabWidth } as DOMRect
   })
+  // The strip measures itself on the frame after the tabs commit.
+  const frames: FrameRequestCallback[] = []
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame))
   const { container } = render(<Strip />)
+  act(() => frames.forEach(frame => frame(0)))
 
   return container.firstElementChild as HTMLDivElement
 }

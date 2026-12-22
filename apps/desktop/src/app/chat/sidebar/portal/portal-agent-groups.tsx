@@ -310,7 +310,7 @@ function AgentCard({
   const { t } = useI18n()
   const c = useHiddenAgentCopy()
   const selected = useStoreSelector($focusedStoredSessionId, focused => viewedAgentKeyOf(focused) === agentKey(agent))
-  const sheetOpen = useStoreSelector($openAgentSheet, key => key === agentKey(agent)) && !forcedOpen
+  const sheetOpen = useStoreSelector($openAgentSheet, key => key === agentKey(agent)) && Boolean(sheet) && !forcedOpen
   const caretRef = useCaretFlip(open || sheetOpen)
   const outlineRef = useAgentOutline(open, deviceOpen)
   const headingRef = useRevealWhenSelected<HTMLDivElement>(selected)

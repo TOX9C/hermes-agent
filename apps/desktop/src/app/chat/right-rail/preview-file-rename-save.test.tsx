@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { setApiRequestConnection, setApiRequestProfile, setSessionOwnerResolver } from '@/api/client'
@@ -135,7 +135,12 @@ async function renderEditorForTab(tabIndex = 0, sessionId?: string) {
   const tab = $previewTabs.get()[tabIndex]!
   const rendered = render(<LocalFilePreview reloadKey={0} sessionId={sessionId} target={tab.target} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
-  const editor = EditorView.findFromDOM(rendered.container.querySelector('.cm-content')!)!
+  const editor = EditorView.findFromDOM(await waitFor(() => {
+      const content = rendered.container.querySelector<HTMLElement>('.cm-content')
+      expect(content).not.toBeNull()
+
+      return content!
+    }))!
 
   return { editor, rendered, tab }
 }

@@ -224,7 +224,12 @@ describe('Save in a session sandbox', () => {
       )
 
       fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
-      const editor = EditorView.findFromDOM(rendered.container.querySelector('.cm-content')!)!
+      const editor = EditorView.findFromDOM(await waitFor(() => {
+      const content = rendered.container.querySelector<HTMLElement>('.cm-content')
+      expect(content).not.toBeNull()
+
+      return content!
+    }))!
       act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'edited' } }))
       fireEvent.click(screen.getByRole('button', { name: /Save/ }))
 

@@ -67,6 +67,10 @@ const MESSAGE_REACTIONS_TSX = readFileSync(
   resolve(__dirname, '../../components/assistant-ui/thread/message-reactions.tsx'),
   'utf8'
 )
+const EMOJI_PICKER_TSX = readFileSync(
+  resolve(__dirname, '../../components/assistant-ui/thread/full-emoji-picker.tsx'),
+  'utf8'
+)
 
 const FLOATING_RULES = rules(FLOATING_CSS)
 
@@ -258,10 +262,10 @@ describe('HADESK-592 chat menus take the model picker’s dark floating surface'
 
 describe('HADESK-592 menu rows and sticky headers inherit the raised floating surface', () => {
   it('paints the emoji picker’s sticky category header from the local popover surface', () => {
-    expect(MESSAGE_REACTIONS_TSX).toMatch(
+    expect(EMOJI_PICKER_TSX).toMatch(
       /CategoryHeader:[\s\S]*?className="bg-\(--popover-surface\)[^"]*"/
     )
-    expect(MESSAGE_REACTIONS_TSX).not.toMatch(/CategoryHeader:[\s\S]*?bg-\(--ui-bg-elevated\)/)
+    expect(EMOJI_PICKER_TSX).not.toMatch(/CategoryHeader:[\s\S]*?bg-\(--ui-bg-elevated\)/)
     // The local surface override keeps Classic on its own elevated fill.
     expect(MESSAGE_REACTIONS_TSX).toContain('[--popover-surface:var(--ui-bg-elevated)]')
   })

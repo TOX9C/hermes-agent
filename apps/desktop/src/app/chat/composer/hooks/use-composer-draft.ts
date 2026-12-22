@@ -405,8 +405,8 @@ export function useComposerDraft({
 
       // Type-to-focus appends at end; bare Enter just focuses.
       if (typeChar) {
-        paintDraft(`${draftRef.current}${typeChar}`, false)
         focusInput()
+        paintDraft(`${draftRef.current}${typeChar}`, false)
 
         return
       }
@@ -423,8 +423,9 @@ export function useComposerDraft({
     adoptedHandoffKeyRef.current = null
 
     if (heldChars) {
-      paintDraft(`${draftRef.current}${heldChars}`, false)
+      // Focus first: it may reset the caret, and the paint is what puts it after the draft.
       focusInput()
+      paintDraft(`${draftRef.current}${heldChars}`, false)
     }
 
     const offInsert = onComposerInsertRequest(({ mode, target: requested, text, token }) => {

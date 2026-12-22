@@ -397,12 +397,10 @@ function applyTheme(theme: DesktopTheme, mode: 'light' | 'dark', chatFontFamily 
   if (root.style.getPropertyValue('color-scheme') !== rendered) {
     root.style.setProperty('color-scheme', rendered)
   }
-  if (root.dataset.hermesTheme !== skinName) {
-    root.dataset.hermesTheme = skinName
-  }
-  if (root.dataset.hermesMode !== rendered) {
-    root.dataset.hermesMode = rendered
-  }
+  // Written even when unchanged: `onThemeRepaint` listens for the attribute write, and a skin whose
+  // customCSS alone changed has no other sign on the root. An identical theme returned above.
+  root.dataset.hermesTheme = skinName
+  root.dataset.hermesMode = rendered
 
   if (customSkin) {
     if (!('customSkin' in root.dataset)) {

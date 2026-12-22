@@ -52,8 +52,8 @@ const RoutineCompletionNote: FC<{ name: string; report: string }> = ({ name, rep
         type="button"
       >
         <span aria-hidden className="h-px min-w-0 flex-1 bg-(--ui-stroke-tertiary)" />
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary) px-2.5 py-0.5 text-muted-foreground group-hover:text-foreground">
-          <span aria-hidden className={cn('size-1.5 rounded-full', failed ? 'bg-red-400' : 'bg-emerald-400')} />
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary) px-2.5 py-0.5 text-muted-foreground group-hover:text-foreground">
+          <span aria-hidden className={cn('size-1.5 rounded-full', failed ? 'bg-(--ui-red)' : 'bg-(--ui-green)')} />
           <span className="font-medium">{failed ? 'Routine failed' : 'Routine completed'}</span>
           <span className="text-muted-foreground/55">{name}</span>
         </span>

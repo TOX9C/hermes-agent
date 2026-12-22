@@ -179,11 +179,11 @@ describe('portal placeholder rotation', () => {
     const view = render(<PortalComposerHarness onRender={commits} />)
     await act(async () => {})
 
-    expect(placeholderText(view.container)).toBe('Ask Hermes anything')
+    expect(placeholderText(view.container)).toBe('Message Hermes')
     const cardRendersAfterMount = useAgentName.mock.calls.length
 
     act(() => void vi.advanceTimersByTime(9_600))
-    expect(placeholderText(view.container)).toContain('Give Hermes a task')
+    expect(placeholderText(view.container)).toContain('Ask Hermes anything')
 
     act(() => void vi.advanceTimersByTime(300))
     expect(view.container.querySelector('.is-leaving')).toBeNull()

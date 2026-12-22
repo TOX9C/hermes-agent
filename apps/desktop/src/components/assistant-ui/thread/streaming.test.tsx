@@ -507,7 +507,8 @@ describe('assistant-ui streaming renderer', () => {
 
     const { container } = render(<StreamingHarness onControls={registerControls} />)
 
-    expect(screen.getByRole('status', { name: en.assistant.thread.waitingForResponse })).toBeTruthy()
+    // The redesign names the wait simply; the model and first-token phase stay out of the transcript.
+    expect(screen.getByRole('status', { name: en.assistant.thread.thinking })).toBeTruthy()
 
     await waitFor(() => {
       expect(container.textContent).toContain('first chunk')

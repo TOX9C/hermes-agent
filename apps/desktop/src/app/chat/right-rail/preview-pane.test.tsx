@@ -1892,7 +1892,12 @@ describe('PreviewPane browser-hosted auto-refresh', () => {
       await waitFor(() => expect(watchPreviewFile).toHaveBeenCalledWith('file:///srv/draft.md'))
 
       fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
-      const editor = EditorView.findFromDOM(rendered.container.querySelector('.cm-content')!)!
+      const editor = EditorView.findFromDOM(await waitFor(() => {
+      const content = rendered.container.querySelector<HTMLElement>('.cm-content')
+      expect(content).not.toBeNull()
+
+      return content!
+    }))!
       act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'My unsaved user draft' } }))
       expect(editor.state.doc.toString()).toBe('My unsaved user draft')
 

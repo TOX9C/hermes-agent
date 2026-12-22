@@ -6,6 +6,7 @@ import { $shellChoice } from '@/store/shell-variant'
 
 import {
   ArtifactsView,
+  BOOT_PRELOAD_DELAY_MS,
   CapabilitiesView,
   ConnectionsView,
   CronView,
@@ -50,6 +51,7 @@ let nextId = 0
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   idle.clear()
   vi.stubGlobal('requestIdleCallback', (task: () => void) => (idle.set(++nextId, task), nextId))
   vi.stubGlobal('cancelIdleCallback', (id: number) => idle.delete(id))
@@ -57,11 +59,15 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   $shellChoice.set(null)
 })
 
 async function drainIdle() {
+  // Warming starts a beat after launch, once the first paint and clicks are out of the way.
+  await act(async () => void vi.advanceTimersByTime(BOOT_PRELOAD_DELAY_MS))
+
   for (let pass = 0; pass < 40; pass += 1) {
     if (idle.size === 0) {
       await act(async () => {

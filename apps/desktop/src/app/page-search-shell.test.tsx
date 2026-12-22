@@ -142,6 +142,17 @@ it('pins the tab bar fill once the sentinel leaves the scroller top without repe
     }
   }
 
+  // The shell starts watching from its first size report, which a browser sends on observe.
+  class Resize {
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe() {
+      this.callback([], this as unknown as ResizeObserver)
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+
+  vi.stubGlobal('ResizeObserver', Resize)
   vi.stubGlobal('IntersectionObserver', Observer)
   $shellChoice.set(true)
   render(<Page />)

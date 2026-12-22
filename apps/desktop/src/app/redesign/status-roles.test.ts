@@ -192,7 +192,7 @@ const DELIBERATE: Record<string, { count: number; why: string }> = {
   'app/chat/right-rail/preview-file.tsx': { count: 4, why: 'line-selection highlight, not a status' },
   'app/command-center/index.tsx': { count: 2, why: 'the token chart’s output series' },
   'app/right-sidebar/review/file-tree.tsx': { count: 1, why: 'git “modified” glyph beside the diff palette' },
-  'components/assistant-ui/thread/message-reactions.tsx': { count: 7, why: 'emoji picker cell tints' },
+  'components/assistant-ui/thread/full-emoji-picker.tsx': { count: 7, why: 'emoji picker cell tints' },
   'components/assistant-ui/tool/fallback.tsx': { count: 4, why: 'diff +/− line counts' },
   'components/provider-status-chip.tsx': { count: 4, why: 'warning on the theme-inverted tooltip bubble' },
   'components/ui/badge.tsx': { count: 6, why: 'owned by HADESK-181' },

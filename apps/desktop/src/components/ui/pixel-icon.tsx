@@ -391,7 +391,7 @@ export const PixelIcon = forwardRef<SVGSVGElement, PixelIconProps>(function Pixe
     <Glyph
       aria-hidden="true"
       data-icon-set="vector"
-      data-vector-icon={name}
+      data-pixel-icon={name}
       focusable="false"
       ref={ref}
       strokeWidth={1.8}

@@ -40,7 +40,7 @@ function renderSettings(onClose: () => void, entry = '/settings?tab=about') {
 
 const closeButton = () => screen.queryByRole('button', { name: 'Close settings' })
 
-it.each(['/settings', '/settings?tab=home'])('keeps %s at the top level on Escape, without Back or Close', entry => {
+it.each(['/settings', '/settings?tab=home'])('leaves %s for the chats on Escape, without Back or Close', entry => {
   $shellChoice.set(true)
   const close = vi.fn()
   renderSettings(close, entry)
@@ -49,31 +49,31 @@ it.each(['/settings', '/settings?tab=home'])('keeps %s at the top level on Escap
   expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(close).not.toHaveBeenCalled()
-  expect(screen.getByTestId('location').textContent).toBe(entry)
+  expect(screen.getByTestId('location').textContent).toBe('/')
 })
 
-it('steps from a deep link to the Settings home on Escape, but no further', () => {
+it('steps from a deep link to the Settings home on the first Escape', () => {
   $shellChoice.set(true)
   const close = vi.fn()
   renderSettings(close)
 
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(screen.getByTestId('location').textContent).toBe('/settings')
+  expect(screen.getByTestId('location').dataset.navigation).toBe('REPLACE')
   fireEvent.keyDown(window, { key: 'Escape' })
   expect(close).not.toHaveBeenCalled()
 })
 
-it('shows Back only inside Account & Plan and replaces the detail page with the Settings home', () => {
+it('shows Back only inside Account & Plan and returns to the Settings home', () => {
   $shellChoice.set(true)
   document.documentElement.dataset.hermesDesktopHost = 'browser'
   const close = vi.fn()
   renderSettings(close, '/settings')
 
   fireEvent.click(screen.getByRole('button', { name: /^Account & Plan/ }))
-  fireEvent.click(screen.getByRole('button', { name: 'Back' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
   expect(screen.getByTestId('location').textContent).toBe('/settings')
-  expect(screen.getByTestId('location').dataset.navigation).toBe('REPLACE')
-  expect(screen.queryByRole('button', { name: 'Back' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull()
   expect(close).not.toHaveBeenCalled()
 })
 

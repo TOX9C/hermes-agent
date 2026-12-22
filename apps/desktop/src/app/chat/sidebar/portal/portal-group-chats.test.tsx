@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { RootTooltipProvider } from '@/components/ui/tooltip'
@@ -51,7 +51,7 @@ vi.mock('@/plugins/hermes-bots/i18n', async original => {
 
 afterEach(() => { cleanup(); $botMeta.set({}); $lastRoster.set([]); $groupChats.set({}); $seenGroupRooms.set([]); vi.clearAllMocks() })
 
-it('opens same-named rooms using their exact gateway authority and retains desktop rooms', () => {
+it('opens same-named rooms using their exact gateway authority and retains desktop rooms', async () => {
   const rooms = ['alpha', 'beta'].map(connectionId => ({
     binding: { connectionId, profile: 'default', roomId: 'room', roomName: 'Team' },
     key: `canonical:${connectionId}:default:room`, name: 'Team', members: [], updatedAt: 0,
@@ -66,11 +66,11 @@ it('opens same-named rooms using their exact gateway authority and retains deskt
   render(<RootTooltipProvider><GroupChats /></RootTooltipProvider>)
   const groups = screen.getAllByRole('button', { name: 'Team' })
   fireEvent.click(groups[1])
-  expect(openGroupChat).toHaveBeenLastCalledWith('canonical:beta:default:room', 'key')
+  await waitFor(() => expect(openGroupChat).toHaveBeenLastCalledWith('canonical:beta:default:room', 'key'))
   fireEvent.click(groups[0])
-  expect(openGroupChat).toHaveBeenLastCalledWith('canonical:alpha:default:room', 'key')
+  await waitFor(() => expect(openGroupChat).toHaveBeenLastCalledWith('canonical:alpha:default:room', 'key'))
   fireEvent.click(screen.getByRole('button', { name: /Across gateways/ }))
-  expect(openGroupChat).toHaveBeenLastCalledWith('Across gateways', 'name')
+  await waitFor(() => expect(openGroupChat).toHaveBeenLastCalledWith('Across gateways', 'name'))
   expect(screen.getByRole('button', { name: 'New group chat' })).toBeTruthy()
 })
 
@@ -130,6 +130,7 @@ it('a dismissed group dialog hands focus back to its "+"; a created group chat k
   const plus = screen.getByRole('button', { name: 'New group chat' })
 
   fireEvent.click(plus)
+  await screen.findByRole('dialog')
   ;(window.document.activeElement as HTMLElement | null)?.blur()
   act(() => dialog.props?.onClose())
   await nextFrame()
@@ -137,13 +138,14 @@ it('a dismissed group dialog hands focus back to its "+"; a created group chat k
   expect(window.document.activeElement).toBe(plus)
 
   fireEvent.click(plus)
+  await screen.findByRole('dialog')
   plus.blur()
   act(() => {
     dialog.props?.onClose()
     dialog.props?.onCreated('canonical:local:default:room', 'key')
   })
   await nextFrame()
-  expect(openGroupChat).toHaveBeenLastCalledWith('canonical:local:default:room', 'key')
+  await waitFor(() => expect(openGroupChat).toHaveBeenLastCalledWith('canonical:local:default:room', 'key'))
   expect(window.document.activeElement).not.toBe(plus)
 })
 

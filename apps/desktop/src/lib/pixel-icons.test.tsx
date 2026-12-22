@@ -87,7 +87,7 @@ describe('shell-aware icons', () => {
     const svg = container.querySelector('svg')
 
     expect(svg?.dataset.iconSet).toBe('vector')
-    expect(svg?.dataset.vectorIcon).toBe('search')
+    expect(svg?.dataset.pixelIcon).toBe('search')
     expect(svg?.classList.contains('tabler-icon')).toBe(true)
   })
 
@@ -104,7 +104,7 @@ describe('shell-aware icons', () => {
 
     expect(container.querySelector('i')).toBeNull()
     expect(svg?.dataset.iconSet).toBe('vector')
-    expect(svg?.dataset.vectorIcon).toBe('settings-cog')
+    expect(svg?.dataset.pixelIcon).toBe('settings-cog')
     expect(svg?.classList.contains('codicon-settings-gear')).toBe(true)
   })
 
@@ -127,8 +127,8 @@ describe('shell-aware icons', () => {
     const [filled, outline] = container.querySelectorAll('svg')
 
     expect(filled.dataset.iconSet).toBe('vector')
-    expect(filled.dataset.vectorIcon).toBe('star-filled')
-    expect(outline.dataset.vectorIcon).toBe('star')
+    expect(filled.dataset.pixelIcon).toBe('star-filled')
+    expect(outline.dataset.pixelIcon).toBe('star')
     expect(filled.innerHTML).not.toBe(outline.innerHTML)
   })
 
@@ -189,6 +189,6 @@ describe('shell-aware icons', () => {
     const { container } = render(<ToolIcon name="terminal" />)
 
     expect(container.querySelector('svg')?.dataset.iconSet).toBe('vector')
-    expect(container.querySelector('svg')?.dataset.vectorIcon).toBe('terminal')
+    expect(container.querySelector('svg')?.dataset.pixelIcon).toBe('terminal')
   })
 })

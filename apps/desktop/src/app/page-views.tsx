@@ -20,6 +20,9 @@ export const StarmapView = lazyView(async () => (await import('./starmap')).Star
 export const WebhooksView = lazyView(async () => (await import('./webhooks')).WebhooksView)
 
 /** Each global rail destination's chunks (and the reads its page lays out from), keyed by rail area. */
+/** How long after launch the rail pages wait before they warm up in the background. */
+export const BOOT_PRELOAD_DELAY_MS = 3_000
+
 const RAIL_PAGE_PRELOADS: Record<string, (() => Promise<unknown>)[]> = {
   profiles: [
     ProfilesView.preload,
@@ -84,9 +87,9 @@ export function preloadRailPagesWhenIdle(): () => void {
     cancelSlice = whenIdle(() => void run().then(next, next))
   }
 
-  // Wait 3s after boot so initial render + first clicks don't compete with
+  // Wait after boot so initial render + first clicks don't compete with
   // background chunk evaluations and RPC prefetches (hover preloading stays instant).
-  const bootTimer = setTimeout(next, 3_000)
+  const bootTimer = setTimeout(next, BOOT_PRELOAD_DELAY_MS)
 
   return () => {
     cancelled = true
