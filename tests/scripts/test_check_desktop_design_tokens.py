@@ -457,3 +457,8 @@ def test_tailwind_has_variants_are_flagged_outside_comments():
 def test_a_nonzero_transition_on_every_element_is_flagged(css, flagged):
     found = GUARD.universal_transition_findings("styles.css", css)
     assert [f.kind for f in found] == (["universal-transition"] if flagged else [])
+
+
+def test_findings_sort_by_place_so_several_undefined_tokens_can_be_listed():
+    later, earlier = GUARD.Finding("b.css", 2, "undefined-token", "--x"), GUARD.Finding("a.css", 9, "undefined-token", "--y")
+    assert sorted([later, earlier]) == [earlier, later]
