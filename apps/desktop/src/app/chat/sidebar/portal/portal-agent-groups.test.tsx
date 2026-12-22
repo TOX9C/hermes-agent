@@ -1539,6 +1539,11 @@ describe('Bot Mode sessions sheet', () => {
     expect(within(sheet).getByText('Old chat')).toBeTruthy()
     expect(within(sheet).queryByText('Other bot chat')).toBeNull()
 
+    // The agent's own hidden chat gets a row as soon as the roster knows it has one.
+    expect(within(sheet).queryByRole('button', { name: en.simplifiedAgents.mainChat })).toBeNull()
+    act(() => $lastRoster.set([{ canonical_session: { id: 'own' }, connectionId: 'studio', name: 'default' }]))
+    expect(within(sheet).getByRole('button', { name: en.simplifiedAgents.mainChat })).toBeTruthy()
+
     expect(sheet.closest('[data-slot="agent-sheet-dock"]')).toBeTruthy()
     expect(sheet.closest('[data-slot="agent-group"]')).toBeNull()
 

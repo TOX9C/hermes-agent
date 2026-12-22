@@ -65,7 +65,8 @@ it('keeps an explanation before a sign-in call visible when work folds, live and
     const toggle = await waitFor(() => view.getByRole('button', { name: /worked/i, expanded: false }))
     expect(view.container.textContent).toContain(notice)
     expect(view.container.textContent).toContain(detail)
-    expect(view.getAllByText('Checking.')).toHaveLength(1)
+    // A passing note folds with the work; the explanation and the long detail stay.
+    expect(view.queryByText('Checking.')).toBeNull()
     const explanation = view.getByText('Your queued message was saved.')
     expect(
       explanation
@@ -76,7 +77,7 @@ it('keeps an explanation before a sign-in call visible when work folds, live and
     expect(view.container.textContent).toContain('Checking.')
     expect(view.getAllByText('Your queued message was saved.')).toHaveLength(1)
     fireEvent.click(toggle)
-    expect(view.getAllByText('Checking.')).toHaveLength(1)
+    expect(view.queryByText('Checking.')).toBeNull()
     expect(view.container.textContent).toContain('Your queued message was saved.')
     view.unmount()
   }

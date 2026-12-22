@@ -5413,6 +5413,7 @@ export const deOverrides = {
       worked: 'Gearbeitet',
       workedFor: duration => `${duration} gearbeitet`,
       earlierSteps: count => (count === 1 ? '1 früherer Schritt' : `${count} frühere Schritte`),
+      modelWait: (model, seconds) => `Warten auf ${model} · ${seconds} s`,
       turnDuration: duration => `Dieser Turn dauerte ${duration}`,
       reviewGroup: count => `${count} Selbstverbesserungs-Überprüfungen`,
       today: time => `Heute, ${time}`,

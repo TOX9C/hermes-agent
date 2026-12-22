@@ -4360,6 +4360,7 @@ export interface Translations extends NoticeTranslations, BillingTranslations {
       worked: string
       workedFor: (duration: string) => string
       earlierSteps: (count: number) => string
+      modelWait: (model: string, seconds: number) => string
       work: {
         authorized: (name: string) => string
         checkedConnections: string

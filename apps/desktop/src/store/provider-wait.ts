@@ -52,6 +52,14 @@ export function providerWaitText(text: string): string {
     : ''
 }
 
+/** The model and seconds of a plain "waiting on <model> — 60s …" frame, or null for every other one
+ *  (`agent/chat_completion_wait_notice.py`). The rest of that line is watchdog detail for a tooltip. */
+export function parseModelWait(text: string): null | { model: string; seconds: number } {
+  const wait = /^⏳\s*(?:still\s+)?waiting on\s+(\S+)\s+—\s.*?(\d+)s\b/i.exec(text.trim())
+
+  return wait ? { model: wait[1]!.split('/').at(-1)!, seconds: Number(wait[2]) } : null
+}
+
 /** Parse a managed-local progress frame into bar-renderable parts, or null
  * for every other wait frame. Two shapes, both minted by the backend's
  * _managed_local_load_notice (the percents are real — per-tensor load

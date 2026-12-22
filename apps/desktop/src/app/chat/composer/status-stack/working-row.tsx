@@ -10,7 +10,7 @@ import { requestOneShot } from '@/lib/oneshot'
 import { sessionCompacting } from '@/store/compaction'
 import { $portalAgentAvatars, resolvePortalAgentAvatar } from '@/store/portal-agent-avatar'
 import { $profileColors } from '@/store/profile'
-import { parseModelLoadWait, sessionProviderWait } from '@/store/provider-wait'
+import { parseModelLoadWait, parseModelWait, sessionProviderWait } from '@/store/provider-wait'
 import { sessionDraftingTool } from '@/store/tool-drafting'
 
 const COMPACTION_LABEL = 'Summarizing thread'
@@ -228,7 +228,9 @@ export function ComposerWorkingRow({ activePrompt, activeTodoTitle, sessionId }:
         return load.kind === 'load' ? t.assistant.thread.loadingLocalModel(load.model) : t.assistant.thread.processingPrompt
       }
 
-      return providerWait
+      const wait = parseModelWait(providerWait)
+
+      return wait ? t.assistant.thread.modelWait(wait.model, wait.seconds) : providerWait
     }
 
     if (drafting?.name) {
@@ -256,6 +258,7 @@ export function ComposerWorkingRow({ activePrompt, activeTodoTitle, sessionId }:
       data-slot="composer-working-row"
       role="status"
       style={style}
+      title={providerWait || undefined}
     >
       <span aria-hidden="true" className="aui-wait-glyph-cell" data-slot="aui_wait-glyph">
         <AgentOrb

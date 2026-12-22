@@ -43,6 +43,8 @@
 - **Sidebar names:** `Name · Role` labels put the role on the second line; row buttons appear over the row on hover and take no width from the name.
 - **Conversation:** `portal-conversation-header.tsx` is a 52px bar with the agent's avatar once a chat has messages; the large avatar shows only in an empty chat. Reading widths are upstream's (60rem / 75rem / full, from the chat-width setting).
 - **Running turns stay short:** only the last 3 steps show while an agent works, behind an "N earlier steps" line (`LIVE_STEPS` in `thread/turn-work-fold.tsx`). When the turn ends, all of its steps fold away. Classic is unchanged.
+- **Old progress notes fold too:** a short note the agent wrote between steps folds with them once it has written something newer; reports, lists, links and the newest text always stay (`foldedNotes` in `thread/turn-work-fold.tsx`). A finished turn keeps a "Worked for" line when it hides notes.
+- **One status line above the message box:** what the agent is doing, with tasks, queue, agents and background work as small buttons that open above it (`conversation-parity.css`, "One bar"). Waiting on a model reads "Waiting for <model> · 60s", with the full text on hover.
 - **Task card never scrolls by itself:** 3 tasks around the current one, then "Show all" (`TODO_WINDOW_SIZE` in `status-stack/todo-window.tsx`).
 - **Chats you wrote in keep their tab** when another chat, or a new one, opens; closing the tab lets it go (`src/store/messaged-chats.ts`).
 - **Agent Inbox is read-only:** the `ping-me` session (`local-agent-inbox`) has no message box, reconnect notice or "Resume failed" toast (`src/store/notification-feed.ts`).

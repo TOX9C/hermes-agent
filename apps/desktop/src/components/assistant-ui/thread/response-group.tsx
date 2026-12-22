@@ -15,6 +15,7 @@ import { ReviewNoteGroup } from './review-note-group'
 import { receiptRows, renderedRowIds, responseKeys, TranscriptRowKeysContext } from './row-keys'
 import {
   finiteSeconds,
+  foldedNotes,
   type LiveWorkFold,
   liveWorkFold,
   LiveWorkSummary,
@@ -264,6 +265,8 @@ export const ResponseMessages = memo(
 export interface StretchWorkFold extends TurnWorkFold {
   /** Set while the turn runs: only its earlier steps are folded. */
   live?: Pick<LiveWorkFold, 'hidden' | 'stepIds'>
+  /** Redesign only: short progress notes folded with the work, per message id. */
+  notes?: Record<string, string[]>
   /** The turn's place in the section, counting every turn with rows: its open state's lasting identity. Live
    *  bubbles and the stored rows that replace them carry different ids, but the same turns in order. */
   ordinal: number
@@ -323,7 +326,7 @@ export function responseTurnWorkFoldSignature(
   ids: readonly string[],
   promptId?: string,
   tail?: string,
-  foldLive = false
+  foldForRedesign = false
 ): string {
   const stretches: { live?: boolean; messages: ThreadMessages[number][]; rows: TurnWorkRow[]; start?: GroupMessage }[] = [
     { messages: [], rows: [], start: promptId ? messageById(messages, promptId) : undefined }
@@ -345,7 +348,7 @@ export function responseTurnWorkFoldSignature(
     const running = id === tail || message.status?.type === 'running'
 
     // Live, nothing folds in classic: every thought and tool call stays its own row.
-    if (running && !foldLive) {
+    if (running && !foldForRedesign) {
       return ''
     }
 
@@ -365,8 +368,16 @@ export function responseTurnWorkFoldSignature(
   const folds: StretchWorkFold[] = stretches
     .filter(({ rows }) => rows.length)
     .flatMap(({ live, messages: own, rows, start }, ordinal): StretchWorkFold[] => {
+      const parts = () => own.map(({ content, id }) => ({ id, parts: Array.isArray(content) ? content : [] }))
+
+      const withNotes = (fold: StretchWorkFold): StretchWorkFold => {
+        const notes = foldForRedesign ? foldedNotes(parts(), fold.cutoffs) : {}
+
+        return Object.keys(notes).length ? { ...fold, notes } : fold
+      }
+
       if (live) {
-        const fold = liveWorkFold(own.map(({ content, id }) => ({ id, parts: Array.isArray(content) ? content : [] })))
+        const fold = liveWorkFold(parts())
 
         if (!fold) {
           return []
@@ -375,13 +386,21 @@ export function responseTurnWorkFoldSignature(
         const { cutoffs, hidden, lateAfter, stepIds } = fold
 
         return [
-          { actions: [], cutoffs, lateAfter, live: { hidden, stepIds }, ordinal, startId: rows[0]!.id, userDevice: false }
+          withNotes({
+            actions: [],
+            cutoffs,
+            lateAfter,
+            live: { hidden, stepIds },
+            ordinal,
+            startId: rows[0]!.id,
+            userDevice: false
+          })
         ]
       }
 
       const fold = turnWorkFold(rows, finiteSeconds(start?.metadata?.custom?.timelineTimestamp))
 
-      return fold ? [{ ...fold, ordinal, startId: rows[0]!.id }] : []
+      return fold ? [withNotes({ ...fold, ordinal, startId: rows[0]!.id })] : []
     })
 
   return folds.length ? JSON.stringify(folds) : ''
@@ -396,7 +415,7 @@ export function responseTurnWorkFoldSignature(
 function useTurnWorkFolds(
   ids: readonly string[],
   promptId: string | undefined,
-  foldLive: boolean
+  foldForRedesign: boolean
 ): readonly StretchWorkFold[] {
   const signature = useAuiState(s =>
     responseTurnWorkFoldSignature(
@@ -404,7 +423,7 @@ function useTurnWorkFolds(
       ids,
       promptId,
       s.thread.isRunning ? s.thread.messages.at(-1)?.id : undefined,
-      foldLive
+      foldForRedesign
     )
   )
 
@@ -433,6 +452,7 @@ const BoundTurnWorkSummary = memo(function BoundTurnWorkSummary({
       action={fold.actions.length === 1 ? fold.actions[0] : undefined}
       actions={fold.actions}
       durationS={fold.durationS}
+      hasNotes={Boolean(fold.notes)}
       onToggle={onToggle}
       open={open}
       userDevice={fold.userDevice}
@@ -524,6 +544,7 @@ function TurnWorkSection({
           cutoffs: Object.assign({}, ...closed.map(fold => fold.cutoffs)),
           folded: closed.length > 0,
           lateAfter: Object.assign({}, ...closed.map(fold => fold.lateAfter)),
+          notes: Object.assign({}, ...closed.map(fold => fold.notes)),
           summaryOwned
         }
       : null

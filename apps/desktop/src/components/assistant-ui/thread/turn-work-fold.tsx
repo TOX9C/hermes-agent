@@ -24,9 +24,10 @@ import { $subagentsBySession } from '@/store/subagents'
  * calls fold into a single "Worked for 1m 3s" line above the answer; opening it
  * brings the rows back, and each row still opens onto its command and output.
  *
- * Prose never folds. Anything the agent wrote for the user (a report before a
- * last check, a note between two calls) stays in view where it was written; the
- * cutoffs below only ever hide thoughts and tool rows.
+ * A report never folds. Anything substantial the agent wrote for the user stays in
+ * view where it was written; the cutoffs below only ever hide thoughts and tool
+ * rows. The redesign also folds short progress notes ("checking the logs now")
+ * once the agent has written something newer (`foldedNotes`).
  *
  * "Work" is everything up to the turn's last thought or tool call, across every
  * bubble the turn spans (the live view spreads one turn over several bubbles,
@@ -170,6 +171,43 @@ export function turnWorkFold(rows: readonly TurnWorkRow[], promptAt?: number): n
   }
 }
 
+/** The longest text that still reads as a passing note rather than a report. */
+const NOTE_MAX_CHARS = 320
+/** Several paragraphs, lists, headings, tables, quotes, code, media and links are content to keep, however short. */
+const NOTE_KEEPS_RE = /^\s*(?:[-*+•#>|]|\d+[.)]\s)|\S\s*\n\s*\n\s*\S|```|!\[|MEDIA:|:\/\//m
+
+/** A card that stays in view needs the sentence that introduces it. */
+const keepsCard = (part?: WorkPart): boolean =>
+  part?.type === 'tool-call' && keepsWhenWorkFolded({ result: part.result, toolName: part.toolName ?? '' })
+
+/**
+ * Per message id, the short progress notes the fold takes with the work around them. The turn's
+ * newest text always stays: it is the answer, or what the agent is asking for right now.
+ */
+export function foldedNotes(
+  messages: readonly { id: string; parts: readonly WorkPart[] }[],
+  cutoffs: Readonly<Record<string, number>>
+): Record<string, string[]> {
+  const texts = messages.flatMap(({ id, parts }) =>
+    parts.flatMap(({ text, type }, index) =>
+      type === 'text' && typeof text === 'string' && text.trim()
+        ? [{ explains: keepsCard(parts[index + 1]), id, index, text }]
+        : []
+    )
+  )
+
+  const newest = texts.at(-1)?.text
+  const notes: Record<string, string[]> = {}
+
+  for (const { explains, id, index, text } of texts) {
+    if (!explains && text !== newest && index <= (cutoffs[id] ?? -1) && text.length <= NOTE_MAX_CHARS && !NOTE_KEEPS_RE.test(text)) {
+      ;(notes[id] ??= []).push(text)
+    }
+  }
+
+  return notes
+}
+
 /** Steps of a running turn that keep their own row; the ones before them fold. */
 export const LIVE_STEPS = 3
 
@@ -210,7 +248,12 @@ export function liveWorkFold(
 
   const last = steps[hidden - 1]!
   const cutoffs = Object.fromEntries(
-    messages.map(({ id }, index) => [id, index < last.message ? ALL_PARTS : index === last.message ? last.index : -1])
+    messages.map(({ id, parts }, index) => {
+      // A bubble that ends on the last folded step is folded whole, so it leaves no gap behind.
+      const whole = index === last.message && last.index === parts.length - 1 && index < messages.length - 1
+
+      return [id, index < last.message || whole ? ALL_PARTS : index === last.message ? last.index : -1]
+    })
   )
 
   return {
@@ -489,6 +532,8 @@ type FoldParts = Pick<TurnWorkFold, 'cutoffs' | 'lateAfter'>
 
 interface FoldState extends FoldParts {
   folded: boolean
+  /** Progress notes folded with the work, per message id. */
+  notes: Readonly<Record<string, readonly string[]>>
   /** Tool-call ids whose rows a summary draws itself; their own cards stay hidden. */
   summaryOwned: ReadonlySet<string>
 }
@@ -517,6 +562,13 @@ export function useWorkFolded(messageId: string, index: number): boolean {
   return fold?.folded ? workFolded(fold, messageId, index) : false
 }
 
+/** Whether this text is a progress note folded away right now. */
+export function useNoteFolded(messageId: string, text: string): boolean {
+  const fold = use(TurnWorkFoldContext)
+
+  return Boolean(fold?.folded && fold.notes[messageId]?.includes(text))
+}
+
 /**
  * Marks a bubble that holds nothing but folded work, so it leaves no gap,
  * timestamp or notice behind (styles.css hides a root carrying the mark). A card
@@ -535,7 +587,7 @@ export const FoldedMessageMark = memo(function FoldedMessageMark(): ReactNode {
       s.message.content.some(
         part =>
           (part.type === 'tool-call' && keepsWhenWorkFolded({ result: part.result, toolName: part.toolName })) ||
-          (part.type === 'text' && part.text.trim() !== '')
+          (part.type === 'text' && part.text.trim() !== '' && !fold?.notes[s.message.id]?.includes(part.text))
       )
     )
   })
@@ -602,6 +654,7 @@ export const TurnWorkSummary = memo(function TurnWorkSummary({
   action,
   actions,
   durationS,
+  hasNotes = false,
   onToggle,
   open,
   userDevice
@@ -610,6 +663,8 @@ export const TurnWorkSummary = memo(function TurnWorkSummary({
   action?: TurnWorkAction
   actions: readonly TurnWorkAction[]
   durationS?: number
+  /** Progress notes are folded in here: the line has to show, or nothing could bring them back. */
+  hasNotes?: boolean
   onToggle?: () => void
   open: boolean
   userDevice: boolean
@@ -631,10 +686,16 @@ export const TurnWorkSummary = memo(function TurnWorkSummary({
   if (tasks) {
     const failed = completeTasks < tasks.length
     const label = failed ? copy.tasksFinished(completeTasks, tasks.length) : copy.tasksComplete(tasks.length)
-    const details = tasks.length > 0
+    const details = hasNotes || tasks.length > 0
 
     return (
-      <div className="min-w-0" data-conversation-scaffold="" data-slot="aui_turn-work-summary" data-state="settled">
+      <div
+        className="min-w-0"
+        data-conversation-scaffold=""
+        data-has-notes={hasNotes ? '' : undefined}
+        data-slot="aui_turn-work-summary"
+        data-state="settled"
+      >
         <ScaffoldRow onToggle={details ? onToggle : undefined} open={open}>
           <span className={SCAFFOLD_LABEL_CLASS}>{label}</span>
           {userDevice && <UserDeviceMark />}
@@ -646,10 +707,16 @@ export const TurnWorkSummary = memo(function TurnWorkSummary({
 
   const label = action ? actionLabel(action, copy) : durationS === undefined ? t.assistant.thread.worked : t.assistant.thread.workedFor(formatWorkDuration(durationS))
   const actionDuration = action?.durationS
-  const details = actions.length > 1 || Boolean(action?.hasDetail)
+  const details = hasNotes || actions.length > 1 || Boolean(action?.hasDetail)
 
   return (
-    <div className="min-w-0" data-conversation-scaffold="" data-slot="aui_turn-work-summary" data-state="settled">
+    <div
+        className="min-w-0"
+        data-conversation-scaffold=""
+        data-has-notes={hasNotes ? '' : undefined}
+        data-slot="aui_turn-work-summary"
+        data-state="settled"
+      >
       <ScaffoldRow onToggle={details ? onToggle : undefined} open={open}>
         <span className={SCAFFOLD_LABEL_CLASS}>{label}</span>
         {actionDuration !== undefined && (

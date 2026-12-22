@@ -242,6 +242,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
     />
   )
 
+  const showWorking = portal && busy && !awaitingInput
   const sections: { key: string; node: ReactNode }[] = []
 
   // Billing wall sits at the very top of the stack — it's the most important
@@ -307,7 +308,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
       node: (
         <StatusSection
           collapsedIndicator={
-            hasRunningTodo(group) ? (
+            hasRunningTodo(group) && !showWorking ? (
               <GlyphSpinner
                 ariaLabel={t.statusStack.running}
                 className="text-[0.8rem] leading-none text-muted-foreground/80"
@@ -315,7 +316,8 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
               />
             ) : undefined
           }
-          defaultCollapsed={tasks.groupCollapsed(group.type)}
+          // While it works, the redesign's status line already names the current task, so its list opens on request.
+          defaultCollapsed={(showWorking && group.type === 'todo') || tasks.groupCollapsed(group.type)}
           icon={<Codicon className="text-muted-foreground/70" name={GROUP_ICON[group.type]} size="0.8rem" />}
           label={groupLabel(group, t.statusStack)}
         >
@@ -375,7 +377,6 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
     sections.push({ key: 'preview', node: <div className="status-artifacts">{previewRows}</div> })
   }
 
-  const showWorking = portal && busy && !awaitingInput
   const activeTodoTitle = useMemo(
     () =>
       allGroups
@@ -496,7 +497,7 @@ function StatusTrayCard({ sections }: { sections: { key: string; node: ReactNode
       <div className="min-h-0 overflow-y-auto overscroll-y-contain" data-slot="status-stack-scroll">
         <div className="transition-opacity duration-200 ease-out" data-slot="status-stack-content">
           {sections.map(section => (
-            <div data-slot="status-stack-section" key={section.key}>
+            <div data-section={section.key} data-slot="status-stack-section" key={section.key}>
               {section.node}
             </div>
           ))}

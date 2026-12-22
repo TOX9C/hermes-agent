@@ -64,6 +64,7 @@ export const zhHantAssistant = {
       worked: '已工作',
       workedFor: duration => `工作了 ${duration}`,
       earlierSteps: count => `先前的 ${count} 個步驟`,
+      modelWait: (model, seconds) => `正在等待 ${model} · ${seconds} 秒`,
       turnDuration: duration => `本輪耗時 ${duration}`,
       reviewGroup: count => `${count} 次自我改進回顧`,
       today: time => `今天，${time}`,

@@ -3,13 +3,16 @@ import { atom } from 'nanostores'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 
+import { RowButton } from '@/components/ui/row-button'
 import type { SessionInfo } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { cn } from '@/lib/utils'
+import { $lastRoster } from '@/plugins/hermes-bots/data'
 import { $sessionDotStateById, showsRunningArc } from '@/store/session-dot-state'
 import { $archivedSessions, $archivedSessionsLoading, loadArchivedSessions } from '@/store/sidebar-archive'
 
+import { openSimplifiedAgentChat, simplifiedAgentBot } from '../simplified-bot-chat-row'
 import { agentKey, sessionAgentKey, type SimplifiedAgent } from '../use-simplified-agents'
 
 /** The one agent whose sessions sheet is open, by `agentKey`. One sheet at a time: opening another
@@ -32,6 +35,24 @@ const setSheetDock = (element: HTMLElement | null): void => $sheetDock.set(eleme
 /** A zero-height slot the sheet rises from. Whatever the sidebar places after it stays uncovered. */
 export function AgentSheetDock() {
   return <div className="portal-agent-sheet-dock" data-slot="agent-sheet-dock" ref={setSheetDock} />
+}
+
+/** The agent's own ongoing chat, the one a click on the agent opens. Hermes hides it from every
+ *  session list, so without this row the sheet read "No chats yet" beside an open conversation. */
+function MainChatRow({ agent }: { agent: SimplifiedAgent }) {
+  const { t } = useI18n()
+
+  return (
+    <RowButton
+      className="portal-agent-sheet-main"
+      onClick={() => {
+        openSimplifiedAgentChat(agent, { botMode: true, roster: $lastRoster.get() })
+        closeAgentSheet()
+      }}
+    >
+      {t.simplifiedAgents.mainChat}
+    </RowButton>
+  )
 }
 
 type SheetPage = 'archived' | 'sessions'
@@ -58,6 +79,8 @@ export function AgentSessionsSheet({ agent, owner, sessions, header, renderSessi
   const [page, setPage] = useState<SheetPage>('sessions')
   const archivedAll = useStore($archivedSessions)
   const key = agentKey(agent)
+  const roster = useStore($lastRoster)
+  const hasMainChat = Boolean(simplifiedAgentBot(agent, roster).canonical_session)
   const live = sessions.filter(row => !row.archived)
   const running = useStoreSelector($sessionDotStateById, byId =>
     live.reduce((count, row) => {
@@ -175,9 +198,10 @@ export function AgentSessionsSheet({ agent, owner, sessions, header, renderSessi
       >
         <div className="portal-agent-sheet-page" role="tabpanel">
           {header}
+          {hasMainChat && <MainChatRow agent={agent} />}
           {live.length > 0 ? (
             renderSessions(live, agent)
-          ) : (
+          ) : hasMainChat ? null : (
             <p className="portal-agent-sheet-empty">{t.simplifiedAgents.noChats}</p>
           )}
         </div>

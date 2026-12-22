@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseModelLoadWait, providerWaitText } from './provider-wait'
+import { parseModelLoadWait, parseModelWait, providerWaitText } from './provider-wait'
 
 // The load-notice string is minted by the backend
 // (agent/chat_completion_helpers._managed_local_load_notice) and parsed
@@ -83,5 +83,15 @@ describe('providerWaitText accepts prefill frames', () => {
     const frame = '⚙ processing prompt — 31%'
 
     expect(providerWaitText(frame)).toBe(frame)
+  })
+})
+
+describe('parseModelWait', () => {
+  it('reads the model and the seconds, never the watchdog detail', () => {
+    const tail = '(auto-reconnect: stream stale watchdog in 840s)'
+
+    expect(parseModelWait(`⏳ waiting on codex/gpt-x — 60s waiting for the first stream chunk ${tail}`)).toEqual({ model: 'gpt-x', seconds: 60 })
+    expect(parseModelWait(`⏳ still waiting on m — provider stream open; 75s without substantive model progress ${tail}`)).toEqual({ model: 'm', seconds: 75 })
+    expect(parseModelWait('⚠ no output from provider for 900s — reconnecting...')).toBeNull()
   })
 })

@@ -1069,6 +1069,92 @@
   padding-bottom: 0.25rem;
 }
 
+/* One bar instead of a row per status: what the agent is doing on the left, then tasks, queue,
+   agents and background work as small buttons. An opened one lists its rows above the bar.
+   Banners, goals and file previews keep full rows of their own. The wrappers are flattened
+   (`display: contents`) so every header can share the line while its body takes the full width. */
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-content'] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-section'] {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running']) {
+  display: contents;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running'])
+  :is([data-slot='status-section'], [data-slot='composer-subagents']) {
+  display: contents;
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running']) .status-section-body {
+  order: 1;
+  flex: 0 0 100%;
+  min-width: 0;
+  padding-top: 0.25rem;
+  border-bottom: 1px solid var(--portal-stroke-hairline);
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-section'][data-section='working'] {
+  order: 2;
+  flex: 1 1 10rem;
+  border-top: 0;
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running']) .status-section-header {
+  order: 3;
+  flex: 0 0 auto;
+  min-height: 2.5rem;
+  padding-right: 0;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  [data-slot='composer-status-stack']
+  [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running'])
+  .status-section-trigger {
+  min-height: 1.625rem;
+  margin-inline: 0.125rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  [data-slot='composer-status-stack']
+  [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running'])
+  .status-section-trigger:is(:hover, [aria-expanded='true']) {
+  background: var(--portal-stroke-hairline);
+  color: var(--portal-text-primary);
+}
+
+:root[data-shell='portal']
+  [data-redesigned-composer]
+  [data-slot='status-stack-section']:is([data-section='todo'], [data-section='retained-todo'], [data-section='queue'], [data-section='subagent'], [data-section='background'], [data-section='tasks-running'])
+  .status-section-trigger
+  > :first-child {
+  display: none;
+}
+
+/* Clear the tray's rounded corners. */
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='status-stack-content'] {
+  padding-inline: 0.375rem;
+}
+
+:root[data-shell='portal'] [data-redesigned-composer] [data-slot='composer-working-row'] {
+  padding-inline: 0.5625rem 0.25rem;
+}
+
 /* The rest of a long task list, behind one quiet line under its rows. */
 .status-todo-more {
   display: block;

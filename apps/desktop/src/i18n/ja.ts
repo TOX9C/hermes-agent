@@ -3907,6 +3907,7 @@ export const jaOverrides = {
       worked: '作業しました',
       workedFor: duration => `${duration} 作業`,
       earlierSteps: count => `以前のステップ ${count} 件`,
+      modelWait: (model, seconds) => `${model} を待機中 · ${seconds}秒`,
       turnDuration: duration => `このターンの所要時間: ${duration}`,
       reviewGroup: count => `自己改善レビュー ${count} 件`,
       today: time => `今日 ${time}`,

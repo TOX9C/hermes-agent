@@ -2542,7 +2542,7 @@ body.guest-pointer-lock :is(webview, iframe) {
    read as the answer once the turn settles. Keep the live rows and their
    accessibility state, then remove the settled labels from the reading flow. */
 [data-slot='aui_thinking-disclosure'][data-state='settled'],
-[data-slot='aui_turn-work-summary'][data-state='settled'] {
+[data-slot='aui_turn-work-summary'][data-state='settled']:not([data-has-notes]) {
   display: none;
 }
 

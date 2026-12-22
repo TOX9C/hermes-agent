@@ -58,6 +58,21 @@ function restingSubtitle(
   return appearance === 'card' ? description || fallbackSummary : undefined
 }
 
+/** The Bot Mode bot behind a sidebar agent, with whatever the roster knows about it. */
+export function simplifiedAgentBot(agent: SimplifiedAgent, roster: ReturnType<typeof $lastRoster.get>) {
+  return hydrateRosterBot(
+    {
+      name: agent.profile,
+      connectionId: agent.connectionId ?? undefined,
+      connectionKind: agent.connectionKind,
+      connectionLabel: agent.gateway,
+      targetProfile: agent.targetProfile || agent.profile,
+      sourceScoped: Boolean(agent.connectionId)
+    },
+    roster
+  )
+}
+
 /** Open an agent's conversation the same way clicking its sidebar row does:
  *  in Bot Mode, open the bot's canonical chat (most recent or new); otherwise start a new session. */
 export function openSimplifiedAgentChat(
@@ -67,17 +82,7 @@ export function openSimplifiedAgentChat(
   recordIaAction('ia.session.opened_agent')
 
   if (options.botMode) {
-    const bot = hydrateRosterBot(
-      {
-        name: agent.profile,
-        connectionId: agent.connectionId ?? undefined,
-        connectionKind: agent.connectionKind,
-        connectionLabel: agent.gateway,
-        targetProfile: agent.targetProfile || agent.profile,
-        sourceScoped: Boolean(agent.connectionId)
-      },
-      options.roster
-    )
+    const bot = simplifiedAgentBot(agent, options.roster)
 
     // The toast names the agent as this row does, never by another name the roster holds.
     void openRosterBot(bot, { label: agent.label })
@@ -167,17 +172,7 @@ export const SimplifiedBotChatRow = memo(function SimplifiedBotChatRow({
   const showOrb = appearance !== 'hidden'
   const interaction = useRowOrbInteraction(showOrb)
 
-  const bot = hydrateRosterBot(
-    {
-      name: agent.profile,
-      connectionId: agent.connectionId ?? undefined,
-      connectionKind: agent.connectionKind,
-      connectionLabel: agent.gateway,
-      targetProfile: agent.targetProfile || agent.profile,
-      sourceScoped: Boolean(agent.connectionId)
-    },
-    roster
-  )
+  const bot = simplifiedAgentBot(agent, roster)
 
   const key = botRosterKey(bot)
   const subtitle = summary || restingSubtitle(appearance, count, bot.description, fallbackSummary)

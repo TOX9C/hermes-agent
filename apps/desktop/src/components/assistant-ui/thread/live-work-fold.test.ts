@@ -40,6 +40,24 @@ describe('a running turn', () => {
     expect(fold).toMatchObject({ cutoffs: { a: 0 }, live: { hidden: 1 } })
   })
 
+  it('folds older progress notes with the steps, but never a report, a link or the newest text', () => {
+    const report = 'What I found. '.repeat(40)
+    const list = 'Two problems:\n- the token\n- the scope'
+    const link = 'Approve it at https://example.com/login'
+    const parts = [said('Looking.'), call('t0'), said(report), said(list), said(link), ...calls(4, 'a'), said('Nearly there.')]
+    const [fold] = live([reply('a', parts)])
+    expect(fold!.notes).toEqual({ a: ['Looking.'] })
+
+    // The newest text stays however many steps follow it: it may be what the agent is asking for.
+    expect(live([reply('a', [said('Approve the prompt.'), ...calls(8)])])[0]!.notes).toBeUndefined()
+  })
+
+  it('hides a bubble whole when it ends on the last folded step', () => {
+    const [fold] = live([reply('a', [said('Looking.'), call('t')]), reply('b', [said('Now this.'), ...calls(3, 'b')])])
+
+    expect(fold).toMatchObject({ cutoffs: { a: ALL_PARTS, b: -1 }, notes: { a: ['Looking.'] } })
+  })
+
   it('leaves the turn before a background delivery folded while the next one runs', () => {
     const delivery = { content: [said('done')], id: 'bg', metadata: { custom: { asyncResult: 'done' } }, role: 'system' }
     const folds = live([reply('a', [call('t'), said('ANSWER')]), delivery, reply('b', calls(5))])

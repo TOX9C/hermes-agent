@@ -76,6 +76,8 @@ it('prefers the active in-progress todo title when no tool is drafting', () => {
 
   renderStack()
   expect(screen.getByRole('status', { name: 'Finding clearer images' })).toBeTruthy()
+  // The line names the task, so the list itself waits for a click.
+  expect(screen.getByRole('button', { name: /Tasks 1\/2/ }).getAttribute('aria-expanded')).toBe('false')
 })
 
 it('uses a generated activity label for the latest user prompt when no more specific status exists', async () => {

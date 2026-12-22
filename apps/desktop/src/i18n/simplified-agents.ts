@@ -16,6 +16,7 @@ export interface SimplifiedAgentsCopy {
   showPanel: string
   /** An agent card's second line when nothing else describes it. */
   noChats: string
+  mainChat: string
   chatCount: (count: number) => string
   /** The same line when more chats exist than the list has loaded: a floor ("100+ chats"). */
   chatCountAtLeast: (count: number) => string
@@ -52,6 +53,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'Hide panel',
     showPanel: 'Show panel',
     noChats: 'No chats yet',
+    mainChat: 'Main chat',
     chatCount: n => (n === 1 ? '1 chat' : `${n} chats`),
     chatCountAtLeast: n => `${n}+ chats`,
     showAllChats: n => `Show all (${n})`,
@@ -84,6 +86,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'Masquer le panneau',
     showPanel: 'Afficher le panneau',
     noChats: 'Aucune discussion',
+    mainChat: 'Discussion principale',
     chatCount: n => (n === 1 ? '1 discussion' : `${n} discussions`),
     chatCountAtLeast: n => `${n}+ discussions`,
     showAllChats: n => `Tout afficher (${n})`,
@@ -116,6 +119,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'Seitenleiste ausblenden',
     showPanel: 'Seitenleiste einblenden',
     noChats: 'Noch keine Chats',
+    mainChat: 'Hauptchat',
     chatCount: n => (n === 1 ? '1 Chat' : `${n} Chats`),
     chatCountAtLeast: n => `${n}+ Chats`,
     showAllChats: n => `Alle anzeigen (${n})`,
@@ -148,6 +152,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'Ocultar panel',
     showPanel: 'Mostrar panel',
     noChats: 'Aún no hay chats',
+    mainChat: 'Chat principal',
     chatCount: n => (n === 1 ? '1 chat' : `${n} chats`),
     chatCountAtLeast: n => `${n}+ chats`,
     showAllChats: n => `Mostrar todo (${n})`,
@@ -180,6 +185,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'パネルを隠す',
     showPanel: 'パネルを表示',
     noChats: 'チャットはまだありません',
+    mainChat: 'メインチャット',
     chatCount: n => `${n} 件のチャット`,
     chatCountAtLeast: n => `${n} 件以上のチャット`,
     showAllChats: n => `すべて表示 (${n})`,
@@ -211,6 +217,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: '隐藏面板',
     showPanel: '显示面板',
     noChats: '还没有对话',
+    mainChat: '主对话',
     chatCount: n => `${n} 个对话`,
     chatCountAtLeast: n => `${n}+ 个对话`,
     showAllChats: n => `显示全部 (${n})`,
@@ -242,6 +249,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: '隱藏面板',
     showPanel: '顯示面板',
     noChats: '尚無對話',
+    mainChat: '主要對話',
     chatCount: n => `${n} 個對話`,
     chatCountAtLeast: n => `${n}+ 個對話`,
     showAllChats: n => `顯示全部 (${n})`,
@@ -273,6 +281,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'Скрыть панель',
     showPanel: 'Показать панель',
     noChats: 'Чатов пока нет',
+    mainChat: 'Основной чат',
     chatCount: n => `${n} ${RU_NOUN(n, 'чат', 'чата', 'чатов')}`,
     chatCountAtLeast: n => `${n}+ чатов`,
     showAllChats: n => `Показать все (${n})`,
@@ -304,6 +313,7 @@ export const simplifiedAgentsCopy: Record<BundledLocale, SimplifiedAgentsCopy> =
     hidePanel: 'إخفاء اللوحة',
     showPanel: 'إظهار اللوحة',
     noChats: 'لا توجد محادثات بعد',
+    mainChat: 'المحادثة الرئيسية',
     chatCount: n => (n === 1 ? 'محادثة واحدة' : `${n} محادثات`),
     chatCountAtLeast: n => `أكثر من ${n} محادثة`,
     showAllChats: n => `عرض الكل (${n})`,
