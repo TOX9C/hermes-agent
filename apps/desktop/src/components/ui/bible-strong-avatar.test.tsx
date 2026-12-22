@@ -246,6 +246,19 @@ describe('Bible Strong avatar bridge', () => {
     }
   })
 
+  it('rests in one front-facing pose, whichever pose the idle clip opens on for that agent', () => {
+    const heads = ['atlas', 'default', 'juniper', 'mira', 'otto'].map(profile => {
+      const { container, unmount } = render(<BibleStrongAvatar characterId="cubee" profile={profile} size={34} />)
+      const head = container.querySelector('[data-part="head"]')?.getAttribute('d')
+      unmount()
+
+      return head
+    })
+
+    expect(heads[0]).toBeTruthy()
+    expect(new Set(heads).size).toBe(1)
+  })
+
   it('never moves a still picture of a character', () => {
     const raf = installFrameStub()
 

@@ -1,4 +1,4 @@
-import { type AvatarCharacter, characterOf, type GestureName, stateNames } from '@bible-strong/avatar-core'
+import { type AvatarCharacter, characterOf, type FreePose, type GestureName, stateNames } from '@bible-strong/avatar-core'
 import { Avatar, type AvatarHandle } from '@bible-strong/avatar-react'
 import {
   type CSSProperties,
@@ -248,11 +248,13 @@ export interface BibleStrongAvatarProps {
 }
 
 const FACING_FRONT = [0, 0] as const
+/** Held at rest: some characters' idle clips open on a tilted, sideways glance. */
+const REST_POSE: FreePose = { position: [0, 0], rotation: [0, 0, 0] }
 
 /**
  * Brings a face to rest instead of stopping it mid-glance. The runtime's `paused` holds whatever
  * frame it is on, which can be eyes at the edge of the head, so when motion ends the face first
- * turns to the front, then a new epoch remounts the renderer on the character's opening pose.
+ * turns to the front, then a new epoch remounts the renderer on `REST_POSE`.
  */
 function useRestingFace(moving: boolean): { epoch: number; settling: boolean } {
   const [state, setState] = useState({ epoch: 0, moving, settling: false })
@@ -413,6 +415,7 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
           key={rest.epoch}
           lookAt={rest.settling ? FACING_FRONT : null}
           paused={!motionEnabled && !rest.settling}
+          pose={!motionEnabled && !rest.settling ? REST_POSE : undefined}
           ref={avatarRef}
           seed={seed}
           size={size}
