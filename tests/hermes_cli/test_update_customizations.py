@@ -12,7 +12,10 @@ import pytest
 from hermes_cli import update_cmd
 from hermes_cli.update_customizations import (
     ParkedBranchStrategy,
+    PreflightStatus,
+    main,
     parse_parked_branch_strategy,
+    preflight_update,
     rehearse_custom_branch_merge,
 )
 
@@ -152,3 +155,53 @@ def test_conflicting_custom_branch_update_stops_before_mutation_and_writes_repor
     assert "conflicting personal patch" in md_text
     assert (tmp_path / "logs" / "update_conflicts" / "latest-conflict.md").read_text(encoding="utf-8") == md_text
     assert (tmp_path / "logs" / "update_conflicts" / "latest-conflict.json").exists()
+
+
+def _tree(repo: Path) -> tuple[str, str]:
+    return _git(repo, "rev-parse", "HEAD").stdout, _git(repo, "status", "--porcelain").stdout
+
+
+def test_background_preflight_reports_a_clean_update(custom_branch_repo: Path, tmp_path: Path) -> None:
+    result = preflight_update(GIT, custom_branch_repo, hermes_root=tmp_path, fetch=False)
+
+    assert result.status is PreflightStatus.CLEAN
+    assert (result.branch, result.behind) == ("custom", 1)
+    assert result.target_sha == _git(custom_branch_repo, "rev-parse", "main").stdout.strip()
+
+
+def test_background_preflight_never_updates_over_uncommitted_work(custom_branch_repo: Path, tmp_path: Path) -> None:
+    (custom_branch_repo / "custom.txt").write_text("half-finished\n", encoding="utf-8")
+    (custom_branch_repo / "scratch.txt").write_text("untracked files do not hold an update back\n", encoding="utf-8")
+
+    result = preflight_update(GIT, custom_branch_repo, hermes_root=tmp_path, fetch=False)
+
+    assert result.status is PreflightStatus.DIRTY
+    assert result.paths == ("custom.txt",)
+
+
+def test_background_preflight_writes_the_log_to_hand_over_and_leaves_the_tree_alone(
+    custom_branch_repo: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str],
+) -> None:
+    (custom_branch_repo / "shared.txt").write_text("mine\n", encoding="utf-8")
+    _git(custom_branch_repo, "commit", "-qam", "mine")
+    before = _tree(custom_branch_repo)
+
+    assert main(["--repo", str(custom_branch_repo), "--hermes-root", str(tmp_path), "--no-fetch"]) == 0
+
+    answer = json.loads(capsys.readouterr().out)
+    assert answer["status"] == "conflict"
+    assert answer["paths"] == ["shared.txt"]
+    assert "shared.txt" in Path(answer["report_path"]).read_text(encoding="utf-8")
+    assert _tree(custom_branch_repo) == before
+
+
+def test_background_preflight_is_quiet_when_current_and_reports_a_failed_fetch(
+    custom_branch_repo: Path, tmp_path: Path,
+) -> None:
+    offline = preflight_update(GIT, custom_branch_repo, hermes_root=tmp_path)
+    assert offline.status is PreflightStatus.ERROR
+    assert offline.message
+
+    _git(custom_branch_repo, "merge", "-q", "--no-edit", "main")
+    current = preflight_update(GIT, custom_branch_repo, hermes_root=tmp_path, fetch=False)
+    assert (current.status, current.behind) == (PreflightStatus.UP_TO_DATE, 0)

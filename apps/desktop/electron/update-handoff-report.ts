@@ -2,10 +2,11 @@
 
 import path from 'node:path'
 
-import type { Dialog, Shell } from 'electron'
+import type { Clipboard, Dialog, Shell } from 'electron'
 
 import { type HandoffResult, readAndConsumeHandoffResult, type ReleaseHolder } from './handoff-result'
 import { closableReleaseHolders } from './release-holder-consent'
+import { type UpdateFailureLog, writeUpdateFailureLog } from './update-failure-log'
 import { explainUpdateStop, readStoppedRun } from './update-stop-remedy'
 
 export interface HandoffReportHost {
@@ -16,7 +17,10 @@ export interface HandoffReportHost {
   expectedRunId: string | null
   log: (line: string) => void
   dialog: Pick<Dialog, 'showMessageBox'>
-  shell: Pick<Shell, 'showItemInFolder'>
+  shell: Pick<Shell, 'openPath' | 'showItemInFolder'>
+  clipboard: Pick<Clipboard, 'writeText'>
+  /** The checkout the update was changing. */
+  repository: string
   /** The menu's open-updates path (queued until the renderer is ready). */
   openUpdates: () => void
   /** The user consented to closing these programs: record it and run the update again. */
@@ -96,6 +100,27 @@ export function reportHandoffResult(host: HandoffReportHost): void {
   }
 }
 
+/** The failure as one file an agent can read; the raw hand-off log stands in if it cannot be saved. */
+function saveFailureLog(
+  host: HandoffReportHost,
+  result: HandoffResult,
+  stopClass: string | null
+): UpdateFailureLog | null {
+  try {
+    return writeUpdateFailureLog(host.hermesHome, {
+      exitCode: result.exitCode,
+      message: result.message,
+      repository: host.repository,
+      runId: result.runId,
+      stopClass
+    })
+  } catch (error) {
+    host.log(`[updates] could not save the update failure log: ${(error as Error).message}`)
+
+    return null
+  }
+}
+
 /** A failed run: name the stop its own receipt recorded, and offer the way out that stop has. */
 function reportFailedHandoff(host: HandoffReportHost, result: HandoffResult): void {
   // The run's own receipt names the stop the updater took (it is written
@@ -104,6 +129,8 @@ function reportFailedHandoff(host: HandoffReportHost, result: HandoffResult): vo
   const stop: ReturnType<typeof readStoppedRun> = readStoppedRun(host.hermesHome, result.runId)
   const explained: ReturnType<typeof explainUpdateStop> = explainUpdateStop(stop?.stopClass ?? null)
   const handoffLogPath = path.join(host.hermesHome, 'logs', 'desktop-update-handoff.log')
+  const failureLog = saveFailureLog(host, result, stop?.stopClass ?? null)
+  const logLine = failureLog ? `\n\nSaved for an agent: ${failureLog.path}` : ''
 
   host.log(
     `[updates] detached update FAILED (exit ${result.exitCode}): ${result.message}` +
@@ -121,11 +148,11 @@ function reportFailedHandoff(host: HandoffReportHost, result: HandoffResult): vo
       detail:
         explained === null
           ? "You're still on the previous version and can keep using it. Try the update again, or open the update log to report the problem.\n\n" +
-            `Details: ${result.message}`
-          : `${explained.detail}\n\nDetails: ${result.message}`,
+            `Details: ${result.message}${logLine}`
+          : `${explained.detail}\n\nDetails: ${result.message}${logLine}`,
       // A refusal is not retried: the same offer fails the same way. Its way
       // out is the channel the update settings own, so lead with that.
-      buttons: explained === null ? ['Try again', 'Open log', 'Close'] : ['Update settings', 'Open log', 'Close'],
+      buttons: [explained === null ? 'Try again' : 'Update settings', 'Open log', 'Close', 'Copy for an agent'],
       defaultId: 0,
       cancelId: 2,
       noLink: true
@@ -134,7 +161,13 @@ function reportFailedHandoff(host: HandoffReportHost, result: HandoffResult): vo
       if (response === 0) {
         host.openUpdates()
       } else if (response === 1) {
-        host.shell.showItemInFolder(handoffLogPath)
+        if (failureLog) {
+          void host.shell.openPath(failureLog.path)
+        } else {
+          host.shell.showItemInFolder(handoffLogPath)
+        }
+      } else if (response === 3) {
+        void host.clipboard.writeText(failureLog?.prompt ?? result.message)
       }
     })
 }

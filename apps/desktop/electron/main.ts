@@ -74,6 +74,7 @@ import {
 } from './app-version'
 import { installApplicationMenuAfterFirstWindow } from './application-menu-startup'
 import { registerArchiveUndoShortcut } from './archive-undo-shortcut'
+import { registerAutoUpdateIpc } from './auto-update-ipc'
 import { joinBackendApiUrl } from './backend-api-url'
 import { stopBackendChild as stopBackendChildImpl, waitForBackendExit } from './backend-child'
 import {
@@ -2732,6 +2733,8 @@ async function waitForUpdateToFinish() {
     log: rememberLog,
     dialog,
     shell,
+    clipboard,
+    repository: resolveUpdateRoot(),
     openUpdates: sendOpenUpdatesRequested,
     closeHoldersAndRetry: releaseHolderRetry({ isWindows: IS_WINDOWS, resolveUpdateRoot, applyUpdates, log: rememberLog })
   })
@@ -16358,6 +16361,18 @@ ipcMain.handle('hermes:updates:channel:set', async (_event, name: unknown): Prom
   return strategy.check({ force: true, setChannel: sourceChannelName(name) })
 })
 registerPrestageIpc(ipcMain, prestageController, resolvePackagedUpdateStrategy)
+registerAutoUpdateIpc(ipcMain, {
+  git: () => resolveGitBinary() ?? 'git',
+  hermesHome: HERMES_HOME,
+  log: rememberLog,
+  powerMonitor,
+  repository: () => {
+    const root = resolveUpdateRoot()
+
+    return isGitCheckout(root) ? root : null
+  },
+  shell
+})
 
 function resolveHermesVersion(scope: { connectionId?: string; profile?: string } = {}): Promise<string> {
   return resolveGatewayVersion(path => handleHermesApiRequest({ ...scope, path, timeoutMs: 5000 }))

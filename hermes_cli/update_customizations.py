@@ -3,15 +3,20 @@
 This module keeps Git's text interface at the boundary. The updater receives a typed
 rehearsal result and decides how to present it, while this module owns the durable
 machine-readable JSON and agent-ready Markdown conflict reports.
+
+``python -m hermes_cli.update_customizations`` answers the Desktop's automatic updater: is there
+an update for this custom branch, and would it merge cleanly right now?
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
 import shlex
 import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
@@ -281,6 +286,79 @@ def format_conflict_markdown(report: CustomBranchConflictReport) -> str:
     return "\n".join(lines)
 
 
+class PreflightStatus(str, Enum):
+    """What the automatic updater may do with this checkout right now."""
+
+    CLEAN = "clean"
+    CONFLICT = "conflict"
+    DIRTY = "dirty"
+    ERROR = "error"
+    UP_TO_DATE = "up_to_date"
+
+
+@dataclass(frozen=True)
+class UpdatePreflight:
+    """One answer for the Desktop: nothing here has changed the checkout."""
+
+    status: PreflightStatus
+    branch: str = ""
+    target_sha: str = ""
+    behind: int = 0
+    paths: tuple[str, ...] = ()
+    report_path: str = ""
+    message: str = ""
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "status": self.status.value,
+            "branch": self.branch,
+            "target_sha": self.target_sha,
+            "behind": self.behind,
+            "paths": list(self.paths),
+            "report_path": self.report_path,
+            "message": self.message,
+        }
+
+
+def preflight_update(
+    git_cmd: list[str], cwd: Path, *, hermes_root: Path, branch: str = "main", fetch: bool = True,
+) -> UpdatePreflight:
+    """Fetch the latest upstream commit and say whether it can be merged unattended.
+
+    A dirty tree is its own answer: ``hermes update`` would stash and restore that work, which is
+    fine when someone asked for the update and is watching, but not in the background while an
+    agent may be halfway through editing those files.
+    """
+    current_branch = _git_stdout(git_cmd, cwd, ["branch", "--show-current"]) or "HEAD"
+    if fetch:
+        fetched = subprocess.run(
+            [*git_cmd, "fetch", "--quiet", "origin", branch], cwd=cwd, capture_output=True, text=True, check=False)
+        if fetched.returncode != 0:
+            return UpdatePreflight(
+                PreflightStatus.ERROR, branch=current_branch,
+                message=(fetched.stderr or "git fetch failed").strip())
+
+    target_ref = f"origin/{branch}"
+    target_sha = _git_stdout(git_cmd, cwd, ["rev-parse", "-q", "--verify", f"{target_ref}^{{commit}}"])
+    behind = int(_git_stdout(git_cmd, cwd, ["rev-list", "--count", f"HEAD..{target_ref}"]) or 0)
+    known = {"branch": current_branch, "target_sha": target_sha, "behind": behind}
+    if target_sha and behind == 0:
+        return UpdatePreflight(PreflightStatus.UP_TO_DATE, **known)
+
+    rehearsal = rehearse_custom_branch_merge(git_cmd, cwd, current_branch=current_branch, target_ref=target_ref)
+    if rehearsal.git_error:
+        return UpdatePreflight(PreflightStatus.ERROR, **known, message=rehearsal.git_error)
+    if rehearsal.has_conflicts:
+        report = write_conflict_report(rehearsal, hermes_root=hermes_root).with_suffix(".md")
+        return UpdatePreflight(
+            PreflightStatus.CONFLICT, **known, paths=rehearsal.conflicting_paths, report_path=str(report))
+
+    dirty = _git_lines(git_cmd, cwd, ["diff", "--name-only", "HEAD"])
+    if dirty:
+        return UpdatePreflight(PreflightStatus.DIRTY, **known, paths=dirty)
+    return UpdatePreflight(PreflightStatus.CLEAN, **known)
+
+
 def _collect_conflict_contexts(
     git_cmd: list[str],
     cwd: Path,
@@ -336,3 +414,21 @@ def _merge_tree_paths(output: str) -> tuple[str, ...]:
     if records and re.fullmatch(r"[0-9a-fA-F]{40,64}", records[0].strip()):
         records = records[1:]
     return tuple(sorted({path for path in records if path}))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check whether an update merges cleanly into this checkout.")
+    parser.add_argument("--repo", type=Path, required=True)
+    parser.add_argument("--hermes-root", type=Path, required=True)
+    parser.add_argument("--git", default="git")
+    parser.add_argument("--branch", default="main")
+    parser.add_argument("--no-fetch", action="store_true")
+    args = parser.parse_args(argv)
+    result = preflight_update(
+        [args.git], args.repo, hermes_root=args.hermes_root, branch=args.branch, fetch=not args.no_fetch)
+    print(json.dumps(result.as_dict()))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

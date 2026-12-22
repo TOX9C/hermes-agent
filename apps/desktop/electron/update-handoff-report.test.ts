@@ -27,7 +27,9 @@ function reportFor(
         return { response: 2, checkboxChecked: false }
       }
     },
-    shell: { showItemInFolder: () => undefined },
+    shell: { openPath: async () => '', showItemInFolder: () => undefined },
+    clipboard: { writeText: async () => undefined },
+    repository: '/repo',
     openUpdates: () => undefined
   })
 
@@ -185,7 +187,9 @@ function failedReport(home: string, runId: string, stopClass: string | null): { 
         return { response: 2, checkboxChecked: false }
       }
     },
-    shell: { showItemInFolder: () => undefined },
+    shell: { openPath: async () => '', showItemInFolder: () => undefined },
+    clipboard: { writeText: async () => undefined },
+    repository: '/repo',
     openUpdates: () => undefined
   })
 
@@ -200,7 +204,7 @@ test('a failed run the receipt explains names its stop instead of the bare exit 
   assert.match(dialogs[0].message, /kept your install/)
   assert.match(dialogs[0].detail, /--set-channel main/)
   assert.match(dialogs[0].detail, /Details: Update failed \(exit 1\)/, 'the raw message stays visible')
-  assert.deepEqual(dialogs[0].buttons, ['Update settings', 'Open log', 'Close'], 'a refusal is not retried')
+  assert.deepEqual(dialogs[0].buttons, ['Update settings', 'Open log', 'Close', 'Copy for an agent'], 'a refusal is not retried')
   assert.ok(
     lines.some(line => line.includes('detached update FAILED (exit 1)') && line.includes('stop_class downgrade_refused')),
     lines.join('\n')
@@ -213,9 +217,21 @@ test('a failed run with no receipt keeps the generic retry dialog', () => {
 
   assert.equal(dialogs.length, 1)
   assert.equal(dialogs[0].message, "Hermes couldn't finish updating")
-  assert.deepEqual(dialogs[0].buttons, ['Try again', 'Open log', 'Close'])
+  assert.deepEqual(dialogs[0].buttons, ['Try again', 'Open log', 'Close', 'Copy for an agent'])
   assert.ok(
     lines.some(line => line.includes('detached update FAILED (exit 1)') && !line.includes('stop_class')),
     lines.join('\n')
   )
+})
+
+test('a failed run is saved for an agent, and copying hands over the request that names the log', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'handoff-report-'))
+  const { dialogs } = failedReport(home, 'run-plain', null)
+  const directory = path.join(home, 'logs', 'update_failures')
+  const [saved] = fs.readdirSync(directory)
+  const text = fs.readFileSync(path.join(directory, saved), 'utf8')
+
+  assert.match(dialogs[0].detail, new RegExp(saved))
+  assert.match(text, /Update failed \(exit 1\)/)
+  assert.match(text, /\/repo/)
 })

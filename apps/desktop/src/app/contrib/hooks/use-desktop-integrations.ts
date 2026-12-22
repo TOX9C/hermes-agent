@@ -10,6 +10,7 @@ import { sessionWindowKey } from '@/lib/browser-window'
 import { resolveDeepLinkAction } from '@/lib/deeplink-routes'
 import { pathFromHermesDeepLink, resolveHermesOpenPath } from '@/lib/hermes-open-target'
 import { storedSessionIdForNotification } from '@/lib/session-ids'
+import { startAutoUpdate, stopAutoUpdate } from '@/store/auto-update'
 import { recordAction } from '@/store/desktop-metrics'
 import { $fleetRoster } from '@/store/fleet-roster'
 import {
@@ -348,6 +349,12 @@ export function useDesktopIntegrations({
   // process's "open updates" menu request.
   useEffect(() => {
     startUpdatePoller()
+
+    // One window decides when the app restarts.
+    if (!isSecondaryWindow() && !isBrowserWindow()) {
+      startAutoUpdate()
+    }
+
     // Background MCP health: HTTP/SSE servers only (never spawns stdio),
     // notifies on transitions into needs-auth/error with a Sign in action.
     startMcpHealthChecker()
@@ -361,6 +368,7 @@ export function useDesktopIntegrations({
     return () => {
       unsubscribe?.()
       stopUpdatePoller()
+      stopAutoUpdate()
       stopMcpHealthChecker()
     }
   }, [])

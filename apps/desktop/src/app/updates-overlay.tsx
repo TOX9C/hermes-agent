@@ -50,6 +50,7 @@ import {
 import { BackendUpdateWaitingView } from './backend-update-wait-panel'
 import { DiscontinuedNotice } from './retirement-view'
 import { UpdateErrorReport } from './update-error-report'
+import { UpdateFailureHandoff } from './update-failure-handoff'
 import { UpdatesOverlayIdleView } from './updates-overlay-idle'
 import { PortalUpdateApplying, updatesDialogClass } from './updates-portal-views'
 
@@ -170,6 +171,7 @@ function OverlayBody({
         message={apply.message}
         onDismiss={onClose}
         onRetry={onInstall}
+        savesLog={target === 'client'}
       />
     )
   }
@@ -506,12 +508,15 @@ function ErrorView({
   log,
   message,
   onDismiss,
-  onRetry
+  onRetry,
+  savesLog
 }: {
   log: readonly string[]
   message: string
   onDismiss: () => void
   onRetry: () => void
+  /** This computer's own update: its failure can be handed to an agent here. */
+  savesLog: boolean
 }) {
   const { t } = useI18n()
   const u = t.updates
@@ -534,6 +539,7 @@ function ErrorView({
           {u.tryAgain}
         </Button>
       </div>
+      {savesLog && <UpdateFailureHandoff message={message || u.errorBody} />}
       <UpdateErrorReport log={log} message={message || u.errorBody} />
     </ErrorState>
   )

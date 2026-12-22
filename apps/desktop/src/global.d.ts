@@ -892,6 +892,11 @@ declare global {
         /** `sent` deletes the claimed record; false keeps it for the next attach. */
         ackPendingRun?: (sent: boolean) => Promise<void>
         onPendingRun?: (callback: () => void) => () => void
+        /** Would the newest upstream commit merge cleanly into this checkout, and is anyone here? */
+        autoPreflight?: () => Promise<AutoUpdatePreflight>
+        /** Save a failure Hermes survived as one file an agent can read. */
+        writeFailureLog?: (message: string) => Promise<UpdateLog>
+        openFailureLog?: (path: string) => Promise<{ ok: boolean }>
       }
       desktopMetrics?: {
         /** Mirror this window's focused profile and its opt-in; false deletes that profile's pending crashes. */
@@ -1103,6 +1108,25 @@ export type DesktopUpdatePrestageState = 'idle' | 'staging' | 'ready' | 'failed'
 export interface DesktopUpdatePrestagePreference {
   enabled: boolean
   supported: boolean
+}
+
+/** A saved update problem, and the request to paste into an agent with it. */
+export interface UpdateLog {
+  path: string
+  prompt: string
+}
+
+export interface AutoUpdatePreflight {
+  status: 'clean' | 'conflict' | 'dirty' | 'error' | 'unsupported' | 'up_to_date'
+  branch: string
+  behind: number
+  targetSha: string
+  /** Conflicting files, or the uncommitted ones that hold the update back. */
+  paths: string[]
+  message: string
+  /** Seconds since the last key press or pointer move anywhere on this computer. */
+  idleSeconds: number
+  log: UpdateLog | null
 }
 
 export interface DesktopUpdateStatusPatch {

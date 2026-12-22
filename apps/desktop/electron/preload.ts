@@ -859,7 +859,10 @@ contextBridge.exposeInMainWorld('hermesDesktop', {
       ipcRenderer.on('hermes:updates:metric:pending', listener)
 
       return () => ipcRenderer.removeListener('hermes:updates:metric:pending', listener)
-    }
+    },
+    autoPreflight: () => ipcRenderer.invoke('hermes:updates:auto:preflight'),
+    writeFailureLog: message => ipcRenderer.invoke('hermes:updates:failure:write', message),
+    openFailureLog: path => ipcRenderer.invoke('hermes:updates:failure:open', path)
   },
   desktopMetrics: {
     setEnabled: (on, profile) => ipcRenderer.invoke('hermes:desktop-metrics:set-enabled', on, profile),

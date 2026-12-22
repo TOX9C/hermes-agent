@@ -51,7 +51,9 @@ async function reportWithAnswer(home: string, response: number) {
         return { response, checkboxChecked: false }
       }
     },
-    shell: { showItemInFolder: () => undefined },
+    shell: { openPath: async () => '', showItemInFolder: () => undefined },
+    clipboard: { writeText: async () => undefined },
+    repository: '/repo',
     openUpdates: () => undefined,
     closeHoldersAndRetry: holders => consented.push(holders)
   })

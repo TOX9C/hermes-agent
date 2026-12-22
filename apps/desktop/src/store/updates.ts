@@ -403,8 +403,8 @@ export function maybeNotifyUpdateAvailable(status: DesktopUpdateStatus | null, t
     return
   }
 
-  // Custom local branches (e.g. perf/my-hermes-build) manage updates from the CLI
-  // via conflict-safe merge rehearsal; suppress the bottom-right in-app toast.
+  // Custom local branches (e.g. perf/my-hermes-build) are kept current by the automatic updater
+  // (store/auto-update.ts), which rehearses the merge first and gives its own notice.
   if (status.branch && status.branch !== 'main' && status.branch !== 'master') {
     return
   }
