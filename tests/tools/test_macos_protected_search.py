@@ -6,6 +6,7 @@ import pytest
 
 from tools.builtin.files import search as file_search
 from terminal_backends.local import LocalEnvironment
+from tools.builtin.files.models import ExecuteResult
 from tools.builtin.files.operations import ShellFileOperations
 from tools.builtin.files.search import _macos_protected_search_exclusions
 
@@ -194,3 +195,70 @@ def test_real_ripgrep_does_not_descend_into_protected_folder(tmp_path, monkeypat
     paths = [match.path for match in result.matches]
     assert any("visible.txt" in path for path in paths)
     assert all("protected.txt" not in path for path in paths)
+
+
+@pytest.mark.platforms("macos")
+@pytest.mark.parametrize("session_dir, root", [(".", "."), (".", "{home}"), ("work", "{home}"), ("work", "..")])
+@pytest.mark.parametrize("target", ["content", "files"])
+def test_broad_search_skips_protected_folders_and_network_mounts_from_any_session_dir(
+        tmp_path, monkeypatch, session_dir, root, target):
+    """The skip follows the searched root, not the session directory, whose own ``Downloads`` stays visible."""
+    home = tmp_path / "Users" / "alice"
+    for folder in ("Downloads", "Containers [vm]", "work/Downloads"):
+        (home / folder / "needle_dir").mkdir(parents=True)
+        (home / folder / "needle.txt").write_text("needle")
+    monkeypatch.setattr(file_search, "_HOME", str(home))
+    monkeypatch.setattr(file_search, "network_mounts", lambda: [str(home / "Containers [vm]")])
+    ops = ShellFileOperations(LocalEnvironment(cwd=str(home / session_dir)))
+
+    result = ops.search("needle" if target == "content" else "needle*", path=root.format(home=home), target=target)
+
+    found = {str((home / session_dir / p).resolve().relative_to(home.resolve()))
+             for p in (result.files if target == "files" else [m.path for m in result.matches])}
+    assert found == {"work/Downloads/needle.txt"} | ({"work/Downloads/needle_dir"} if target == "files" else set())
+    assert "Skipped network mounts during broad search: Containers [vm]" in result.warning
+
+    direct = ops.search("needle", path=str(home / "Containers [vm]"), target="content")
+    assert len(direct.matches) == 1
+
+
+def test_mount_holding_the_home_folder_is_searched(tmp_path, monkeypatch):
+    home = tmp_path / "Users" / "alice"
+    monkeypatch.setattr(file_search, "network_mounts", lambda: [str(home), str(home / "nas")])
+
+    exclusions = _macos_protected_search_exclusions(
+        str(tmp_path / "Users"), cwd=str(tmp_path), home=str(home), platform="darwin")
+
+    assert "alice" not in exclusions
+    assert "alice/nas" in exclusions
+
+
+@pytest.mark.platforms("macos")
+def test_zero_match_hints_do_not_enter_skipped_folders(tmp_path, monkeypatch):
+    home = tmp_path / "Users" / "alice"
+    (home / "Downloads").mkdir(parents=True)
+    (home / "Downloads" / "secret.txt").write_text("NEEDLE")
+    monkeypatch.setattr(file_search, "_HOME", str(home))
+    monkeypatch.setattr(file_search, "network_mounts", list)
+    ops = ShellFileOperations(LocalEnvironment(cwd=str(home)))
+
+    result = ops.search("needle", path=str(home), target="content")
+
+    assert "secret.txt" not in result.warning
+
+
+def test_zero_match_hints_share_one_time_allowance(tmp_path, monkeypatch):
+    """A root too large for the first hint scan is not walked again for the others."""
+    ops = ShellFileOperations(LocalEnvironment(cwd=str(tmp_path)))
+    probes = []
+
+    def timed_out(words, *args, timeout, **kwargs):
+        probes.append(timeout)
+        return ExecuteResult(stdout="", exit_code=124)
+
+    monkeypatch.setattr(ops.searcher, "_run_rg_bounded", timed_out)
+
+    hint = ops.searcher._zero_match_probe("needle.x", str(tmp_path), None)
+
+    assert len(probes) == 1
+    assert "too large" in hint

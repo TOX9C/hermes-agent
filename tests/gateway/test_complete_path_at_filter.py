@@ -24,6 +24,7 @@ from pathlib import Path
 
 import pytest
 
+from hermes_platform.host import facts
 from tui_gateway import server
 
 
@@ -293,6 +294,21 @@ def test_fuzzy_finds_top_level_entries_outside_a_git_repo(tmp_path, monkeypatch)
     (tmp_path / "Desktop" / "note.txt").write_text("x")
 
     assert "@folder:Desktop/" in [t for t, _, _ in _items("@Desktop")]
+
+
+def test_fuzzy_list_is_not_filled_by_a_network_mount(tmp_path, monkeypatch):
+    """A container or NAS mount below the workspace must not use up the file cap."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(server, "_FUZZY_CACHE_MAX_FILES", 5)
+    monkeypatch.setattr(facts, "network_mounts", lambda: [str(tmp_path / "mount")])
+    for folder in ("mount", "projects"):
+        (tmp_path / folder).mkdir()
+    for i in range(40):
+        (tmp_path / "mount" / f"f{i:03d}.txt").write_text("x")
+    (tmp_path / "projects" / "wanted.txt").write_text("x")
+    server._fuzzy_cache.clear()
+
+    assert server._list_repo_files(str(tmp_path)) == ["projects/wanted.txt"]
 
 
 # ── Leading slash is a separator, not necessarily an absolute path ───────

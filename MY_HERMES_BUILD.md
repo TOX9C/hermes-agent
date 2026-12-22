@@ -35,6 +35,7 @@
 - **Working characters:** the shared frame loop in `patches/@bible-strong__avatar-react@1.3.0.patch` sleeps between frames while a face only shows "working". Keep continuous CSS animations out of the working row: each one redraws the whole window at display rate.
 - **Updating:** `scripts/build-my-hermes-app.sh` builds and restarts the gateway while the old app is open, then swaps it. The app is away for about 7 s, and its first launch takes about 3 s instead of 33 s.
 - **Running the Python tests:** use a separate `git clone` outside `~/.hermes`. In this checkout, and in a linked worktree of it, the real-home guard fails many tests that are fine.
+- **Searches from the home folder:** `tools/builtin/files/search.py` skips network mounts (OrbStack container files, SMB shares) when an agent searches the home folder or above, and says so in the result; searching a mount by its own path still works. Zero-match hints share one 5 s allowance. A search with no match took 60-120 s and now takes about 6 s; one with matches takes about 0.3 s. The `@file` list (`tui_gateway/methods_complete_helpers.py`) skips the same mounts, which had filled 17,908 of its 20,000 entries.
 
 ### 2. Portal / Grokball Desktop UI Redesign
 - **Calm monochrome dark & light themes:** layered primarily through dedicated stylesheets in `apps/desktop/src/app/redesign/`:

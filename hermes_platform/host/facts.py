@@ -43,6 +43,17 @@ def has_interface_address(host: str) -> bool:
                if row.family in (socket.AF_INET, socket.AF_INET6))
 
 
+def network_mounts() -> list[str]:
+    """Mount points served by another machine or a virtual disk server (NFS, SMB), read from the
+    kernel's mount table without contacting the server. macOS only: psutil reports ``local`` there."""
+    import psutil
+
+    if sys.platform != "darwin":
+        return []
+    return [mount.mountpoint for mount in psutil.disk_partitions(all=True)
+            if "local" not in mount.opts.split(",")]
+
+
 @functools.cache
 def os_family() -> str:
     """Return the current platform identifier."""

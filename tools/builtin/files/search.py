@@ -5,6 +5,7 @@ helpers are pure (no I/O).
 """
 
 import base64
+import math
 import os
 import posixpath
 import re
@@ -18,6 +19,7 @@ from typing import TYPE_CHECKING, Any, List, Optional
 
 from agent.search_policy import SEARCH_PRUNE_DIR_NAMES
 from gateway.status import get_process_start_time
+from hermes_platform.host.facts import network_mounts
 import pm
 from pm.user_facing import copies as terminal_tool_dirs
 from terminal_backends.environment import env_uses_host_filesystem
@@ -35,6 +37,10 @@ if TYPE_CHECKING:
 
 _HOME = str(Path.home())
 
+# Follow-up scans that only add advice (zero-match hints, the hidden-file check) include hidden
+# and ignored trees, so on a large root they cost far more than the search they annotate.
+_ADVISORY_SCAN_SECONDS = 5
+
 _MACOS_TCC_PROTECTED_HOME_DIRS = (
     "Desktop", "Documents", "Downloads", "Library", "Movies", "Music", "Pictures",
 )
@@ -43,11 +49,11 @@ _MACOS_TCC_PROTECTED_HOME_DIRS = (
 def _macos_protected_search_exclusions(
     path: str, *, cwd: Optional[str] = None, home: Optional[str] = None, platform: Optional[str] = None,
 ) -> list[str]:
-    """Protected home dirs (relative to ``path``) below a broad macOS search root.
+    """Protected home dirs and network mounts (relative to ``path``) below a broad macOS search root.
 
     Only an ANCESTOR search (``$HOME``, ``/Users``) gets exclusions, so recursive
-    tools never trigger unattended TCC prompts; a search rooted inside a
-    protected dir stays allowed.
+    tools never trigger unattended TCC prompts or crawl another machine's disk; a
+    search rooted inside a protected dir or a mount stays allowed.
     """
     if (platform or sys.platform) != "darwin":
         return []
@@ -56,15 +62,29 @@ def _macos_protected_search_exclusions(
         root = Path(cwd or os.getcwd()) / root
     root = Path(os.path.normpath(str(root)))
     home_path = Path(os.path.normpath(str(Path(home or Path.home()).expanduser())))
-    exclusions: list[str] = []
-    for dirname in _MACOS_TCC_PROTECTED_HOME_DIRS:
-        try:
-            relative = (home_path / dirname).relative_to(root)
-        except ValueError:
-            continue
-        if relative.parts:
-            exclusions.append(relative.as_posix())
-    return exclusions
+    if not home_path.is_relative_to(root):
+        return []
+    protected = [home_path / dirname for dirname in _MACOS_TCC_PROTECTED_HOME_DIRS]
+    # A mount that holds the home folder itself is where the user's files are: keep it.
+    mounts = [mount for mount in map(Path, network_mounts())
+              if mount != root and mount.is_relative_to(root) and not home_path.is_relative_to(mount)]
+    return list(dict.fromkeys(item.relative_to(root).as_posix() for item in (*protected, *mounts)))
+
+
+def _macos_exclusion_warning(paths: list[str]) -> str:
+    """Name what a broad macOS search skipped, protected folders and network mounts apart."""
+    names = [os.path.basename(item) for item in paths]
+    protected = [name for name in names if name in _MACOS_TCC_PROTECTED_HOME_DIRS]
+    mounts = [name for name in names if name not in _MACOS_TCC_PROTECTED_HOME_DIRS]
+    parts = []
+    if protected:
+        parts.append("Skipped macOS protected folders during broad search to avoid "
+                     f"an unattended privacy prompt: {', '.join(protected)}. Search a protected "
+                     "folder directly when access is intentional.")
+    if mounts:
+        parts.append(f"Skipped network mounts during broad search: {', '.join(mounts)}. "
+                     "Search a mount directly when its files are wanted.")
+    return " ".join(parts)
 
 
 # --- Filename-walk admission: one walk per (backend, root) at a time --------------
@@ -624,12 +644,8 @@ class Searcher:
                                        output_mode, context, order)
         exclusions = self._macos_search_exclusions(path)
         if exclusions and not result.error:
-            skipped = ", ".join(item.split("/")[-1] for item in exclusions)
-            protected = (
-                "Skipped macOS protected folders during broad search to avoid "
-                f"an unattended privacy prompt: {skipped}. Search a protected "
-                "folder directly when access is intentional.")
-            result.warning = f"{result.warning} {protected}" if result.warning else protected
+            skipped = _macos_exclusion_warning(exclusions)
+            result.warning = f"{result.warning} {skipped}" if result.warning else skipped
         return result
 
     _RG_VERSION_RE = re.compile(
@@ -804,8 +820,8 @@ class Searcher:
         return _macos_protected_search_exclusions(path, cwd=cwd, home=_HOME, platform=sys.platform)
 
     def _protected_prune_paths(self, path: str) -> list[str]:
-        """Absolute-ish protected paths for find's ``-path ... -prune``."""
-        return [os.path.normpath(os.path.join(path, item)) for item in self._macos_search_exclusions(path)]
+        """Protected paths for find's ``-path ... -prune``, spelled as find echoes them under ``path``."""
+        return [os.path.join(path, item) for item in self._macos_search_exclusions(path)]
 
     def _effective_macos_search_exclusions(self, roots: list[str]) -> list[tuple[str, str, str]]:
         """Unique ``(root, relative, absolute)`` exclusions across ``roots``, never
@@ -836,13 +852,6 @@ class Searcher:
         return effective
 
     @staticmethod
-    def _macos_protected_search_warning(paths: list[str]) -> str:
-        skipped = ", ".join(os.path.basename(item) for item in paths)
-        return ("Skipped macOS protected folders during broad search to avoid "
-                f"an unattended privacy prompt: {skipped}. Search a protected "
-                "folder directly when access is intentional.")
-
-    @staticmethod
     def _hidden_prune_expr(q_roots: list[str]) -> str:
         """find clause pruning hidden dirs while keeping an explicitly selected dot-named root
         (dir or single file) — find echoes each start point as given, so ``! -path`` matches it."""
@@ -851,7 +860,7 @@ class Searcher:
 
     def _prune_expr(self, protected_paths: list[str]) -> str:
         """find ``\\( -path A -o -path B \\) -prune`` clause for the protected dirs."""
-        terms = " -o ".join(f"-path {self.shell.quote(item)}" for item in protected_paths)
+        terms = " -o ".join(f"-path {self.shell.quote(item)}" for item in _find_literal_path_expressions(protected_paths))
         return f"\\( {terms} \\) -prune"
 
     def _root_under_hidden_dir(self, path: str) -> bool:
@@ -860,10 +869,24 @@ class Searcher:
         return any(part.startswith(".") and part not in (".", "..") for part in root.replace("\\", "/").split("/"))
 
     def _rg_exclusion_globs(self, path: str) -> list[str]:
-        """``--glob '!<dir>/**'`` pairs excluding protected dirs from an rg run."""
+        """``--glob '!<dir>/**'`` pairs excluding protected dirs and mounts from an rg run."""
+        return self._rg_exclusion_terms([path])
+
+    def _rg_exclusion_terms(self, roots: list[str]) -> list[str]:
+        """rg matches a glob against the path below its WORKING directory, or the whole path when
+        that lies elsewhere: a glob relative to the search root excludes nothing (or the session
+        directory's own ``Downloads``) unless the two are the same directory."""
+        cwd = Path(os.path.realpath(self.shell.cwd))
         out: list[str] = []
-        for item in self._macos_search_exclusions(path):
-            out.extend(["--glob", self.shell.quote(f"!{item}/**")])
+        for root, relative, absolute in self._effective_macos_search_exclusions(roots):
+            if not os.path.isabs(root):
+                prefix, target = "", posixpath.normpath(posixpath.join(root, relative))
+            elif Path(absolute).is_relative_to(cwd):
+                prefix, target = "", Path(absolute).relative_to(cwd).as_posix()
+            else:
+                prefix, target = "**", absolute
+            literal = re.sub(r"[*?\[\]{}\\]", r"\\\g<0>", target)
+            out.extend(["--glob", self.shell.quote(f"!{prefix}{literal}/**")])
         return out
 
     def _path_exists_probe(self, path: str) -> ExecuteResult:
@@ -959,7 +982,7 @@ class Searcher:
         if not merged.error:
             protected_paths = [absolute for _r, _rel, absolute in self._effective_macos_search_exclusions(existing)]
             if protected_paths:
-                warning_parts.append(self._macos_protected_search_warning(protected_paths))
+                warning_parts.append(_macos_exclusion_warning(protected_paths))
         merged.warning = " ".join(warning_parts)
         return merged
 
@@ -997,6 +1020,7 @@ class Searcher:
         rg = self._quote_executable(rg_executable)
         has_meta = bool(re.search(r"[.\[\](){}?*+^$\\|]", pattern))
         glob_expr = f" --glob {self.shell.quote(file_glob)}" if file_glob else ""
+        deadline = time.monotonic() + _ADVISORY_SCAN_SECONDS  # shared: each probe walks the whole root again
         for flags, template in self._ZERO_MATCH_PROBES:
             if flags == "-F" and not has_meta:
                 continue
@@ -1006,9 +1030,9 @@ class Searcher:
                 glob_expr_probe = f"{glob_expr} {self._search_prune_glob_args()}"
             else:
                 glob_expr_probe = glob_expr
-            probe_words = [rg, flags, "--count-matches", glob_expr_probe,
+            probe_words = [rg, flags, "--count-matches", *self._rg_exclusion_globs(path), glob_expr_probe,
                            "-e", self.shell.quote(pattern, translate_path=False), "--", self.shell.quote_native(path)]
-            probe = self._run_rg_bounded(probe_words, 50, timeout=30)
+            probe = self._run_rg_bounded(probe_words, 50, timeout=max(1, math.ceil(deadline - time.monotonic())))
             total, per_file = 0, []
             for line in (probe.stdout or "").strip().splitlines():
                 p, _sep, n = line.rpartition(":")
@@ -1019,6 +1043,9 @@ class Searcher:
                 extra = len(per_file) - 5
                 paths = ", ".join(per_file[:5]) + (f" (+{extra} more)" if extra > 0 else "")
                 return template.format(total=total, n=len(per_file), paths=paths)
+            if probe.exit_code == 124:
+                return ("0 matches in visible files. This root is too large to also check other casings and "
+                        "hidden or gitignored files: search a narrower or specific hidden folder if one may hold it.")
         return None
 
     def hidden_match_counts(self, pattern: str, path: str, file_glob: Optional[str]) -> Optional[dict[str, int]]:
@@ -1032,10 +1059,11 @@ class Searcher:
         path = self.shell.expand_path(path)  # the same backend root the primary search used (~ included)
         glob_expr = f" --glob {self.shell.quote(file_glob)}" if file_glob else ""
         words = [self._quote_executable(rg_executable), "--hidden --no-ignore --count --with-filename",
+                 *self._rg_exclusion_globs(path),
                  f"{glob_expr} {self._search_prune_glob_args()}",
                  "-e", self.shell.quote(pattern, translate_path=False), "--", self.shell.quote_native(path)]
         bound = 1000
-        probe = self._run_rg_bounded(words, bound, timeout=30, shell_prefix="set -o pipefail; ")
+        probe = self._run_rg_bounded(words, bound, timeout=_ADVISORY_SCAN_SECONDS, shell_prefix="set -o pipefail; ")
         lines = (probe.stdout or "").splitlines()  # no strip: a name may begin with a space
         if probe.exit_code not in (0, 1) or len(lines) >= bound:
             return None
@@ -1168,9 +1196,11 @@ class Searcher:
         escaped_path = self.shell.quote(path)
         escaped_pattern = self.shell.quote(pattern)
         q_roots = [escaped_path]
-        hidden_prune = self._hidden_prune_expr(q_roots)
+        prune = self._hidden_prune_expr(q_roots)
+        if excluded := self._protected_prune_paths(path):
+            prune = f"{self._prune_expr(excluded)} -o {prune}"
         cmd = (
-            f"find -H {escaped_path} -mindepth 1 {hidden_prune} -o -type d "
+            f"find -H {escaped_path} -mindepth 1 {prune} -o -type d "
             f"! -name '.*' -name {escaped_pattern} -printf '%T@ %p\\n' "
             f"2>/dev/null | sort -rn"
         )
@@ -1182,7 +1212,7 @@ class Searcher:
         if not stdout.strip() and not limit_reason:
             # Try without -printf (BSD find compatibility -- macOS)
             cmd_simple = (
-                f"find -H {escaped_path} -mindepth 1 {hidden_prune} -o -type d "
+                f"find -H {escaped_path} -mindepth 1 {prune} -o -type d "
                 f"! -name '.*' -name {escaped_pattern} -print 2>/dev/null"
             )
             result = self.shell.run(cmd_simple, cwd=lookup_cwd, timeout=30)
@@ -1332,9 +1362,7 @@ class Searcher:
                 f"--glob {self.shell.quote(f'!{posixpath.relpath(absolute, scoped_common)}/**')}"
                 for _r, _rel, absolute in effective_exclusions]
         else:
-            exclusion_terms = [
-                f"--glob {self.shell.quote(f'!{relative}/**')}"
-                for _r, relative, _abs in effective_exclusions]
+            exclusion_terms = [" ".join(self._rg_exclusion_terms(roots))]
         exclusion_globs = " ".join(dict.fromkeys(exclusion_terms))
         exclusion_args = f" {exclusion_globs}" if exclusion_globs else ""
         rg_executable = rg_executable or self.shell.resolve_command("rg")

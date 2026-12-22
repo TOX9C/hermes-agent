@@ -6,6 +6,7 @@ method_ctx.bind_module), so they reference server.py globals bare.
 
 from __future__ import annotations
 
+import os
 import threading
 
 from .method_ctx import HandlerRegistry, bind_module
@@ -53,10 +54,14 @@ def _git_repo_files(root: str):
 
 def _walk_repo_files(root: str):
     """Non-git fallback: ``os.walk`` skipping vendor/build dirs + dot-dirs; dotfiles survive
-    (the ranker decides based on whether the query starts with `.`)."""
+    (the ranker decides based on whether the query starts with `.`). Network mounts below ``root``
+    are skipped: one (container files, a NAS) can fill the whole file cap on its own."""
+    from hermes_platform.host.facts import network_mounts
+    mounts = frozenset(network_mounts())
     try:
         for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-            dirnames[:] = [d for d in dirnames if d not in _FUZZY_FALLBACK_EXCLUDES and not d.startswith(".")]
+            dirnames[:] = [d for d in dirnames if d not in _FUZZY_FALLBACK_EXCLUDES and not d.startswith(".")
+                           and os.path.join(dirpath, d) not in mounts]
             rel_dir = os.path.relpath(dirpath, root)
             for f in filenames:
                 yield (f if rel_dir == "." else f"{rel_dir}/{f}").replace(os.sep, "/")
