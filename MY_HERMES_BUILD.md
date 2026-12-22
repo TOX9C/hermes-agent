@@ -31,6 +31,11 @@
 - **Locale text is upstream's again.** An earlier split of non-English copy into `*-locales.ts` files was reverted: it touched over 100 shared files and caused most merge conflicts.
 - **Agent / Gateway core:** optimized `agent/anthropic_credentials.py`, `agent/conversation_compression.py`, `agent/model_metadata.py`, `agent/models_dev.py`, `agent/status_constants.py`, and `agent/turn_context.py`.
 
+- **Gateway start:** the plugin catalog and YAML files are parsed once and kept (`hermes_yaml.py`, `hermes_cli/plugin_catalog.py`). On a 12-profile home it was ready in about 5 s instead of 7.5 s.
+- **Working characters:** the shared frame loop in `patches/@bible-strong__avatar-react@1.3.0.patch` sleeps between frames while a face only shows "working". Keep continuous CSS animations out of the working row: each one redraws the whole window at display rate.
+- **Updating:** `scripts/build-my-hermes-app.sh` builds and restarts the gateway while the old app is open, then swaps it. The app is away for about 7 s, and its first launch takes about 3 s instead of 33 s.
+- **Running the Python tests:** use a separate `git clone` outside `~/.hermes`. In this checkout, and in a linked worktree of it, the real-home guard fails many tests that are fine.
+
 ### 2. Portal / Grokball Desktop UI Redesign
 - **Calm monochrome dark & light themes:** layered primarily through dedicated stylesheets in `apps/desktop/src/app/redesign/`:
   - `tokens/theme.css` — every colour and size of this look, light and dark, in one place. **Change a colour here, not in the sheets below.**
@@ -72,7 +77,7 @@
   - `hermes_cli/update_customizations.py` — in-memory `git merge-tree` rehearsal, per-file local vs upstream commit attribution, atomic JSON + Markdown conflict logs (`~/.hermes/logs/update_conflicts/latest-conflict.md` and timestamped files).
   - `hermes_cli/update_cmd.py` — calls `_preflight_custom_branch_merge()` before any autostash or checkout mutation when `updates.parked_branch_strategy: "update_in_place"` is configured in `~/.hermes/config.yaml`.
   - `scripts/my-hermes-update.sh` — dry-run rehearsal (`--check`) or full update + `Hermes.app` sync (`--backup` pushes `perf/my-hermes-build` to `fork`).
-  - `scripts/build-my-hermes-app.sh` — one-command rebuild, Electron pack, and install to `~/Applications/Hermes.app`.
+  - `scripts/build-my-hermes-app.sh` — one-command rebuild, Electron pack, gateway restart, and install to `~/Applications/Hermes.app`. Hermes stays open until the final swap.
 
 ---
 
