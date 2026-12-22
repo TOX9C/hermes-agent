@@ -1083,6 +1083,14 @@ def discover_plugins(force: bool = False) -> None:
     get_plugin_manager().discover_and_load(force=force)
 
 
+def finish_platform_only_discovery() -> None:
+    """Load the rest when a gateway config read has loaded only the platform plugins, for a caller about to
+    conclude that a provider is missing. No-op when nothing was loaded yet or everything already is."""
+    manager = get_plugin_manager()
+    if manager._platforms_discovered and not manager._discovered:
+        discover_plugins()
+
+
 _background_discovery_thread: Optional[threading.Thread] = None
 _background_discovery_lock = threading.Lock()
 

@@ -1294,6 +1294,9 @@ def _configure_auth_gate(
         # No escape hatch serves a gated dashboard without a provider.
         from hermes_cli.dashboard_auth import list_providers
         from hermes_cli.dashboard_auth.registry import list_provider_entries
+        from hermes_cli.plugins import finish_platform_only_discovery
+        if not list_providers():
+            finish_platform_only_discovery()
         if not list_providers():
             gaps = _sign_in_plugin_load_gaps()
             message = _no_auth_provider_message(host)
