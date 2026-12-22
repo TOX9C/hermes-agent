@@ -22,6 +22,7 @@ import { openRosterBot } from '@/plugins/hermes-bots/roster-actions'
 import {
   $hiddenSidebarAgents,
   $hiddenSidebarAgentsExpanded,
+  $portalPinnedAgents,
   $portalPinnedSectionOpen,
   $sidebarAgentExpanded,
   $sidebarAgentScroll,
@@ -388,6 +389,27 @@ describe('Portal sidebar', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Search sessions' }), { key: 'Escape' })
     expect(container.querySelector('.portal-sidebar-search-row')).toBeNull()
     expect(container.querySelector('[data-slot="new-session-split"]')).toBeTruthy()
+  })
+
+  it('lights the same agent in the tiles and the list when the open chat is not the ambient agent’s', () => {
+    $portalPinnedAgents.set([
+      agentSidebarKey({ connectionId: null, profile: 'default' }),
+      agentSidebarKey({ connectionId: null, profile: 'research' })
+    ])
+
+    try {
+      const { container } = mount()
+      act(() => {
+        $activeGatewayProfile.set('default')
+        $selectedStoredSessionId.set('pinned')
+      })
+
+      const lit = [...container.querySelectorAll<HTMLElement>('.portal-pinned-agent-tile[data-active="true"]')]
+      expect(lit.map(tile => tile.dataset.agentLabel)).toEqual(['Research'])
+      expect(screen.getByRole('group', { name: /^Research ·/ }).getAttribute('aria-current')).toBe('true')
+    } finally {
+      $portalPinnedAgents.set([])
+    }
   })
 
   it('highlights the focused chat owner without switching the ambient agent', () => {

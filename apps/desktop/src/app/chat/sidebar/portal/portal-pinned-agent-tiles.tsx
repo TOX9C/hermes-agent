@@ -11,8 +11,7 @@ import { $botMeta, $lastRoster } from '@/plugins/hermes-bots/data'
 import { isBotPinned } from '@/plugins/hermes-bots/hidden-bots'
 import { screenBotOwnFirst } from '@/plugins/hermes-bots/screen-portal'
 import { $portalPinnedAgents, agentSidebarKey } from '@/store/agent-sidebar-preferences'
-import { $activeConnectionId } from '@/store/connections'
-import { $activeGatewayProfile } from '@/store/profile'
+import { $focusedStoredSessionId } from '@/store/session-focus'
 
 import { sessionRowKey } from '../simplified-session-identity'
 import { agentKey, agentOwner, shortAgentName, type SimplifiedAgent } from '../use-simplified-agents'
@@ -22,6 +21,9 @@ import { PortalAgentContextMenu } from './portal-agent-menu'
 
 interface PortalPinnedAgentTilesProps {
   agents: SimplifiedAgent[]
+  /** Whether the chat on screen belongs to this agent. The list's rows answer the same question the
+   *  same way, so a tile and a row never light up for two different agents. */
+  isViewed: (focusedSessionId: null | string, agent: SimplifiedAgent) => boolean
   onOpen: (agent: SimplifiedAgent) => void
   onOpenSettings?: (agent: SimplifiedAgent) => void
   /** Press on a tile: past a few px it lifts the tile (reorder among tiles, or drop on the list to unpin). */
@@ -156,7 +158,14 @@ function PinnedAgentTile({
       type="button"
       variant="ghost"
     >
-      <AgentOrb focused={focused} hovered={hovered} profile={agent.profile} selected={active} size={44} />
+      <AgentOrb
+        connectionId={agent.connectionId}
+        focused={focused}
+        hovered={hovered}
+        profile={agent.profile}
+        selected={active}
+        size={44}
+      />
       <Tip label={agent.label} placement="row">
         <span>{shortAgentName(agent.label)}</span>
       </Tip>
@@ -212,6 +221,7 @@ function OrphanPinnedChatRow({
  *  bar where it would land; a lifted tile reorders among them. */
 export function PortalPinnedAgentTiles({
   agents,
+  isViewed,
   onOpen,
   onOpenSettings,
   onTilePointerDown,
@@ -220,9 +230,7 @@ export function PortalPinnedAgentTiles({
   const meta = useStore($botMeta)
   const roster = useStore($lastRoster)
   const genericPinned = useStore($portalPinnedAgents)
-  const activeConnection = useStore($activeConnectionId)
-  const activeProfile = useStore($activeGatewayProfile)
-  const activeKey = agentSidebarKey({ connectionId: activeConnection, profile: activeProfile || 'default' })
+  const focusedSessionId = useStore($focusedStoredSessionId)
   const draggingAgent = useStoreSelector($portalAgentDrag, drag => drag?.source.kind === 'agent')
   const liftedTile = useStoreSelector($portalAgentDrag, drag => (drag?.source.kind === 'tile' ? drag.source.ownerKey : null))
   const dropHover = useStoreSelector($portalAgentDrag, drag => drag?.target?.kind === 'tiles')
@@ -264,7 +272,7 @@ export function PortalPinnedAgentTiles({
     >
       {pinned.map(agent => {
         const ownerKey = agentSidebarKey(agentOwner(agent))
-        const active = ownerKey === activeKey
+        const active = isViewed(focusedSessionId, agent)
         const settingsAction = onOpenSettings ?? onOpen
         const insert =
           barBefore === ownerKey

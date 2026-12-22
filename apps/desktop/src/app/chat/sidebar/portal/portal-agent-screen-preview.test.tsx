@@ -33,7 +33,12 @@ const row = () =>
   screen.getAllByRole('button', { name: new RegExp(`^${botsText().screen.portalTitle}`) }).find(button => button.closest('.portal-session-row'))!
 
 const preview = () => document.querySelector('.portal-screen-preview')
-const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+// The screen view loads on first use, so its chunk has to land before the frames do.
+const wait = async (ms: number) => {
+  await act(() => vi.advanceTimersByTimeAsync(ms))
+  await act(() => vi.dynamicImportSettled())
+  await act(() => vi.advanceTimersByTimeAsync(0))
+}
 // jsdom never reports :focus-visible, so each test says whether focus arrived by keyboard.
 const focusKind = { keyboard: false }
 const matches = Element.prototype.matches

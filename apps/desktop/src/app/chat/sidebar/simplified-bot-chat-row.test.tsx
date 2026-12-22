@@ -230,3 +230,19 @@ it('animates the Bible Strong avatar while hovering or focusing the whole bot ro
   fireEvent.blur(row)
   expect(avatar.getAttribute('data-motion-active')).toBeNull()
 })
+
+it('puts the job from the agent’s name on its own line, ahead of the latest chat', () => {
+  render(
+    <>
+      <SimplifiedBotChatRow agent={{ ...agent, label: 'Dev 1 · T3 Operator' }} preview="Fix the build" />
+      <SimplifiedBotChatRow agent={{ ...agent, label: 'Hoot' }} preview="Exam dates" />
+    </>
+  )
+
+  const titled = screen.getByRole('button', { name: 'Dev 1 T3 Operator' })
+  expect(titled.querySelector('.portal-agent-name')?.textContent).toBe('Dev 1')
+  expect(titled.querySelector('[data-slot="agent-preview"]')?.textContent).toBe('T3 Operator')
+  expect(screen.getByRole('button', { name: 'Hoot' }).querySelector('[data-slot="agent-preview"]')?.textContent).toBe(
+    'Exam dates'
+  )
+})

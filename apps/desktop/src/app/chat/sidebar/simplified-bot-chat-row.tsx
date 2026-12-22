@@ -19,7 +19,7 @@ import { $focusedStoredSessionId } from '@/store/session-focus'
 import { $sessionTiles } from '@/store/session-states'
 
 import { startSimplifiedAgentSession } from './simplified-new-session-model'
-import type { SimplifiedAgent } from './use-simplified-agents'
+import { agentTitleLabel, shortAgentName, type SimplifiedAgent } from './use-simplified-agents'
 
 /** Whether Bot Mode's code is running in this window: enabled and loaded. An enabled plugin that failed
  *  (or has not finished) loading has nothing to route into, so the sidebar treats it as off. */
@@ -162,6 +162,7 @@ export const SimplifiedBotChatRow = memo(function SimplifiedBotChatRow({
   // its name starts a new chat with it, as New chat does.
   const botMode = useBotModeLoaded()
   const nameId = useId()
+  const previewId = useId()
   const subtitleId = useId()
   const showOrb = appearance !== 'hidden'
   const interaction = useRowOrbInteraction(showOrb)
@@ -180,6 +181,10 @@ export const SimplifiedBotChatRow = memo(function SimplifiedBotChatRow({
 
   const key = botRosterKey(bot)
   const subtitle = summary || restingSubtitle(appearance, count, bot.description, fallbackSummary)
+  // "Dev 1 · T3 Operator" on one line lost its end to an ellipsis: the job takes the second line, and
+  // an agent with no job in its name shows its latest chat there instead.
+  const role = appearance === 'card' ? agentTitleLabel(agent.label) : ''
+  const secondLine = role || (appearance === 'card' && !summary ? preview : undefined)
   const loading = useStoreSelector($pendingBotOpen, pending => pending?.key === key)
 
   // This row's own flag, not the focused id: opening any chat re-renders only the rows it lights.
@@ -188,7 +193,7 @@ export const SimplifiedBotChatRow = memo(function SimplifiedBotChatRow({
   return (
     <Tip label={appearance === 'hidden' ? qualifiedAgentLabel(agent.label, agent.gateway) : undefined}>
       <RowButton
-        {...botChatAriaProps(ariaLabel, nameId, subtitleId, Boolean(subtitle))}
+        {...botChatAriaProps(ariaLabel, role ? `${nameId} ${previewId}` : nameId, subtitleId, Boolean(subtitle))}
         {...interaction.handlers}
         aria-busy={loading || undefined}
         aria-current={selected ? 'page' : undefined}
@@ -224,16 +229,16 @@ export const SimplifiedBotChatRow = memo(function SimplifiedBotChatRow({
         <span className="portal-agent-text">
           <Tip label={appearance === 'hidden' ? undefined : agent.label} placement="row">
             <span className="portal-agent-name" id={nameId}>
-              {agent.label}
+              {role ? shortAgentName(agent.label) : agent.label}
             </span>
           </Tip>
-          {preview && !summary && appearance !== 'hidden' && (
-            <span className="portal-agent-preview" data-slot="agent-preview">
-              {preview}
+          {secondLine && (
+            <span className="portal-agent-preview" data-slot="agent-preview" id={previewId}>
+              {secondLine}
             </span>
           )}
           {subtitle && (
-            <span className="portal-agent-subtitle" data-fallback={preview ? 'true' : undefined} id={subtitleId}>
+            <span className="portal-agent-subtitle" data-fallback={secondLine ? 'true' : undefined} id={subtitleId}>
               {subtitle}
             </span>
           )}

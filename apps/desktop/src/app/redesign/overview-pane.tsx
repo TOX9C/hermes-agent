@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router'
 import { useChatItemsCopy } from '@/app/chat/items/chat-items-copy'
 import { useChatItems } from '@/app/chat/items/use-chat-items'
 import { OverviewAgentScreen, useScreenBot } from '@/app/chat/sidebar/portal/portal-agent-screen'
-import { shortAgentName, useSimplifiedAgents } from '@/app/chat/sidebar/use-simplified-agents'
+import { agentTitleLabel, shortAgentName, useSimplifiedAgents } from '@/app/chat/sidebar/use-simplified-agents'
 import { useChatOwner } from '@/app/chat/use-chat-owner'
 import { mutateAndRefreshCronJobs, refreshCronJobs } from '@/app/cron/cron-actions'
 import { CRON_ROUTE } from '@/app/routes'
@@ -357,14 +357,6 @@ function useOverviewAgent(connectionId: string | undefined, sessionId: null | st
   const fallback = inFront ? agentLabel(name) : defaultAgentDisplayName(name)
 
   return { name: agent?.label ?? fallback, orbConnectionId: agent?.connectionId ?? connectionId }
-}
-
-/** An agent's label is the part of its Bot Mode title after ` · ` (`Poteto · Personal assistant`):
- *  the sidebar tiles, titlebar and composer already read the name before it (`shortAgentName`). */
-export function agentTitleLabel(title: string): string {
-  const at = title.indexOf(' · ')
-
-  return at < 0 ? '' : title.slice(at + 3).trim()
 }
 
 /** One line of label text: no line breaks, no ` · ` (it is the name/label separator). */

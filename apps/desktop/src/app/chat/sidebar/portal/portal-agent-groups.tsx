@@ -74,6 +74,7 @@ import {
   agentKey,
   agentOwner,
   agentRowKey,
+  agentTitleLabel,
   type SimplifiedAgent,
   type useSimplifiedAgents
 } from '../use-simplified-agents'
@@ -323,6 +324,7 @@ function AgentCard({
     collapsedSessions.some(row => !row.archived && byId[row.id] === 'unread')
   )
   const previewText = !open ? latestAgentPreview(collapsedSessions) : undefined
+  const twoLines = Boolean(previewText || agentTitleLabel(agent.label))
   const lifted = usePortalAgentDragSource('agent', agentKey(agent))
   const dropIndicator = usePortalAgentDropIndicator(agentKey(agent))
   const rollupSpoken = formatCollapsedRollupSpoken(collapsedLive.summary, t.sidebar.row)
@@ -390,7 +392,7 @@ function AgentCard({
           className={cn(lifted && DRAGGING)}
           data-active-agent={selected ? '' : undefined}
           data-drag-source={lifted ? 'true' : undefined}
-          data-has-preview={previewText ? 'true' : undefined}
+          data-has-preview={twoLines ? 'true' : undefined}
           data-slot="agent-heading"
           data-working={collapsedLive.workingAttr}
           onClick={event => {
@@ -1073,6 +1075,7 @@ export function PortalAgentGroups(props: PortalAgentGroupsProps) {
       <FadeScroll className="portal-section-scroll" maxHeight="none" ref={props.scrollRef}>
         <PortalPinnedAgentTiles
           agents={props.agents.agents}
+          isViewed={(focused, agent) => viewedAgentKeyOf(focused) === agentKey(agent)}
           onOpen={agent => openSimplifiedAgentChat(agent, { botMode, roster })}
           onOpenSettings={props.onOpenAgent}
           onTilePointerDown={(event, agent) =>

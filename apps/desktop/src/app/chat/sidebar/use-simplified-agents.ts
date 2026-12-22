@@ -38,6 +38,13 @@ export function shortAgentName(label: string): string {
   return label.split(' · ', 1)[0]?.trim() || label.trim()
 }
 
+/** The job a Bot Mode title carries after the name (`Dev 1 · T3 Operator` → `T3 Operator`); '' without one. */
+export function agentTitleLabel(title: string): string {
+  const at = title.indexOf(' · ')
+
+  return at < 0 ? '' : title.slice(at + 3).trim()
+}
+
 /** The backend-reported identity a row may carry: its Bot Mode title and core
  *  profile display name. Both are presentation-only; `profile` stays the id. */
 interface AgentNameSource {
