@@ -133,7 +133,7 @@ it('claims working ownership by surfaceId even before a fresh draft has a runtim
 
 it('counts on from a wait notice that the core sends only once', () => {
   vi.useFakeTimers()
-  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+  const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false)
 
   try {
     $busy.set(true)

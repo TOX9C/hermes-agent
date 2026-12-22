@@ -4,7 +4,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useState } fro
 
 import { useComposerScope, useComposerSurfaceId } from '@/app/chat/composer/scope'
 import { toolPresentVerb } from '@/components/assistant-ui/tool/run-summary'
-import { formatElapsed, useElapsedSeconds } from '@/components/chat/activity-timer'
+import { formatElapsed } from '@/components/chat/activity-timer'
 import { AgentOrb } from '@/components/ui/agent-orb'
 import { useI18n } from '@/i18n'
 import { requestOneShot } from '@/lib/oneshot'
@@ -181,11 +181,36 @@ export function useAgentWorkingAccent(profile?: null | string, connectionId?: nu
   }, [connectionId, profile, profileColors, storedAvatars])
 }
 
-/** How long the model has been silent, counting on. Outside the live label, so a screen reader hears it once. */
+const secondsSince = (since: number) => Math.max(0, Math.floor((Date.now() - since) / 1000))
+
+/**
+ * How long the model has been silent, counting on. Outside the live label, so a screen reader hears it once.
+ * Unlike the app's other clocks it also runs without focus: this row is watched from another window or
+ * screen, where a stopped count reads as a stuck agent.
+ */
 function WaitSeconds({ since }: { since: number }) {
+  const [seconds, setSeconds] = useState(() => secondsSince(since))
+
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState === 'visible') {
+        setSeconds(secondsSince(since))
+      }
+    }
+
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    document.addEventListener('visibilitychange', tick)
+
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [since])
+
   return (
     <span aria-hidden className="composer-wait-seconds" data-slot="composer-wait-seconds">
-      {formatElapsed(useElapsedSeconds(true, undefined, since))}
+      {formatElapsed(seconds)}
     </span>
   )
 }

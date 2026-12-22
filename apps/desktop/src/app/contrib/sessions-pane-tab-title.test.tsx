@@ -103,3 +103,26 @@ describe('the workspace tab lead', () => {
     }
   })
 })
+
+describe('the workspace tab name', () => {
+  it('is the agent for its main chat when no loaded list holds that chat', () => {
+    const workspace = () => registry.getArea('panes').find(candidate => candidate.id === 'workspace')!
+    const draftName = () => (workspace().data as { tabTitle?: () => ReactNode }).tabTitle
+
+    $botChatScopes.set({
+      'bot-chat': { workspaceMode: 'bots', workspaceOwnerKey: 'bot:ada', workspaceTabTitle: 'Bot Chat' }
+    })
+    $selectedStoredSessionId.set('bot-chat')
+
+    try {
+      expect(workspace().title).toBe('Bot Chat')
+      expect(draftName()).toBeUndefined()
+
+      $selectedStoredSessionId.set(null)
+      expect(draftName()).toBeDefined()
+    } finally {
+      $botChatScopes.set({})
+      $selectedStoredSessionId.set(null)
+    }
+  })
+})

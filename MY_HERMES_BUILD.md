@@ -44,9 +44,9 @@
 - **Conversation:** `portal-conversation-header.tsx` is a 52px bar with the agent's avatar once a chat has messages; the large avatar shows only in an empty chat. Reading widths are upstream's (60rem / 75rem / full, from the chat-width setting).
 - **Running turns stay short:** only the last 3 steps show while an agent works, behind an "N earlier steps" line (`LIVE_STEPS` in `thread/turn-work-fold.tsx`). When the turn ends, all of its steps fold away. Classic is unchanged.
 - **Old progress notes fold too:** once steps fold, only the newest short note stays in view; reports, lists, links and the newest text always stay (`foldedNotes` in `thread/turn-work-fold.tsx`). A finished turn keeps a "Worked for" line when it hides notes.
-- **One status line above the message box:** what the agent is doing, with tasks, queue, agents and background work as small buttons that open above it (`conversation-parity.css`, "One bar"). Waiting on a model reads "Waiting for <model>" with a running clock, and the full text on hover.
+- **One status line above the message box:** what the agent is doing, with tasks, queue, agents and background work as small buttons that open above it (`conversation-parity.css`, "One bar"). Waiting on a model reads "Waiting for <model>" with a running clock (also while another window has focus), and the full text on hover.
 - **Task card never scrolls by itself:** 3 tasks around the current one, then "Show all" (`TODO_WINDOW_SIZE` in `status-stack/todo-window.tsx`).
-- **Chats you wrote in keep their tab** when another chat, or a new one, opens; closing the tab lets it go (`src/store/messaged-chats.ts`).
+- **Chats you wrote in keep their tab** when another chat, or a new one, opens; closing the tab lets it go. The last 20 ids are remembered across restarts (`src/store/messaged-chats.ts`).
 - **Agent Inbox is read-only:** the `ping-me` session (`local-agent-inbox`) has no message box, reconnect notice or "Resume failed" toast (`src/store/notification-feed.ts`).
 - **Smooth vector icons everywhere:** pixel icon swap removed in `apps/desktop/src/components/ui/pixel-icon.tsx`, `apps/desktop/src/components/ui/codicon.tsx`, and `apps/desktop/src/lib/icons.ts` — all legacy icon names render smooth Tabler vectors.
 - **Clean cold-boot / reload transition:**

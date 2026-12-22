@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { forgetMessagedChat, keepMessagedChatTab, noteChatMessaged } from './messaged-chats'
 import { $selectedStoredSessionId } from './session'
@@ -40,6 +42,24 @@ describe('a chat the user wrote in', () => {
     noteChatMessaged(null, 'rt-a')
     switchMain('a', 'b', 'rt-a')
     expect(openTabs()).toEqual(['a'])
+  })
+
+  it('still keeps its tab after the app restarts', async () => {
+    noteChatMessaged('a')
+    vi.resetModules()
+
+    const restarted = {
+      ...(await import('./messaged-chats')),
+      ...(await import('./session')),
+      ...(await import('./session-states')),
+      ...(await import('./shell-variant'))
+    }
+
+    restarted.$shellChoice.set(true)
+    restarted.$sessionTiles.set([])
+    restarted.$selectedStoredSessionId.set('b')
+    restarted.keepMessagedChatTab('a', null, 'b')
+    expect(restarted.$sessionTiles.get().map(tile => tile.storedSessionId)).toEqual(['a'])
   })
 
   it('stays closed once the user closed it', () => {

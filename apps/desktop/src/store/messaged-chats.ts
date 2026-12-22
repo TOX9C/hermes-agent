@@ -1,26 +1,35 @@
+import { Codecs, persistentAtom } from '@/lib/persisted'
+
 import { ownerLookupSessionRows, sessionMatchesStoredId, sessionOwnerRouteFromRow } from './session'
 import { isSessionRemovalPending } from './session-removal'
 import { $botChatScopes, $sessionTiles, openSessionTile } from './session-states'
 import { $portalShell } from './shell-variant'
 
-// Chats the user sent a message in from this window, by stored and runtime id (a new chat's first
-// send can name only its runtime). Memory only: a tab kept because of it persists as a tile.
-const messaged = new Set<string>()
+/** Newest last. Old chats fall off, so one merely looked at again does not grow a tab. */
+const MESSAGED_LIMIT = 20
+
+// Chats the user sent a message in, by stored and runtime id (a new chat's first send can name only
+// its runtime). Persisted: after a restart the main chat is restored without a tile of its own, and
+// opening another chat must still keep its tab.
+const $messaged = persistentAtom<string[]>('hermes.desktop.messagedChats', [], Codecs.stringArray)
+
+const present = (ids: (null | string | undefined)[]) => ids.filter((id): id is string => Boolean(id))
 
 export function noteChatMessaged(...ids: (null | string | undefined)[]): void {
-  for (const id of ids) {
-    if (id) {
-      messaged.add(id)
-    }
+  const added = present(ids)
+
+  if (added.length) {
+    $messaged.set([...$messaged.get().filter(id => !added.includes(id)), ...new Set(added)].slice(-MESSAGED_LIMIT))
   }
 }
 
 /** The user closed the chat: opening another must not bring its tab back. */
 export function forgetMessagedChat(...ids: (null | string | undefined)[]): void {
-  for (const id of ids) {
-    if (id) {
-      messaged.delete(id)
-    }
+  const removed = present(ids)
+  const kept = $messaged.get().filter(id => !removed.includes(id))
+
+  if (kept.length !== $messaged.get().length) {
+    $messaged.set(kept)
   }
 }
 
@@ -39,7 +48,9 @@ export function keepMessagedChatTab(storedSessionId: null | string, runtimeId: n
     return
   }
 
-  if (messaged.has(storedSessionId) || (runtimeId && messaged.has(runtimeId))) {
+  const messaged = $messaged.get()
+
+  if (messaged.includes(storedSessionId) || (runtimeId && messaged.includes(runtimeId))) {
     noteChatMessaged(storedSessionId)
     const row = ownerLookupSessionRows().find(session => sessionMatchesStoredId(session, storedSessionId))
 
