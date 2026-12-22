@@ -519,17 +519,19 @@ async def get_skills(profile: Optional[str] = None, request: Request = None):
                 else "agent")
         from hermes_cli.skill_catalog.http import _lookup
         from hermes_cli.skill_catalog.installed import extend_installed_rows
+        from hermes_cli.skill_catalog.registry import snapshot as catalog_snapshot
         # Provider work never holds the process-wide skills/profile lock. A managed row first runs
         # the hub routes' scoped plugin lookup, so a cold process loads its consented providers.
         with _config_profile_scope(profile):
-            return extend_installed_rows(skills, discover=lambda: _lookup(profile)), fp
+            rows = extend_installed_rows(skills, discover=lambda: _lookup(profile))
+            # A provider's answer changes without touching any file the fingerprint reads.
+            return rows, (None if catalog_snapshot() else fp)
 
     skills, fp = await run_in_threadpool(_run)
     if request is None:
         return skills
     body, etag = _encode_conditional_list(skills)
-    # A provider's answer changes without touching any file the fingerprint reads.
-    if not any(s["provenance"] == "provider" for s in skills):
+    if fp is not None:
         with _SKILLS_HUB_CACHE_LOCK:
             if len(_SKILLS_LIST_CACHE) >= _SKILLS_LIST_CACHE_MAX:
                 _SKILLS_LIST_CACHE.clear()

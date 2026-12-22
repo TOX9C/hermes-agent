@@ -1069,6 +1069,7 @@ async def get_messaging_platforms(request: Request, profile: Optional[str] = Non
                 _path_stat_sig(home / "config.yaml"),
                 _path_stat_sig(state_dir / "gateway_state.json"),
                 _path_stat_sig(state_dir / "gateway.pid"),
+                tuple(sorted((k, v) for k, v in os.environ.items() if k.startswith("GATEWAY_RELAY_"))),
                 id(_platform_payloads),
                 id(available_catalog_platforms),
                 id(_messaging_platform_catalog),
