@@ -12,8 +12,8 @@ USER_APPS_DIR="$HOME/Applications"
 INSTALLED_APP="$USER_APPS_DIR/Hermes.app"
 DESKTOP_INSTALL_RECORD="$HOME/.hermes/desktop-installed-apps.json"
 
-NODE_BIN="/Users/apollo/.hermes/tools/node-26.15.1-darwin-arm64/bin"
-PNPM_BIN="/Users/apollo/.hermes/tools/pnpm-12.15.0-darwin-arm64"
+NODE_BIN="$HOME/.hermes/tools/node-26.15.1-darwin-arm64/bin"
+PNPM_BIN="$HOME/.hermes/tools/pnpm-12.15.0-darwin-arm64"
 if [[ -d "$NODE_BIN" ]]; then
   export PATH="$NODE_BIN:$PNPM_BIN:$PATH"
 fi

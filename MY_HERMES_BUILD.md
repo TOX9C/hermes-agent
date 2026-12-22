@@ -1,7 +1,7 @@
 # My Custom Hermes Build (`perf/my-hermes-build`)
 
 > **For future agents and maintainers:** Read this file first before editing, building, or updating this repository.
-> This branch bundles personal **performance optimizations**, the **Portal / Grokball desktop redesign**, **animated Grokbot avatars + Avatar Studio**, and a **conflict-safe custom-branch updater** into a single self-owned macOS desktop app.
+> This branch bundles personal **performance optimizations**, the **Portal / Grokball desktop redesign**, **animated agent characters + Avatar Studio**, and a **conflict-safe, automatic custom-branch updater** into a single self-owned macOS desktop app.
 
 ---
 
@@ -9,16 +9,17 @@
 
 | Item | Value |
 |---|---|
-| **Repository** | `/Users/apollo/.hermes/hermes-agent` |
+| **Repository** | `~/.hermes/hermes-agent` |
 | **Custom branch** | `perf/my-hermes-build` |
 | **Upstream remote** | `origin` (`https://github.com/NousResearch/hermes-agent.git`, branch `main`) |
 | **Personal fork remote** | `fork` (`https://github.com/TOX9C/hermes-agent.git`) |
-| **Packaged macOS app** | `/Users/apollo/.hermes/hermes-agent/apps/desktop/release/mac-arm64/Hermes.app` |
+| **Packaged macOS app** | `~/.hermes/hermes-agent/apps/desktop/release/mac-arm64/Hermes.app` |
 | **Installed macOS app** | `~/Applications/Hermes.app` (synced automatically by `scripts/build-my-hermes-app.sh` and `hermes update`) |
 | **Updater strategy** | `updates.parked_branch_strategy: "update_in_place"` in `~/.hermes/config.yaml` |
 | **Conflict logs** | `~/.hermes/logs/update_conflicts/latest-conflict.md` (plus timestamped `.md` & `.json`) |
-| **Node / pnpm toolchain** | `/Users/apollo/.hermes/tools/node-26.15.1-darwin-arm64/bin` & `/Users/apollo/.hermes/tools/pnpm-12.15.0-darwin-arm64/bin` |
-| **Python test venv** | `/Users/apollo/.hermes/hermes-agent/.venv/bin/python` |
+| **Other update failures** | `~/.hermes/logs/update_failures/*.md` |
+| **Node / pnpm toolchain** | `~/.hermes/tools/node-26.15.1-darwin-arm64/bin` & `~/.hermes/tools/pnpm-12.15.0-darwin-arm64/bin` |
+| **Python test venv** | `~/.hermes/hermes-agent/.venv/bin/python` |
 
 ---
 
@@ -27,16 +28,20 @@
 ### 1. Performance Suite (Electron Main, Gateway, Agent Core, Lazy Locales)
 - **Commits:** `ca7f7e514c`, `f24c55d1b6`
 - **Electron main & IPC:** faster startup, async `fs.promises.mkdir` in `apps/desktop/electron/fs-ipc.ts`, streamlined `local-gateway.ts`, `main.ts`, `default-plugins-preflight.ts`, `managed-connection-update-gate.ts`, `managed-ssh-update.ts`, `ssh-utils.ts`, and `preview-signins-ipc.ts`.
-- **Renderer bundle splits:** non-English locale copy split into lazy `*-locales.ts` chunks across agent settings and UI views.
+- **Locale text is upstream's again.** An earlier split of non-English copy into `*-locales.ts` files was reverted: it touched over 100 shared files and caused most merge conflicts.
 - **Agent / Gateway core:** optimized `agent/anthropic_credentials.py`, `agent/conversation_compression.py`, `agent/model_metadata.py`, `agent/models_dev.py`, `agent/status_constants.py`, and `agent/turn_context.py`.
 
 ### 2. Portal / Grokball Desktop UI Redesign
 - **Calm monochrome dark & light themes:** layered primarily through dedicated stylesheets in `apps/desktop/src/app/redesign/`:
-  - `grokball-overrides.css` — shell palette (`#111111` dark / `#ffffff` light), sidebar hierarchy, overview pane, monochrome toast & segmented control polish, settings home pill CTA, emerald `Ready` dot.
+  - `tokens/theme.css` — every colour and size of this look, light and dark, in one place. **Change a colour here, not in the sheets below.**
+  - `grokball-overrides.css` — sidebar hierarchy, overview pane, monochrome toast & segmented control polish, settings home pill CTA, emerald `Ready` dot.
   - `sidebar-parity.css` & `sidebar-list.css` — Grokbot-style roster rhythm, centered pinned agent tiles, calm search input, drag-to-pin/reorder.
   - `conversation-parity.css` — message bubbles, nested recessed composer task tray, dark/light `.tooltip-bubble`, and 5-beat agent-working animation.
   - `portal-rail.tsx` / `portal-rail.css` & `apps/desktop/src/app/shell/portal-titlebar.tsx` — left icon rail and unified top titlebar (`Settings` tab label, open chat tabs with agent avatars, history back/forward).
 - **Pinned agents stay duplicated:** pinned agents appear in both the top pinned shelf (`portal-pinned-agent-tiles.tsx`) and their regular lower groups (`portal-agent-groups.tsx`).
+- **One selected agent:** tiles and rows decide with the same `viewedAgentKeyOf`, so a pinned agent and its row always agree.
+- **Sidebar names:** `Name · Role` labels put the role on the second line; row buttons appear over the row on hover and take no width from the name.
+- **Conversation:** `portal-conversation-header.tsx` is a 52px bar with the agent's avatar once a chat has messages; the large avatar shows only in an empty chat. Reading widths are upstream's (60rem / 75rem / full, from the chat-width setting).
 - **Smooth vector icons everywhere:** pixel icon swap removed in `apps/desktop/src/components/ui/pixel-icon.tsx`, `apps/desktop/src/components/ui/codicon.tsx`, and `apps/desktop/src/lib/icons.ts` — all legacy icon names render smooth Tabler vectors.
 - **Clean cold-boot / reload transition:**
   - Single themed wing boot shell in `apps/desktop/index.html` with unlayered `border: 0 none; outline: none` reset (prevents Electron 44 incremental style-recalc white outlines) and explicit `px` dimensions.
@@ -48,15 +53,15 @@
 - **Files:** `apps/desktop/src/app/chat/composer/status-stack/working-row.tsx`, `working-row.test.tsx`, `index.tsx`, `apps/desktop/src/components/assistant-ui/thread/status.tsx`, and `apps/desktop/src/app/redesign/conversation-parity.css`.
 - **Behavior:** nested inside the recessed composer tray above the composer card. The active agent's avatar rises in, splits into 3 accent-colored wave dots, merges back into the living avatar, and cross-fades the shimmering activity label. Automatically respects `prefers-reduced-motion: reduce`.
 
-### 4. Procedural Animated Grokbot Avatars & Avatar Studio
-- **Files:**
-  - `apps/desktop/src/components/ui/grokbot-avatar-model.ts` — 12 free-floating silhouettes (`drop`, `squircle`, `cloud`, `circle`, `hexagon`, `clover`, `dome`, `spark`, `cat`, `bean`, `diamond`, `ghost`), 8 eye expressions (`calm`, `happy`, `curious`, `playful`, `focused`, `sleepy`, `surprised`, `cute`), 12 vibrant colors, pseudo-3D sphere-projected eye math, and standalone SVG/PNG export.
-  - `apps/desktop/src/components/ui/grokbot-avatar.tsx` & `.css` — transparent SVG `<mask>` cut-out eyes, camera-anchored 2.5D specular glow, shared 30fps `IntersectionObserver`-gated animation clock (pauses when hidden or reduced-motion), independent per-agent blink/glance phases, and `idle` vs `working` choreography.
-  - `apps/desktop/src/components/ui/grokbot-avatar-studio.tsx` & `.css` — interactive creator inside **Agent Settings → Name & color** and **General → Avatar** with clickable poke preview, `Idle / Working` toggle, `Randomize`, `Glow On/Off`, `Save PNG` (512×512), and `Apply to all agents` (preserves custom uploaded photos).
-  - `apps/desktop/src/components/ui/agent-orb.tsx` & `.css`, `apps/desktop/src/store/portal-agent-avatar.ts`, `apps/desktop/src/store/portal-agent-avatar-sync.ts`, `apps/desktop/src/app/agent-settings/settings-general.tsx`, `apps/desktop/src/app/agent-settings/overview-sheets.tsx`, `apps/desktop/src/app/chat/sidebar/simplified-bot-chat-row.tsx`.
-- **Storage & sync format:** `grokbot:<shape>:<expression>:<hex>[:flat]` stored in localStorage and synced cross-machine via `BotMeta.shape`.
+### 4. Agent Characters & Avatar Studio
+- **Files (all in `apps/desktop/src/`):** `assets/bible-strong/*.avatar.json` (the ten characters), `components/ui/bible-strong-avatar.tsx` (renderer, on `@bible-strong/avatar-core`), `components/ui/grokbot-avatar-model.ts` (format and defaults), `components/ui/grokbot-avatar-studio.tsx` & `.css` (picker in **Agent Settings → Name & color** and **General → Avatar**), `components/ui/agent-orb.tsx`, `store/portal-agent-avatar*.ts`.
+- **Behavior:** each agent gets its own character and colour. A character moves only on hover, focus, selection or while its agent works, then turns to face front and rests. Reduced motion is respected.
+- **Two small package patches** live in `patches/@bible-strong__avatar-*.patch`.
+- **Storage:** saved per agent in localStorage and synced between machines through `BotMeta.shape`; older `grokbot:<shape>:…` values still load.
 
 ### 5. Conflict-Safe Custom-Branch Updater
+- **Automatic updates:** `apps/desktop/src/store/auto-update.ts` checks hourly and installs the newest `origin/main` only when you have been away 5 minutes, no agent is working and the checkout has no uncommitted changes, at most every 12 hours. Switch it in **Settings → About → Update automatically**.
+- **Failure logs:** `apps/desktop/electron/update-failure-log.ts` and `src/app/update-failure-handoff.tsx`. Every failed update saves a log; the error screens offer **Open log** and **Copy for an agent**.
 - **Files:**
   - `hermes_cli/update_customizations.py` — in-memory `git merge-tree` rehearsal, per-file local vs upstream commit attribution, atomic JSON + Markdown conflict logs (`~/.hermes/logs/update_conflicts/latest-conflict.md` and timestamped files).
   - `hermes_cli/update_cmd.py` — calls `_preflight_custom_branch_merge()` before any autostash or checkout mutation when `updates.parked_branch_strategy: "update_in_place"` is configured in `~/.hermes/config.yaml`.
@@ -71,17 +76,17 @@ Because `~/.hermes/config.yaml` has `updates.parked_branch_strategy: "update_in_
 
 ```bash
 # Option A: Preview whether upstream origin/main merges cleanly first (zero changes)
-/Users/apollo/.hermes/hermes-agent/scripts/my-hermes-update.sh --check
+~/.hermes/hermes-agent/scripts/my-hermes-update.sh --check
 
 # Option B: Run normal Hermes update (rehearses merge first, preserves custom branch)
 hermes update
 
 # Option C: Run full update + ensure Hermes.app is packed & synced (+ optional fork backup)
-/Users/apollo/.hermes/hermes-agent/scripts/my-hermes-update.sh --backup
+~/.hermes/hermes-agent/scripts/my-hermes-update.sh --backup
 ```
 
 ### What Happens Automatically
-1. **No conflicts:** `hermes update` leaves a rollback tag (`pre-update-<stamp>`), merges `origin/main` **into** `perf/my-hermes-build` (never switching you off your branch), updates Python/Node dependencies, rebuilds `apps/desktop/release/mac-arm64/Hermes.app`, and refreshes `~/Applications/Hermes.app`.
+1. **No conflicts:** `hermes update` leaves a rollback tag (`pre-update-<stamp>`), merges (never rebases) `origin/main` **into** `perf/my-hermes-build` (never switching you off your branch), updates Python/Node dependencies, rebuilds `apps/desktop/release/mac-arm64/Hermes.app`, and refreshes `~/Applications/Hermes.app`.
 2. **If conflicts exist:** `hermes update` **stops BEFORE touching a single file** on your branch, leaves your checkout 100% untouched, prints the conflicting paths, and writes detailed logs to:
    - **`~/.hermes/logs/update_conflicts/latest-conflict.md`** (human & agent-readable with local vs upstream commits per file)
    - **`~/.hermes/logs/update_conflicts/latest-conflict.json`** (machine-readable)
@@ -90,12 +95,12 @@ hermes update
 ### How to Resolve Conflicts with an Agent
 If an update stops due to conflicts, start an agent session and tell it:
 
-> "Read `/Users/apollo/.hermes/hermes-agent/MY_HERMES_BUILD.md` and `~/.hermes/logs/update_conflicts/latest-conflict.md`. Merge `origin/main` into `perf/my-hermes-build`, resolve the conflicts while keeping my performance, redesign, and Grokbot avatar customizations, run tests, and rebuild my app with `scripts/build-my-hermes-app.sh --launch`."
+> "Read `~/.hermes/hermes-agent/MY_HERMES_BUILD.md` and `~/.hermes/logs/update_conflicts/latest-conflict.md`. Merge `origin/main` into `perf/my-hermes-build`, resolve the conflicts while keeping my performance, redesign, and agent character customizations, run tests, and rebuild my app with `scripts/build-my-hermes-app.sh --launch`."
 
 If anything ever goes wrong after a merge, roll back instantly to the pre-update tag:
 ```bash
-git -C /Users/apollo/.hermes/hermes-agent tag -l "pre-update-*" | tail -n 5
-git -C /Users/apollo/.hermes/hermes-agent reset --hard <pre-update-tag>
+git -C ~/.hermes/hermes-agent tag -l "pre-update-*" | tail -n 5
+git -C ~/.hermes/hermes-agent reset --hard <pre-update-tag>
 ```
 
 ---
@@ -105,13 +110,13 @@ git -C /Users/apollo/.hermes/hermes-agent reset --hard <pre-update-tag>
 ### 1. Toolchain Setup (Required!)
 Default system `node` may be v24; `apps/desktop` requires **Node >= 26**. Always prepend:
 ```bash
-export PATH="/Users/apollo/.hermes/tools/node-26.15.1-darwin-arm64/bin:/Users/apollo/.hermes/tools/pnpm-12.15.0-darwin-arm64/bin:$PATH"
+export PATH="$HOME/.hermes/tools/node-26.15.1-darwin-arm64/bin:$HOME/.hermes/tools/pnpm-12.15.0-darwin-arm64/bin:$PATH"
 unset ELECTRON_RUN_AS_NODE
 ```
 
 ### 2. Live Dev Mode (with Vite HMR + Renderer CDP on port 9222)
 ```bash
-cd /Users/apollo/.hermes/hermes-agent/apps/desktop
+cd ~/.hermes/hermes-agent/apps/desktop
 node scripts/bundle-electron-main.mjs --dev
 ./node_modules/.bin/vite --host 127.0.0.1 --port 5174 --strictPort &
 XCURSOR_SIZE=24 HERMES_DESKTOP_DEV_SERVER=http://127.0.0.1:5174 ./node_modules/.bin/electron .
@@ -120,9 +125,11 @@ XCURSOR_SIZE=24 HERMES_DESKTOP_DEV_SERVER=http://127.0.0.1:5174 ./node_modules/.
 ### 3. Focused Verification Commands
 ```bash
 # Desktop unit tests (avatars, working animation, sidebar, reload/theme)
-cd /Users/apollo/.hermes/hermes-agent/apps/desktop
+cd ~/.hermes/hermes-agent/apps/desktop
 ./node_modules/.bin/vitest run \
   src/components/ui/grokbot-avatar.test.tsx \
+  src/components/ui/bible-strong-avatar.test.tsx \
+  src/store/auto-update.test.ts \
   src/store/portal-agent-avatar.test.tsx \
   src/store/portal-agent-avatar-sync.test.ts \
   src/app/agent-settings/pet-avatar-row.test.tsx \
@@ -136,7 +143,7 @@ cd /Users/apollo/.hermes/hermes-agent/apps/desktop
 pnpm exec oxlint src/components/ui/grokbot-avatar*.ts* src/components/ui/agent-orb*.tsx
 
 # Custom-branch updater Python tests
-cd /Users/apollo/.hermes/hermes-agent
+cd ~/.hermes/hermes-agent
 .venv/bin/pytest tests/hermes_cli/test_update_customizations.py -v
 
 # Design-token audit
@@ -146,7 +153,7 @@ python3 scripts/check_desktop_design_tokens.py
 ### 4. Rebuild & Reinstall Your Custom `Hermes.app`
 After committing edits on `perf/my-hermes-build`:
 ```bash
-/Users/apollo/.hermes/hermes-agent/scripts/build-my-hermes-app.sh --launch
+~/.hermes/hermes-agent/scripts/build-my-hermes-app.sh --launch
 ```
 This runs `pnpm run pack`, updates `apps/desktop/release/mac-arm64/Hermes.app`, atomically installs to `~/Applications/Hermes.app`, records ownership for `hermes update`, and launches the app.
 
@@ -156,6 +163,6 @@ This runs `pnpm run pack`, updates `apps/desktop/release/mac-arm64/Hermes.app`, 
 
 | Risk | Files | Notes |
 |---|---|---|
-| **Zero (personal-only files)** | `MY_HERMES_BUILD.md`, `scripts/my-hermes-update.sh`, `scripts/build-my-hermes-app.sh`, `apps/desktop/src/components/ui/grokbot-avatar*`, `apps/desktop/src/app/chat/composer/status-stack/working-row.*`, `apps/desktop/src/app/redesign/grokball-overrides.css`, `sidebar-parity.css`, `sidebar-list.css`, `conversation-parity.css`, `portal-rail.*`, `apps/desktop/src/app/shell/portal-titlebar.tsx`, `portal-pinned-agent-tiles.*`, `portal-agent-drag.*`, `hermes_cli/update_customizations.py` | Safe to expand here without creating upstream merge conflicts. Prefer adding new styles to `grokball-overrides.css` / `sidebar-parity.css` / `conversation-parity.css`. |
+| **Zero (personal-only files)** | `MY_HERMES_BUILD.md`, `scripts/my-hermes-update.sh`, `scripts/build-my-hermes-app.sh`, `apps/desktop/src/components/ui/grokbot-avatar*`, `apps/desktop/src/app/chat/composer/status-stack/working-row.*`, `apps/desktop/src/app/redesign/grokball-overrides.css`, `sidebar-parity.css`, `sidebar-list.css`, `conversation-parity.css`, `portal-rail.*`, `apps/desktop/src/app/shell/portal-titlebar.tsx`, `portal-pinned-agent-tiles.*`, `portal-agent-drag.*`, `hermes_cli/update_customizations.py` | Safe to expand here without creating upstream merge conflicts. Colours and sizes go in `tokens/theme.css`; put other styles in `grokball-overrides.css` / `sidebar-parity.css` / `conversation-parity.css`. |
 | **Low–Medium** | `apps/desktop/src/components/ui/agent-orb.tsx`, `apps/desktop/src/store/portal-agent-avatar*.ts`, `apps/desktop/src/app/agent-settings/settings-general.tsx`, `overview-sheets.tsx`, `apps/desktop/index.html`, `apps/desktop/src/themes/context.tsx`, `apps/desktop/src/components/ui/pixel-icon.tsx` | Keep diffs small and localized around the clear hooks. |
 | **High (shared upstream hotspots)** | `apps/desktop/electron/main.ts`, `apps/desktop/electron/local-gateway.ts`, `hermes_cli/update_cmd.py`, `apps/desktop/src/app/chat/sidebar/portal/portal-agent-groups.tsx`, `apps/desktop/src/app/redesign/overview-pane.tsx`, `apps/desktop/src/components/assistant-ui/thread/status.tsx` | When `hermes update` flags these in `latest-conflict.md`, inspect both local and upstream commit summaries in the conflict log before merging. |

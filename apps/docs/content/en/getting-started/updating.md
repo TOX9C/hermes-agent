@@ -436,6 +436,8 @@ If you *deliberately* run a custom branch, set `updates.parked_branch_strategy: 
 
 On conflict, Hermes stops before changing the branch, index, worktree, or stash. It writes the conflicting paths and a manual `git merge` command to `<Hermes root>/logs/update_conflicts/`. The update output and receipt include that report path. Resolve the merge manually, then run the update again. `hermes update --switch-branch` uses the switch path for one run.
 
+On macOS and Linux, the Desktop app can install updates for such a branch by itself. Turn **Update automatically** on or off in **Settings → About**. It checks hourly, and installs only when you have been away from the computer for five minutes, no agent is working, and the checkout has no uncommitted changes. If an update fails, the app saves a Markdown log under `<Hermes root>/logs/update_conflicts/` (merge conflicts) or `<Hermes root>/logs/update_failures/` (anything else). Use **Open log** to read it, or **Copy for an agent** to copy a prompt that tells an agent where the log is.
+
 When the parked branch has **uncommitted changes** (dirty tree), Hermes does **not** touch it. The code update is marked **SKIPPED** with a loud warning naming the branch, how far behind `origin/main` it is, and the exact commands to resolve — instead of pretending the update succeeded. The completion line always shows the actual branch and HEAD (`✓ Update complete! [main @ 30fcf9580]`) so drift is visible at a glance. Set `updates.auto_switch_parked_branch: false` in `config.yaml` to disable the auto-switch entirely (the skip warning still fires).
 
 ### Local commits on the target branch
