@@ -34,6 +34,7 @@ from agent.file_safety import (
     get_write_denied_error, is_write_approval_required, resolved_home_credential_stores,
 )
 from hermes_cli import web_server_file_tickets as file_tickets
+from hermes_cli._perf_helpers import fast_git_branch
 from hermes_cli._subprocess_compat import windows_hide_flags
 from hermes_platform.resolver.git import resolve_usable_git
 from hermes_cli.home_data_layout import CREDENTIAL_STORE_DIRS, HOME_ENV_FILES, PROXY_TOKEN_FILE, SECRET_CACHE_STORES
@@ -65,6 +66,7 @@ credential_locations = getattr(_file_safety, "credential_locations", resolved_ho
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_DEFAULT_SUBPROCESS_RUN = subprocess.run
 
 # Late-bound so a test's monkeypatch on the owning module wins at call time.
 _profile_scope = late("_profile_scope", "hermes_cli.web_server_profiles")
@@ -421,6 +423,8 @@ def _fs_default_cwd(profile: Optional[str] = None) -> str:
 def _fs_git_branch(cwd: str) -> str:
     if resolve_usable_git() is None:
         return ""
+    if subprocess.run is _DEFAULT_SUBPROCESS_RUN and (fast := fast_git_branch(cwd)) is not None:
+        return fast
     try:
         # git emits UTF-8 (branch names, localized "not a git repository" stderr); the locale codec
         # (cp936 on zh-CN Windows) raised inside communicate()'s reader threads on every poll (#83851).
@@ -1980,13 +1984,14 @@ async def fs_git_root(path: str, profile: Optional[str] = None):
 
 @router.get("/api/fs/default-cwd")
 async def fs_default_cwd(profile: Optional[str] = None):
-    backend = await asyncio.to_thread(_fs_backend, profile)
-    if backend is not None:
-        cwd = backend.cwd
-        try:
-            branch = await asyncio.to_thread(backend.git_branch, cwd)
-        except Exception as exc:
-            _raise_fs_backend_error(exc)
-        return {"cwd": cwd, "branch": branch}
-    cwd = await asyncio.to_thread(_fs_default_cwd, profile)
-    return {"cwd": cwd, "branch": await asyncio.to_thread(_fs_git_branch, cwd)}  # a git subprocess
+    def _resolve() -> dict[str, str]:
+        backend = _fs_backend(profile)
+        if backend is not None:
+            try:
+                return {"cwd": backend.cwd, "branch": backend.git_branch(backend.cwd)}
+            except Exception as exc:  # health: allow BLE001 -- _raise_fs_backend_error maps every backend error to HTTPException
+                _raise_fs_backend_error(exc)
+        cwd = _fs_default_cwd(profile)
+        return {"cwd": cwd, "branch": _fs_git_branch(cwd)}
+
+    return await asyncio.to_thread(_resolve)

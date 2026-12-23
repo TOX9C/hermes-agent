@@ -36,14 +36,12 @@ from hermes_cli.process_identity import release_process_group_once_empty, spawn_
 from tui_gateway.pet_sheet import _clone_pet_payload, _pet_row_frame_counts, _pet_sheet_revision, _pet_state_rows
 from utils import is_truthy_value
 from session_rules.session_ids import new_session_id
-from terminal_backends.local import hermes_subprocess_env
 from agent.fast_mode import STATIC_TIERS
 from agent.replay_cleanup import canonicalize_replay_history
 from agent.reasoning_effort import session_effort_wire
 from agent.voice_turn_route import session_runtime_view
-from agent.compaction_display import project_compaction_message_for_display
 from session_rules.turns import describe_skill_invocation, stamp_message_uid
-from agent.conversation_loop import INTERRUPT_WAITING_FOR_MODEL_PREFIX
+from agent.status_constants import INTERRUPT_WAITING_FOR_MODEL_PREFIX
 from tui_gateway import git_probe, stream_segments, user_device_sidecar  # user_device_sidecar: for the method modules
 from tui_gateway.checkpoints import (_load_checkpoints_enabled, _resolve_checkpoint_hash,
                                      resolve_checkpoints_enabled as _resolve_checkpoints_enabled)
@@ -59,6 +57,16 @@ from tui_gateway.transport import (FanoutTransport, StdioTransport, Transport, b
 from hermes_cli._startup_fast import project_root_str
 
 logger = logging.getLogger(__name__)
+
+
+def hermes_subprocess_env(*args, **kwargs):
+    from terminal_backends.local import hermes_subprocess_env as _fn
+    return _fn(*args, **kwargs)
+
+
+def project_compaction_message_for_display(*args, **kwargs):
+    from agent.compaction_display import project_compaction_message_for_display as _fn
+    return _fn(*args, **kwargs)
 
 _hermes_home = _HERMES_HOME_AT_IMPORT = get_hermes_home()
 load_hermes_dotenv(hermes_home=_hermes_home, project_env=Path(project_root_str()) / ".env")
