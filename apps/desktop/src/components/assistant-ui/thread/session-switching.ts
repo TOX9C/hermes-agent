@@ -25,10 +25,13 @@ export const SESSION_SWITCHING_ATTRIBUTE = 'data-session-switching'
 /** Upper bound one holder can keep the marker set, whatever happens to its owner. */
 export const SESSION_SWITCHING_SAFETY_MS = 500
 
+/** The same bound while a first open still waits for its history page. */
+export const SESSION_LOADING_SAFETY_MS = 1000
+
 const holders = new WeakMap<Element, Set<symbol>>()
 
 /** Mark the chat surface containing `from` as switching; returns the release. */
-export function holdSessionSwitching(from: HTMLElement | null): () => void {
+export function holdSessionSwitching(from: HTMLElement | null, safetyMs = SESSION_SWITCHING_SAFETY_MS): () => void {
   const surface = from?.closest<HTMLElement>('[data-chat-surface]')
 
   if (!surface) {
@@ -64,7 +67,7 @@ export function holdSessionSwitching(from: HTMLElement | null): () => void {
     }
   }
 
-  timer = window.setTimeout(release, SESSION_SWITCHING_SAFETY_MS)
+  timer = window.setTimeout(release, safetyMs)
 
   return release
 }

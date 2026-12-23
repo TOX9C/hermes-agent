@@ -12,6 +12,7 @@ import { clearArtifactRegistry } from '@/store/artifacts'
 import { invalidateCronJobsRequests, setCronJobs } from '@/store/cron'
 import { resetDeadSessionPrune } from '@/store/dead-session-prune'
 import { bumpPrimaryGatewayGeneration } from '@/store/gateway-primary-route'
+import { clearHistoryPages } from '@/store/history-page-memory'
 import { resetSessionsLimit } from '@/store/layout'
 import { resetLiveSync } from '@/store/live-sync'
 import { clearNotifications } from '@/store/notifications'
@@ -324,6 +325,7 @@ export function wipeSessionListsForGatewaySwitch(): void {
   // owner, so a survivor from the old backend would sit beside the new one and
   // fail the unique-match lookup that shows "Show earlier".
   clearTranscriptTails()
+  clearHistoryPages()
   clearLatestSessionMessagesPrefetch()
   clearTranscriptTailPaging()
   clearToolOutputExpansions()

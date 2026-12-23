@@ -4,6 +4,7 @@ import { useLocation } from 'react-router'
 
 import { useSessionView } from '@/app/chat/session-view'
 import { isNewChatRoute, routeSessionId, sessionRouteOwner } from '@/app/routes'
+import { latestSessionTodoSnapshot, type TodoItem } from '@/lib/todos'
 import { useSessionSlice, useStoreSelector, useStoresSelector } from '@/lib/use-session-slice'
 import { $backgroundSettledAtByRuntime, $statusItemsBySession, type StatusGroup } from '@/store/composer-status'
 import { $durableStatusItemsByStoredSession, mergeStatusItems } from '@/store/composer-status-durable'
@@ -20,10 +21,10 @@ import { $sessionControlBySession } from '@/store/session-control'
 import { isSessionOwnerRoute, sessionOwnerMatchesRoute } from '@/store/session-request-router'
 import { $resumeVisit, activePopoutVisit, popoutSuccessorAnchor } from '@/store/session-resume-visit'
 import { $runtimeSessionOwnersVersion, runtimeSessionOwner } from '@/store/session-runtime-owners'
-import { $sessionStates } from '@/store/session-states'
+import { $sessionStates, $workingSessionIds } from '@/store/session-states'
 import { sameSessionOwner } from '@/store/session-tile-identity'
 import { $storedIdByRuntime } from '@/store/stored-id-by-runtime'
-import { $todosBySession, todoListActive } from '@/store/todos'
+import { $retainedTodosBySession, $todosBySession, todoListActive } from '@/store/todos'
 import { relayedWindowOwnerRoute, secondaryWindowOwnerRoute } from '@/store/windows'
 
 export interface DurableStatusTarget {
@@ -241,6 +242,21 @@ export function useDurableStatusItems(binding: StatusBinding) {
     items,
     seededSubagents: !actionSessionId || !runtimeItems.some(item => item.type === 'subagent')
   }
+}
+
+const NO_TODOS: TodoItem[] = []
+
+/** The settled checklist of the chat on screen. Its transcript paints before a runtime binds, so
+ *  until then the list is read from those messages: arriving later, its row pushed the view up. */
+export function useRetainedTodos({ actionSessionId, durableId, storedSessionId }: StatusBinding): TodoItem[] {
+  const view = useSessionView()
+  const bound = useSessionSlice($retainedTodosBySession, actionSessionId)
+  const unbound = !actionSessionId && durableId !== null && durableId === storedSessionId
+  const working = useStoreSelector($workingSessionIds, ids => unbound && ids.includes(durableId))
+  const painted = useStoreSelector(view.$messages, messages => (unbound && !working ? messages : null))
+  const fromTranscript = useMemo(() => (painted && latestSessionTodoSnapshot(painted)?.todos) || NO_TODOS, [painted])
+
+  return actionSessionId ? bound : fromTranscript
 }
 
 interface VisibleGroupOptions {

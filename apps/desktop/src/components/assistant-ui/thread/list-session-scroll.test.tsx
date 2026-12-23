@@ -1,4 +1,4 @@
-import { AssistantRuntimeProvider, type ThreadMessage, useExternalStoreRuntime } from '@assistant-ui/react'
+import type { ThreadMessage } from '@assistant-ui/react'
 import { act, render, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import type * as StickToBottom from 'use-stick-to-bottom'
@@ -19,10 +19,8 @@ import {
 import { stubThreadEnvironment, stubThreadViewportSize } from '../test-utils'
 
 import { THREAD_JUMP_SMOOTH_SCROLL } from './jump-scroll'
+import { createdAt, ScrollHarness, sessionMessages, settleScroll, viewportEl } from './list-scroll-harness'
 import { SESSION_SWITCHING_ATTRIBUTE } from './session-switching'
-import { TranscriptWindowProvider, type TranscriptWindowValue } from './transcript-window'
-
-import { Thread } from '.'
 
 const { scrollToBottomCalls } = vi.hoisted(() => ({
   scrollToBottomCalls: [] as unknown[]
@@ -83,23 +81,6 @@ beforeEach(() => {
   rescopeConnectionScopedStores(null)
   scrollToBottomCalls.length = 0
 })
-
-const VIEWPORT_SLOT = 'aui_thread-viewport'
-
-function viewportEl(container: HTMLElement): HTMLElement {
-  const el = container.querySelector(`[data-slot="${VIEWPORT_SLOT}"]`) as HTMLElement | null
-  expect(el).toBeTruthy()
-
-  return el!
-}
-
-async function settleScroll(ticks = 3) {
-  await act(async () => {
-    for (let tick = 0; tick < ticks; tick += 1) {
-      await new Promise<void>(resolve => window.setTimeout(resolve, 0))
-    }
-  })
-}
 
 /** The animation a recorded `scrollToBottom(...)` call asked for. */
 function requestedAnimation(call: unknown): unknown {
@@ -168,8 +149,6 @@ function installAnimationClock() {
   }
 }
 
-const createdAt = new Date('2026-08-01T00:00:00.000Z')
-
 interface RecordedResizeObserver {
   callback: ResizeObserverCallback
   disconnected: number
@@ -236,66 +215,6 @@ function installRecordingResizeObserver() {
       vi.stubGlobal('ResizeObserver', previous)
     }
   }
-}
-
-function sessionMessages(key: string, turns = 1): ThreadMessage[] {
-  return Array.from({ length: turns }, (_, index) => [
-    {
-      id: `u-${key}-${index}`,
-      role: 'user',
-      content: [{ type: 'text', text: `message ${index} in ${key}` }],
-      attachments: [],
-      createdAt,
-      metadata: { custom: {} }
-    } as ThreadMessage,
-    {
-      id: `a-${key}-${index}`,
-      role: 'assistant',
-      content: [{ type: 'text', text: `response ${index} in ${key}` }],
-      status: { type: 'complete', reason: 'stop' },
-      createdAt,
-      metadata: { unstable_state: null, unstable_annotations: [], unstable_data: [], steps: [], custom: {} }
-    } as ThreadMessage
-  ]).flat()
-}
-
-interface ScrollHarnessProps {
-  isRunning?: boolean
-  messages: ThreadMessage[]
-  sessionKey: string | null
-  scrollProfile?: string
-  sessionId?: string | null
-  clampToComposer?: boolean
-  window?: TranscriptWindowValue
-}
-
-function ScrollHarness({
-  isRunning = false,
-  messages,
-  sessionKey,
-  scrollProfile,
-  sessionId,
-  window,
-  clampToComposer
-}: ScrollHarnessProps) {
-  const runtime = useExternalStoreRuntime<ThreadMessage>({
-    isRunning,
-    messages,
-    onNew: async () => {}
-  })
-
-  return (
-    <AssistantRuntimeProvider runtime={runtime}>
-      <TranscriptWindowProvider value={window ?? { olderAvailable: false, expandWindow: () => {} }}>
-        <Thread
-          clampToComposer={clampToComposer}
-          scrollProfile={scrollProfile}
-          sessionId={sessionId}
-          sessionKey={sessionKey}
-        />
-      </TranscriptWindowProvider>
-    </AssistantRuntimeProvider>
-  )
 }
 
 function HistoricalJumpHarness({ onReturnToLatest }: { onReturnToLatest: () => void }) {
@@ -368,7 +287,11 @@ describe('list session-scroll restore', () => {
     await settleScroll(10)
     rerender(surface('b'))
 
-    for (let frame = 0; frame < 2; frame += 1) {
+    // Uncovering before visible rows are reported paints reply text through the
+    // pinned prompt. jsdom never reports them, so this is the longest wait.
+    expect(root.getAttribute(SESSION_SWITCHING_ATTRIBUTE)).toBe('true')
+
+    for (let frame = 0; frame < 5; frame += 1) {
       scrollHeightValue += 120
       await settleScroll(1)
     }
@@ -949,6 +872,44 @@ describe('list session-scroll restore', () => {
     rerender(<ScrollHarness messages={sessionMessages('b')} sessionKey="b" />)
     await settleScroll()
     expect(getThreadScrollPosition('a')).toEqual({ fromBottom: 400, kind: 'offset' })
+  })
+
+  it.each([
+    ['older pages cannot be read until the chat connects', true, 1],
+    ['less height is mounted below the saved reply than before', false, 0]
+  ])('keeps the saved reply in place when %s', async (_, historyPending, firstTurn) => {
+    const messages = sessionMessages('a', 2)
+    Object.assign(messages[1]!.metadata.custom, { rowId: 42 })
+    let replyTop = 1300
+    saveThreadScrollPosition('a', { anchor: { rowId: 42, y: 100 }, fromBottom: 4000, kind: 'offset' })
+    scrollHeightValue = 3000
+
+    const chat = (shown: ThreadMessage[], pending: boolean) => (
+      <ScrollHarness
+        messages={shown}
+        sessionKey="a"
+        window={{ expandWindow: async () => false, historyPending: pending, olderAvailable: true }}
+      />
+    )
+
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.dataset.replyRowId === '42'
+        ? new DOMRect(0, replyTop - this.closest('[data-slot="aui_thread-viewport"]')!.scrollTop, 500, 400)
+        : new DOMRect(0, 0, 500, CLIENT_H)
+    })
+
+    try {
+      const { container, rerender } = render(chat(messages.slice(firstTurn * 2), historyPending))
+      await settleScroll()
+      // History lands, and rows above the reply finish measuring.
+      replyTop = 1700
+      scrollHeightValue = 3400
+      rerender(chat([...sessionMessages('older'), ...messages], false))
+      await settleScroll()
+      expect(viewportEl(container).scrollTop).toBe(1600)
+    } finally {
+      rect.mockRestore()
+    }
   })
 
   it('returns to the same stored reply when tools added height below it while away', async () => {

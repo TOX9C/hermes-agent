@@ -34,12 +34,11 @@ import { sessionAwaitingInput } from '@/store/prompts'
 import { $sessionControlBySession, refreshSessionControl } from '@/store/session-control'
 import { $sessionSubagentSummaryById } from '@/store/session-subagent-summary'
 import { usePortalShell } from '@/store/shell-variant'
-import { $retainedTodosBySession } from '@/store/todos'
 import { openSessionInNewWindow } from '@/store/windows'
 
 import { useAnimationsDisabled } from '../portal/portal-placeholder'
 
-import { buildVisibleGroups, useDurableStatusItems, useStatusBinding } from './durable-status'
+import { buildVisibleGroups, useDurableStatusItems, useRetainedTodos, useStatusBinding } from './durable-status'
 import { GoalDialogsHost, useGoalDialogOwner } from './goal-dialogs'
 import { PreviewStatusRow } from './preview-row'
 import { SessionControlSections } from './session-control'
@@ -143,7 +142,7 @@ export function ComposerStatusStack({ onSubmit, queue, sessionId }: ComposerStat
   // rebind gap where the route names a chat whose runtime is not bound yet.
   const { items, seededSubagents } = useDurableStatusItems(binding)
   const subagentSummary = useStoreSelector($sessionSubagentSummaryById, map => (durableId ? map[durableId] : undefined))
-  const retainedTodos = useSessionSlice($retainedTodosBySession, actionSessionId)
+  const retainedTodos = useRetainedTodos(binding)
   const busy = useStore(view.$busy)
   const activePrompt = useStore(view.$lastVisibleUserPrompt ?? EMPTY_PROMPT)
   const portal = usePortalShell()

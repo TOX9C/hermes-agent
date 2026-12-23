@@ -1757,6 +1757,7 @@ export const ChatBar = memo(function ChatBar({
             data-composer-dictating={portalComposerLayout.dictating ? '' : undefined}
             data-composer-expanded={portalComposerLayout.expanded ? '' : undefined}
             data-composer-voice-active={portalComposerLayout.voiceActive ? '' : undefined}
+            data-controls-held={composerControlsDisabled}
             data-drag-active={dragActive ? '' : undefined}
             data-hud-grabbing={hudGrabbing ? '' : undefined}
             data-popped-out={poppedOut ? '' : undefined}
@@ -1781,9 +1782,8 @@ export const ChatBar = memo(function ChatBar({
               // seam Enter guards against by reading the live DOM (#39630).
               // Chromium resolves a click's target from the press's
               // hit-test, and a disabled button (pointer-events-none) drops
-              // the whole press: no mousedown, no click, no form submit, no
-              // feedback. The button reads dead while Enter still sends, for
-              // exactly as long as the flush is stalled — a frame on a fast
+              // the whole press: no mousedown, click, submit or feedback. The
+              // button reads dead while Enter still sends, for as long as the flush is stalled — a frame on a fast
               // machine, seconds under main-thread pressure (#52950). Sync
               // the live editor into composer state at the top of the press
               // (React flushes discrete-event updates before the browser

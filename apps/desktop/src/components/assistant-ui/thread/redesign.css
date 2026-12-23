@@ -63,6 +63,32 @@
   opacity: 0;
 }
 
+/* A still copy of the outgoing screen (held-screen.tsx) covers the masked one. Entrance and
+   pulse animations would start over in the copy, so it shows every element at rest. */
+[data-held-screen],
+[data-held-screen] * {
+  animation: none !important;
+  transition: none !important;
+}
+
+[data-screen-held] > [data-slot='aui_thread-viewport'] {
+  opacity: 0;
+}
+
+/* The composer's controls are off while the incoming chat loads its runtime. A
+   normal switch ends within a few frames, so greying them reads as a blink; the
+   marker's own time limit brings the disabled look back on a slow one. */
+:root[data-shell='portal'] [data-chat-surface][data-session-switching] [data-portal-composer] :disabled {
+  opacity: 1;
+}
+
+/* The chat is readable before its agent's backend has the window, usually by a tenth of a second.
+   Hold the enabled look over that gap too; one that takes longer still greys the controls.
+   A delay, not an animation, so it also works with reduced motion. */
+:root[data-shell='portal'] [data-portal-composer][data-controls-held='true'] :disabled {
+  transition: opacity 0s var(--portal-motion-controls-hold);
+}
+
 :root[data-shell='portal']:not(.dark) :is([data-slot='aui_thread-content'], [data-room-transcript]) {
   --portal-conversation-fill: var(--portal-raw-ink-2);
   --portal-conversation-dash: var(--portal-raw-ink-5);

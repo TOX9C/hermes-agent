@@ -172,7 +172,8 @@ export const notifyThreadEditClose = () => editCloseHandlers.forEach(handler => 
 // relayout reshapes content above the on-screen rows, and bottom-anchored math
 // keeps the restored view steady under that churn — the same reason the
 // "Show earlier" flow in list.tsx restores from the bottom edge.
-export type ReadingAnchor = { rowId: number; y: number }
+/** `page`: read on an older history page, whose rows the live transcript may not hold. */
+export type ReadingAnchor = { page?: true; rowId: number; y: number }
 export type ThreadScrollState = { kind: 'bottom' } | { anchor?: ReadingAnchor; fromBottom: number; kind: 'offset' }
 
 export const THREAD_SCROLL_BOTTOM: ThreadScrollState = { kind: 'bottom' }

@@ -11,6 +11,7 @@ import {
   threadScrollDistanceFromElement,
   useThreadBottomFollow
 } from './use-thread-bottom-follow'
+import { markReaderInput } from './use-thread-resize-pin'
 
 const SESSION = 'session-scroll'
 
@@ -42,7 +43,9 @@ function setMetrics(element: HTMLElement, distanceFromBottom: number, scrollHeig
   element.scrollTop = scrollHeight - clientHeight - distanceFromBottom
 }
 
+/** A scroll the reader made: input reaches the transcript before the scroll it causes. */
 const scroll = (element: HTMLElement) => {
+  markReaderInput(element)
   element.dispatchEvent(new Event('scroll'))
 }
 
@@ -204,6 +207,16 @@ describe('useThreadBottomFollow', () => {
 
     expect(composerDimmed()).toBe(true)
     expect(jumpVisible()).toBe(true)
+  })
+
+  it('shows the pill without dimming the composer when a chat switch restores a reading position', () => {
+    const { scrollElement } = mountFollow({ isAtBottom: false })
+
+    setMetrics(scrollElement, 900)
+    scrollElement.dispatchEvent(new Event('scroll'))
+
+    expect(jumpVisible()).toBe(true)
+    expect(composerDimmed()).toBe(false)
   })
 
   it('keeps the pill visible between 48px and 17px and hides it at 16px', () => {

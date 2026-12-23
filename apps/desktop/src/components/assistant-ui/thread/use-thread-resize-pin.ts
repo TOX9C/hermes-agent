@@ -60,6 +60,11 @@ function readerMoved(scroller: Element, toward: 'down' | 'up'): boolean {
   )
 }
 
+/** Whether the reader moved *scroller* just now, in either direction. */
+export function readerScrolledRecently(scroller: Element): boolean {
+  return readerMoved(scroller, 'up') || readerMoved(scroller, 'down')
+}
+
 // Edit intent is broadcast on pointerdown and can outlive an abandoned click.
 // Only a mounted editor in this viewport owns its session restore.
 export function hasInlineEditor(scroller: Element): boolean {
@@ -523,8 +528,8 @@ export function useThreadResizePin({
         hold.active ? threadScrollEndTolerance() : undefined,
         loadSettledRef.current ? undefined : liveScrollStateRef.current
       )
-      if (state.kind === 'offset' && hold.active && !isHistorical && loadSettledRef.current) {
-        state.anchor = captureReadingAnchor(el)
+      if (state.kind === 'offset' && hold.active && loadSettledRef.current) {
+        state.anchor = captureReadingAnchor(el, isHistorical)
       }
       liveScrollStateRef.current = state
     }

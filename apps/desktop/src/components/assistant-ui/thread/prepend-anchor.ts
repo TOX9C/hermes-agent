@@ -39,3 +39,8 @@ export const shouldDeferBottomPrependAnchor = (
   liveState: ThreadScrollState,
   loadTarget: ThreadScrollState
 ): boolean => nativeRO && observerActive && liveState.kind === 'bottom' && loadTarget.kind === 'bottom'
+
+/** Whether the tree outgrew the anchored height and now reaches *restoreFromBottom*. */
+export function prependLanded(viewport: HTMLElement, anchorHeight: number | null, restoreFromBottom: number): boolean {
+  return viewport.scrollHeight > (anchorHeight ?? 0) && viewport.scrollHeight >= restoreFromBottom
+}

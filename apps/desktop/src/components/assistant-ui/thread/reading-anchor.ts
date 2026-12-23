@@ -6,7 +6,8 @@ import type { ReadingAnchor, ThreadScrollState } from '@/store/thread-scroll'
 // intercept them) or the geometry of virtualized offscreen descendants.
 const REPLY = '[data-role="assistant"][data-reply-row-id]'
 
-export function captureReadingAnchor(viewport: HTMLElement): ReadingAnchor | undefined {
+/** *page* marks a reply read on a history page, which the live tail may not hold. */
+export function captureReadingAnchor(viewport: HTMLElement, page = false): ReadingAnchor | undefined {
   const { top, bottom } = viewport.getBoundingClientRect()
   const groups = Array.from(viewport.firstElementChild?.children ?? []).filter(
     child => child.getAttribute('data-slot') === 'aui_message-group'
@@ -32,10 +33,19 @@ export function captureReadingAnchor(viewport: HTMLElement): ReadingAnchor | und
       const rect = reply.getBoundingClientRect()
       const rowId = Number(reply.getAttribute('data-reply-row-id'))
       if (rect.height && rect.bottom > top && rect.top < bottom && Number.isSafeInteger(rowId)) {
-        return { rowId, y: rect.top - top }
+        const y = rect.top - top
+
+        return page ? { page, rowId, y } : { rowId, y }
       }
     }
   }
+}
+
+/** Whether *state* names a stored reply that is not mounted, so its place is still unknown. */
+export function savedReplyMissing(viewport: HTMLElement, state: ThreadScrollState): boolean {
+  const rowId = state.kind === 'offset' ? state.anchor?.rowId : undefined
+
+  return Number.isSafeInteger(rowId) && !viewport.querySelector(`${REPLY}[data-reply-row-id="${rowId}"]`)
 }
 
 export function readingAnchorTop(viewport: HTMLElement, state: ThreadScrollState): number | undefined {
@@ -52,4 +62,17 @@ export function readingAnchorTop(viewport: HTMLElement, state: ThreadScrollState
   if (rect?.height) {
     return viewport.scrollTop + rect.top - viewport.getBoundingClientRect().top - anchor.y
   }
+}
+
+/** Whether *state* sits deeper than the mounted rows reach, with no mounted reply to place it by. */
+export function savedOffsetOutOfReach(
+  viewport: HTMLElement,
+  state: ThreadScrollState,
+  { clientHeight, scrollHeight }: { clientHeight: number; scrollHeight: number }
+): boolean {
+  return (
+    state.kind === 'offset' &&
+    state.fromBottom > Math.max(0, scrollHeight - clientHeight) &&
+    readingAnchorTop(viewport, state) === undefined
+  )
 }

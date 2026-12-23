@@ -4,6 +4,8 @@ import type { ScrollToBottom } from 'use-stick-to-bottom'
 import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { onScrollToBottomRequest, publishThreadAtBottom, resetPublishedThreadScroll } from '@/store/thread-scroll'
 
+import { readerScrolledRecently } from './use-thread-resize-pin'
+
 /**
  * A reader has to be this far from the bottom before the jump pill appears.
  * `use-stick-to-bottom` reports `isAtBottom: false` for far less than that: any
@@ -232,9 +234,17 @@ export function useThreadBottomFollow({
         return
       }
 
-      if (revealed || restartUndim) {
+      if (!revealed && !restartUndim) {
+        return
+      }
+
+      // Restoring a saved position on a chat switch scrolls too. Only the
+      // reader's own scroll dims the composer, or every switch flashes it.
+      if (element && readerScrolledRecently(element)) {
         publish(true, true)
         armUndim()
+      } else if (revealed) {
+        publish(true, false)
       }
     }
 

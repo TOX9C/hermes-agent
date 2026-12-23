@@ -203,6 +203,31 @@ describe('list post-settle restore vs composer-only resize', () => {
     }
   })
 
+  it('keeps the restore when fractional zoom clamps its own scroll short of the target', () => {
+    const raf = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 0)
+    vi.stubGlobal('devicePixelRatio', 1.76)
+
+    try {
+      const { container, unmount } = render(<ScrollHarness messages={sessionMessages('zoom')} sessionKey="zoom" />)
+      const vp = viewportEl(container)
+
+      // Chromium lands on a device pixel, under the rounded scrollHeight's end.
+      act(() => {
+        vp.scrollTop = SCROLL_H - CLIENT_H - 0.7
+        vp.dispatchEvent(new Event('scroll'))
+      })
+
+      // Older turns backfill and outgrow their placeholders before this frame paints.
+      viewportScrollHeight += 378
+      fireContentResizes()
+      expect(vp.scrollTop).toBe(viewportScrollHeight - CLIENT_H)
+      unmount()
+    } finally {
+      vi.stubGlobal('devicePixelRatio', 1)
+      raf.mockRestore()
+    }
+  })
+
   it('does not rewrite scrollTop when only composer clearance grows; content growth still restores', async () => {
     saveThreadScrollPosition('a', { fromBottom: FROM_BOTTOM, kind: 'offset' })
 

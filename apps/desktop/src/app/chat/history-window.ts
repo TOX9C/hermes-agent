@@ -9,6 +9,7 @@ import {
   windowMarks
 } from '@/components/assistant-ui/thread/timeline-index'
 import { type ChatMessage, toChatMessages } from '@/lib/chat-messages'
+import { type HistoryPage, recallHistoryPage, rememberHistoryPage } from '@/store/history-page-memory'
 import type { SessionMessage, SessionMessagesResponse } from '@/types/hermes'
 
 import { mergeNewerTranscriptPage, mergeOlderTranscriptPage } from './transcript-backfill'
@@ -21,21 +22,6 @@ export interface HistoryWindowResponse extends SessionMessagesResponse {
     has_older: boolean
     has_newer: boolean
   }
-}
-
-interface HistoryPage {
-  messages: ChatMessage[]
-  olderAvailable: boolean
-  newerAvailable: boolean
-  /** Display rows before this page's first row; how two pages prove they touch. */
-  offset: number
-  /** Exclusive end display-row offset covered by this window (wire rows, not folded ChatMessages). */
-  endOffset: number
-  /**
-   * Durable id of this window's last display row. A forward offset read starts
-   * on it to prove it continues this window (see revealNewer).
-   */
-  boundaryRowId?: number
 }
 
 function historyRoute(storedId: string, scope: ProfileScope) {
@@ -260,7 +246,14 @@ async function resolveShiftedNewerPage(
   return mergeJumpedNewerHistoryPage(current, jumped)
 }
 
+/** Names a chat's remembered page by stored id and owner; null when it shows no history. */
+export function historyMemoryKey(storedId: string | null, scope: ProfileScope, suppressed: boolean): string | null {
+  return storedId && !suppressed ? JSON.stringify([storedId, scope]) : null
+}
+
 interface HistoryWindowOptions {
+  /** Durable identity (stored id and owner) that outlives a runtime; null remembers nothing. */
+  memoryKey: string | null
   /** Include runtime, durable id, owner connection/profile, and suppression. */
   scopeKey: string
   storedId: string | null
@@ -269,14 +262,20 @@ interface HistoryWindowOptions {
 }
 
 /** A single replaceable display page, never merged into the live message store. */
-export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: HistoryWindowOptions) {
+export function useHistoryWindow({ memoryKey, scopeKey, storedId, scope, isCurrent }: HistoryWindowOptions) {
   const lifetime = useMemo(() => ({ scopeKey }), [scopeKey])
-  const latest = useRef({ lifetime, page: null as HistoryPage | null, storedId, scope, isCurrent })
+  const latest = useRef({ lifetime, memoryKey, page: null as HistoryPage | null, storedId, scope, isCurrent })
   const pending = useRef<AbortController | null>(null)
-  const [selection, setSelection] = useState<{ lifetime: object; page: HistoryPage } | null>(null)
-  const page = selection?.lifetime === lifetime ? selection.page : null
+  const [selection, setSelection] = useState<{ lifetime: object; page: HistoryPage | null } | null>(null)
+  const remembered = recallHistoryPage(memoryKey)
+  const page = selection?.lifetime === lifetime ? selection.page : remembered
 
-  latest.current = { lifetime, page, storedId, scope, isCurrent }
+  latest.current = { lifetime, memoryKey, page, storedId, scope, isCurrent }
+
+  const select = useCallback((owner: { lifetime: object; memoryKey: string | null }, next: HistoryPage | null) => {
+    rememberHistoryPage(owner.memoryKey, next)
+    setSelection({ lifetime: owner.lifetime, page: next })
+  }, [])
 
   const cancel = useCallback(() => {
     pending.current?.abort()
@@ -287,8 +286,8 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
 
   const returnToLatest = useCallback(() => {
     cancel()
-    setSelection(null)
-  }, [cancel])
+    select(latest.current, null)
+  }, [cancel, select])
 
   const revealRow = useCallback(
     async (rowId: number, signal: AbortSignal): Promise<string | null> => {
@@ -336,7 +335,7 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
           return null
         }
 
-        setSelection({ lifetime: captured.lifetime, page: next })
+        select(captured, next)
 
         return target.id
       } catch {
@@ -352,7 +351,7 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
         }
       }
     },
-    [cancel]
+    [cancel, select]
   )
 
   /**
@@ -392,7 +391,7 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
             latest.current.page === current &&
             cachedTimelineIndex(timelineIndexKey(captured.storedId, captured.scope))?.complete
           ) {
-            setSelection({ lifetime: captured.lifetime, page: { ...current, olderAvailable: false } })
+            select(captured, { ...current, olderAvailable: false })
           }
 
           return false
@@ -415,7 +414,7 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
           beforePrepend?.()
         }
 
-        setSelection({ lifetime: captured.lifetime, page: merged.page })
+        select(captured, merged.page)
 
         return true
       } catch {
@@ -429,7 +428,7 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
         }
       }
     },
-    [cancel]
+    [cancel, select]
   )
 
   /**
@@ -476,28 +475,25 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
           return false
         }
 
-        setSelection({ lifetime: captured.lifetime, page: resolved.page })
+        select(captured, resolved.page)
 
         return resolved.changed
       }
 
       if (next.rawReturned === 0) {
-        setSelection({ lifetime: captured.lifetime, page: { ...current, newerAvailable: false } })
+        select(captured, { ...current, newerAvailable: false })
 
         return false
       }
 
       const merged = mergeNewerTranscriptPage(current.messages, next.messages)
 
-      setSelection({
-        lifetime: captured.lifetime,
-        page: {
-          ...current,
-          messages: merged,
-          newerAvailable: next.hasMore,
-          endOffset: current.endOffset + next.rawReturned,
-          boundaryRowId: next.boundaryRowId ?? current.boundaryRowId
-        }
+      select(captured, {
+        ...current,
+        messages: merged,
+        newerAvailable: next.hasMore,
+        endOffset: current.endOffset + next.rawReturned,
+        boundaryRowId: next.boundaryRowId ?? current.boundaryRowId
       })
 
       return merged !== current.messages
@@ -508,7 +504,7 @@ export function useHistoryWindow({ scopeKey, storedId, scope, isCurrent }: Histo
         pending.current = null
       }
     }
-  }, [cancel])
+  }, [cancel, select])
 
   return { page, revealRow, returnToLatest, revealOlder, revealNewer }
 }

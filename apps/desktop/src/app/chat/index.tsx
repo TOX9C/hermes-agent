@@ -77,7 +77,7 @@ import { useSwitchSendTarget } from './composer/send-target-hint'
 import { useChatConnectionStatus } from './connection-status'
 import { whenWritable, writableActions } from './free-tier-composer'
 import { useFreeTierChatSurface } from './free-tier-surface'
-import { useHistoryWindow } from './history-window'
+import { historyMemoryKey, useHistoryWindow } from './history-window'
 import { type DroppedFile } from './hooks/use-composer-actions'
 import { useComposerScopeMigration } from './hooks/use-composer-scope-migration'
 import { useConversationFileDrop } from './hooks/use-conversation-file-drop'
@@ -216,6 +216,11 @@ function usePaintedMessages(
   }, [latestUser, messages, routeKey])
 }
 
+/** No page has landed, or no runtime is bound to receive an older one (see expandWindow). */
+function awaitsHistory(storedId: string | null, runtimeId: string | null, shown: number, tail: unknown): boolean {
+  return Boolean(storedId) && shown > 0 && !(tail && runtimeId)
+}
+
 /**
  * Owns the $messages subscription and the assistant-ui external-store runtime.
  *
@@ -274,10 +279,13 @@ export function ChatRuntimeBoundary({
     [chatScope, sessionKey]
   )
 
+  const historyScope = tailProfile ?? { connectionId: connectionId || undefined, profile: activeProfile }
+
   const history = useHistoryWindow({
+    memoryKey: historyMemoryKey(storedId, historyScope, suppressMessages),
     scopeKey: JSON.stringify([runtimeId, storedId, tailProfile, connectionId, activeProfile, suppressMessages]),
     storedId,
-    scope: tailProfile ?? { connectionId: connectionId || undefined, profile: activeProfile },
+    scope: historyScope,
     isCurrent: () => !suppressMessages && view.$storedId.get() === storedId && view.$runtimeId.get() === runtimeId
   })
 
@@ -415,6 +423,7 @@ export function ChatRuntimeBoundary({
   // still names older marks, so the entry point must stay live here too.
   const olderAvailable = history.page ? history.page.olderAvailable : windowed || restBackfillAvailable
   const isHistorical = Boolean(history.page)
+  const historyPending = !isHistorical && awaitsHistory(storedId, runtimeId, messages.length, tailState)
   const freeLimit = useFreePlanLimitOwner({
     messages, busy, isHistorical,
     sessionId: runtimeId,
@@ -438,6 +447,7 @@ export function ChatRuntimeBoundary({
       // live tail here invalidates the entire transcript's navigation context.
       currentMessages: historicalMessages ?? [],
       isHistorical,
+      historyPending,
       newerAvailable
     }),
     [
@@ -448,6 +458,7 @@ export function ChatRuntimeBoundary({
       returnToLatest,
       historicalMessages,
       isHistorical,
+      historyPending,
       newerAvailable
     ]
   )

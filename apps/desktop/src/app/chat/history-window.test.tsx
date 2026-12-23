@@ -7,6 +7,7 @@ import { stubThreadEnvironment } from '@/components/assistant-ui/test-utils'
 import { type TranscriptWindowValue, useTranscriptWindow } from '@/components/assistant-ui/thread/transcript-window'
 import type { ChatMessage } from '@/lib/chat-messages'
 import { coalesceToolOnlyAssistants, createToolMergeCache } from '@/lib/chat-runtime'
+import { clearHistoryPages } from '@/store/history-page-memory'
 import { $transcriptTailBySessionId } from '@/store/transcript-tail'
 import type { SessionMessage } from '@/types/hermes'
 
@@ -35,6 +36,7 @@ const page = (rowId: number) => ({
 })
 
 beforeEach(() => {
+  clearHistoryPages()
   $transcriptTailBySessionId.set({})
   Object.defineProperty(window, 'hermesDesktop', { configurable: true, value: { api: vi.fn() } })
 })
@@ -132,6 +134,33 @@ describe('bounded direct history runtime', () => {
     act(() => {
       mounted.window.returnToLatest()
     })
+    expect(mounted.window.isHistorical).toBe(false)
+  })
+
+  it('reopens the page a chat was left on, until the reader returns to the latest', async () => {
+    vi.spyOn(window.hermesDesktop, 'api').mockResolvedValue(page(40))
+    const mounted = mount()
+    await act(async () => {
+      await mounted.window.revealRow(40, new AbortController().signal)
+    })
+
+    const open = (stored: string, runtime: string) =>
+      act(() => {
+        mounted.view.$storedId.set(stored)
+        mounted.view.$runtimeId.set(runtime)
+      })
+
+    open('other', 'runtime-2')
+    expect(mounted.window.isHistorical).toBe(false)
+
+    // A respawned backend binds the same chat to a new runtime.
+    open('stored', 'runtime-3')
+    expect(mounted.window.isHistorical).toBe(true)
+    expect(mounted.window.currentMessages?.[0]?.rowId).toBe(40)
+
+    act(() => mounted.window.returnToLatest())
+    open('other', 'runtime-2')
+    open('stored', 'runtime-3')
     expect(mounted.window.isHistorical).toBe(false)
   })
 

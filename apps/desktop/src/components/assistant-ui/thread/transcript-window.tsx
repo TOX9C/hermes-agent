@@ -10,6 +10,8 @@ export interface TranscriptWindowValue {
   /** Cancel any pending jump and reselect the current live tail. */
   returnToLatest?: () => void
   isHistorical?: boolean
+  /** Rows are on screen before the chat finished loading: older ones cannot be read yet, which is not "none". */
+  historyPending?: boolean
   newerAvailable?: boolean
   /** Selected historical page; live navigation reads the session store. */
   currentMessages?: readonly ChatMessage[]
@@ -28,6 +30,7 @@ const DEFAULT_TRANSCRIPT_WINDOW: Required<TranscriptWindowValue> = {
   revealRow: async () => null,
   returnToLatest: () => {},
   isHistorical: false,
+  historyPending: false,
   newerAvailable: false,
   currentMessages: []
 }

@@ -23,6 +23,18 @@ const EDGE = '--sticky-prompt-edge'
 // composer, suppress the fade curtain so it never blacks out the narrow live strip.
 const MIN_EDGE_VISIBLE_PX = 144
 
+const remeasure = new WeakMap<HTMLElement, () => boolean>()
+
+/**
+ * Re-measure the clip now, before paint. For a scroll owner that re-pins from a
+ * ResizeObserver: this hook's own observer may have run first in that frame and
+ * read the prompt as unpinned, which would paint the covered text once.
+ * False while no visible row was reported yet, so nothing could be clipped.
+ */
+export function syncStickyPromptClip(viewport: HTMLElement): boolean {
+  return remeasure.get(viewport)?.() ?? true
+}
+
 function findActivePrompt(
   visible: ReadonlySet<HTMLElement>,
   viewportTop: number,
@@ -404,12 +416,23 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
     }
   }
 
+  const measureNow = () => {
+    cancelAnimationFrame(frame)
+    measure()
+
+    return visible.size > 0
+  }
+  remeasure.set(viewport, measureNow)
   sizes.observe(viewport)
   sizes.observe(content)
   viewport.addEventListener('scroll', schedule, { passive: true })
   const unsubscribeZoom = window.hermesDesktop?.zoom?.onChanged?.(schedule)
 
   const dispose = () => {
+    if (remeasure.get(viewport) === measureNow) {
+      remeasure.delete(viewport)
+    }
+
     intersections.disconnect()
     sizes.disconnect()
     viewport.removeEventListener('scroll', schedule)

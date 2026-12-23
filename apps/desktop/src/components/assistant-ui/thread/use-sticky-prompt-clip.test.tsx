@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { $promptPinned } from '@/store/prompt-pin'
 import { $shellChoice } from '@/store/shell-variant'
 
-import { useStickyPromptClip } from './use-sticky-prompt-clip'
+import { syncStickyPromptClip, useStickyPromptClip } from './use-sticky-prompt-clip'
 
 const rect = (top: number, height: number) => ({ top, bottom: top + height, height }) as DOMRect
 
@@ -136,6 +136,17 @@ it('clips only visible covered siblings, follows resize, and releases styles and
   visible.promptRect.mockReturnValue(rect(5, 120))
   act(() => resize([], {} as ResizeObserver))
   flush()
+  expect(visible.reply.style.getPropertyValue('--sticky-prompt-clip')).toBe('135')
+
+  // Backfilled rows grow: this observer runs before the scroll owner re-pins, so
+  // the prompt briefly reads as unpinned. The owner's sync restores the clip
+  // without waiting for a frame, so the covered text is never painted.
+  visible.promptRect.mockReturnValue(rect(149, 120))
+  act(() => resize([], {} as ResizeObserver))
+  flush()
+  expect(visible.reply.hasAttribute('data-sticky-prompt-clip')).toBe(false)
+  visible.promptRect.mockReturnValue(rect(5, 120))
+  expect(syncStickyPromptClip(viewport)).toBe(true)
   expect(visible.reply.style.getPropertyValue('--sticky-prompt-clip')).toBe('135')
 
   visible.promptRect.mockReturnValue(rect(80, 120))
