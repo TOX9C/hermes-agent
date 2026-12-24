@@ -12,7 +12,7 @@ import { RootTooltipProvider } from '@/components/ui/tooltip'
 import * as notifications from '@/store/notifications'
 import { $activeGatewayProfile } from '@/store/profile'
 import { $activeSessionId, $selectedStoredSessionId, $sessions, _resetSessionOwnerHintsForTests, mergeSessionPage } from '@/store/session'
-import { $sessionTiles } from '@/store/session-states'
+import { $sessionTiles, saveTiles } from '@/store/session-states'
 import { setPortalPreferred } from '@/store/shell-variant'
 import { makeSessionInfo } from '@/test/session-info'
 
@@ -45,7 +45,7 @@ beforeEach(() => {
   $selectedStoredSessionId.set(null)
   $activeSessionId.set(null)
   $sessions.set([])
-  $sessionTiles.set([])
+  saveTiles([])
   $layoutTree.set(null)
   noteActiveTreeGroup(null)
   _resetSessionOwnerHintsForTests()
@@ -53,7 +53,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
-  $sessionTiles.set([])
+  saveTiles([])
   $sessions.set([])
   $layoutTree.set(null)
   noteActiveTreeGroup(null)
@@ -89,7 +89,7 @@ describe.each([false, true])('session row navigation, redesign=%s', redesign => 
     const request = vi.spyOn(apiClient, 'hermesApi')
     const otherOwner = { connectionId: 'local', profile: 'default' }
     const tile = { storedSessionId: remote.id, dir: 'center' as const, ownerRoute: otherOwner, runtimeId: 'local-runtime' }
-    $sessionTiles.set([tile])
+    saveTiles([tile])
     const navigate = vi.fn()
     mountRow(redesign)
     fireEvent.click(screen.getByText(remote.title!), { ctrlKey: true })

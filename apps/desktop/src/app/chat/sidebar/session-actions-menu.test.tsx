@@ -67,13 +67,15 @@ vi.mock('@/components/pane-shell/tree/store', async importOriginal => {
 
   return {
     ...(await importOriginal<Record<string, unknown>>()),
-    $narrowViewport: narrowViewport,
-    closeAllTreeTabs: vi.fn(),
-    closeOtherTreeTabs: vi.fn(),
-    closeTreeTabsToRight: vi.fn(),
-    treeTabCloseTargets: vi.fn(() => null)
+    $narrowViewport: narrowViewport
   }
 })
+vi.mock('@/components/pane-shell/tree/close-tabs', () => ({
+  closeAllTreeTabs: vi.fn(),
+  closeOtherTreeTabs: vi.fn(),
+  closeTreeTabsToRight: vi.fn(),
+  treeTabCloseTargets: vi.fn(() => null)
+}))
 vi.mock('@/hermes', () => ({
   renameSession: vi.fn(),
   setApiRequestProfile: vi.fn(),

@@ -573,6 +573,15 @@ export function takeSessionDraft(scope: string | null | undefined): SessionDraft
   return stashed ? cloneDraft(stashed) : EMPTY_SESSION_DRAFT
 }
 
+/** Nothing typed or attached in a composer. It stashes its text on a debounce, so flush the live
+ *  editor before reading: a word typed a moment ago still counts. */
+export function sessionDraftIsEmpty(target: string, scope: string): boolean {
+  requestComposerDraftSync('flush', target)
+  const draft = takeSessionDraft(scope)
+
+  return !draft.text.trim() && draft.attachments.length === 0
+}
+
 /** When `scope`'s saved draft was last written (ms; 0 for one carried over from the unstamped v3
  *  list), or undefined when none is saved. */
 export const savedDraftAt = (scope: string | null | undefined): number | undefined =>

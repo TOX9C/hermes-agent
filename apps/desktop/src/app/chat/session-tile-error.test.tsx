@@ -6,6 +6,7 @@ import { I18nProvider } from '@/i18n/context'
 import { $gatewayState } from '@/store/session'
 import {
   $sessionTiles,
+  saveTiles,
   type SessionTileDelegate,
   sessionTileDelegate,
   setSessionTileDelegate
@@ -33,13 +34,13 @@ it('starts a secondary tile before its first socket or roster report', () => {
 })
 afterEach(() => {
   cleanup()
-  $sessionTiles.set([])
+  saveTiles([])
   $shellChoice.set(null)
 })
 
 it('reads a failed tile in fixed English in classic, and wholly in the app language in the redesign', () => {
   $shellChoice.set(false)
-  $sessionTiles.set([{ storedSessionId: 'broken', error: 'boom' }])
+  saveTiles([{ storedSessionId: 'broken', error: 'boom' }])
   render(
     <I18nProvider configClient={null} initialLocale="de">
       <SessionTilePane storedSessionId="broken" />

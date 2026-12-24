@@ -1,6 +1,6 @@
 import { defaultNewSessionTarget } from '@/app/session/new-session-route'
 import { noteActiveTreeGroup, revealTreePane } from '@/components/pane-shell/tree/store'
-import { freshDraftScope, requestComposerDraftSync, takeSessionDraft } from '@/store/composer'
+import { freshDraftScope, sessionDraftIsEmpty } from '@/store/composer'
 import { $queuedPromptsBySession } from '@/store/composer-queue'
 import { draftTabFolder, resolveFreshDraftCwd } from '@/store/fresh-draft-cwd'
 import {
@@ -29,17 +29,16 @@ const hasQueued = (...keys: (string | undefined)[]): boolean => {
   return keys.some(key => Boolean(key && queues[key]?.length))
 }
 
-// A composer stashes its text on a debounce, so flush the live editor before
-// reading: a word typed a moment ago still counts as touched.
-const draftIsEmpty = (target: string, scope: string): boolean => {
-  requestComposerDraftSync('flush', target)
-  const draft = takeSessionDraft(scope)
-
-  return !draft.text.trim() && draft.attachments.length === 0
-}
-
 const sameRoute = (a: AgentProfileRoute, b: AgentProfileRoute): boolean =>
   a.connectionId === b.connectionId && normalizeProfileKey(a.profile) === normalizeProfileKey(b.profile)
+
+/** Who a new chat is for: an exact route, else a bare profile. */
+interface DraftOwner {
+  profile: string
+  route: AgentProfileRoute | null
+  /** Set for a Bot Mode agent: only that agent's own tabs count. Unset, only Sessions tabs do. */
+  workspaceOwnerKey?: string
+}
 
 /**
  * A blank draft is only a stand-in for a new session when it already belongs
@@ -50,9 +49,7 @@ const sameRoute = (a: AgentProfileRoute, b: AgentProfileRoute): boolean =>
  * `routes` are the draft's exact owners; `legacyProfile` its profile-only
  * owner when it has none.
  */
-function ownedByDefault(routes: AgentProfileRoute[], legacyProfile: string): boolean {
-  const target = defaultNewSessionTarget()
-
+function ownedBy(target: DraftOwner | null, routes: AgentProfileRoute[], legacyProfile: string): boolean {
   if (!target) {
     return true
   }
@@ -78,17 +75,23 @@ const projectOf = (cwd: string): null | string => (cwd.trim() ? projectIdForCwd(
  * fronting it for the tab-strip "+" would drop the user back into the project.
  * Both a blank project draft and a blank Home draft may therefore be open.
  */
-const inNewChatProject = (cwd: string, profile?: string): boolean =>
-  projectOf(cwd) === projectOf(resolveNewSessionCwd(profile))
+const inNewChatProject = (cwd: string, profile?: string, folder?: string): boolean =>
+  projectOf(cwd) === projectOf(folder ?? resolveNewSessionCwd(profile))
 
 /**
- * A Sessions tab nobody has used: no listed row, a bound runtime whose state
+ * A tab of `owner` nobody has used: no listed row, a bound runtime whose state
  * reads zero messages and idle, nothing typed, nothing queued. A tab whose
  * state is not known yet (restored, still resuming, failed) is NOT untouched:
  * unknown never reads as empty.
  */
-export function isUntouchedDraftTile(tile: SessionTile): boolean {
-  if ((tile.workspaceMode ?? 'sessions') !== 'sessions' || tile.error || !tile.runtimeId) {
+export function isUntouchedDraftTile(
+  tile: SessionTile,
+  owner: DraftOwner | null = defaultNewSessionTarget(),
+  folder?: string
+): boolean {
+  const tileOwnerKey = tile.workspaceMode === 'bots' ? (tile.workspaceOwnerKey ?? null) : undefined
+
+  if (tileOwnerKey !== owner?.workspaceOwnerKey || tile.error || !tile.runtimeId) {
     return false
   }
 
@@ -98,28 +101,40 @@ export function isUntouchedDraftTile(tile: SessionTile): boolean {
     Boolean(state) &&
     state.messages.length === 0 &&
     !state.busy &&
-    ownedByDefault(getSessionOwnerHints(tile.storedSessionId), tile.ownerProfile || 'default') &&
+    ownedBy(owner, getSessionOwnerHints(tile.storedSessionId), tile.ownerProfile || 'default') &&
     inNewChatProject(
       draftTabFolder(tile.runtimeId) ?? state.cwd ?? '',
-      tile.ownerRoute?.profile || tile.ownerProfile
+      tile.ownerRoute?.profile || tile.ownerProfile,
+      folder
     ) &&
     !$sessions.get().some(session => sessionMatchesStoredId(session, tile.storedSessionId)) &&
-    draftIsEmpty(`tile:${tile.storedSessionId}`, tile.storedSessionId) &&
+    sessionDraftIsEmpty(`tile:${tile.storedSessionId}`, tile.storedSessionId) &&
     !hasQueued(tile.storedSessionId, tile.runtimeId)
   )
 }
 
 /** Main holds a blank new chat in the new-chat project: no session yet, no page over it, nothing typed. */
-function mainIsUntouchedDraft(): boolean {
+function mainIsUntouchedDraft(target: DraftOwner | null = defaultNewSessionTarget()): boolean {
   const owner = resolveNewChatOwnerRoute()
 
   return (
     !mainChatOccupied($activeSessionId.get(), $selectedStoredSessionId.get()) &&
     !$workspaceIsPage.get() &&
-    ownedByDefault(owner ? [owner] : [], $newChatProfile.get() || $activeGatewayProfile.get()) &&
+    ownedBy(target, owner ? [owner] : [], $newChatProfile.get() || $activeGatewayProfile.get()) &&
     inNewChatProject(resolveFreshDraftCwd()) &&
-    draftIsEmpty('main', freshDraftScope())
+    sessionDraftIsEmpty('main', freshDraftScope())
   )
+}
+
+function frontMainIfUntouchedDraft(owner?: DraftOwner): boolean {
+  if (!mainIsUntouchedDraft(owner)) {
+    return false
+  }
+
+  revealTreePane('workspace')
+  noteActiveTreeGroup(null)
+
+  return true
 }
 
 /**
@@ -130,14 +145,25 @@ function mainIsUntouchedDraft(): boolean {
  * Returns true when a draft was fronted and the caller must not create one.
  */
 export function frontUntouchedDraftTab(): boolean {
-  if (mainIsUntouchedDraft()) {
-    revealTreePane('workspace')
-    noteActiveTreeGroup(null)
-
+  if (frontMainIfUntouchedDraft()) {
     return true
   }
 
-  const tile = $sessionTiles.get().find(isUntouchedDraftTile)
+  const tile = $sessionTiles.get().find(candidate => isUntouchedDraftTile(candidate))
+
+  return Boolean(tile && focusOpenSession(tile.storedSessionId) === 'tile')
+}
+
+/** The same for a new chat aimed at one agent, and one folder when given: front the blank tab it already has. */
+export function frontUntouchedDraftTabOf(owner: DraftOwner, folder?: null | string): boolean {
+  // A caller that names no folder takes any blank chat of the agent, the main one included.
+  if (folder === undefined && frontMainIfUntouchedDraft(owner)) {
+    return true
+  }
+
+  const tile = $sessionTiles
+    .get()
+    .find(candidate => isUntouchedDraftTile(candidate, owner, folder === undefined ? undefined : (folder ?? '')))
 
   return Boolean(tile && focusOpenSession(tile.storedSessionId) === 'tile')
 }

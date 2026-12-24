@@ -5,12 +5,9 @@ import { useEffect, useRef, useState } from 'react'
 import { $apiRequestScope, ambientOwnerConnectionId } from '@/api/client'
 import { mutateSessionHttp } from '@/api/sessions'
 import { openSession } from '@/app/open-session'
+import { closeAllTreeTabs, closeOtherTreeTabs, closeTreeTabsToRight, treeTabCloseTargets } from '@/components/pane-shell/tree/close-tabs'
 import {
-  closeAllTreeTabs,
-  closeOtherTreeTabs,
-  closeTreeTabsToRight,
-  reloadTreePane,
-  treeTabCloseTargets
+  reloadTreePane
 } from '@/components/pane-shell/tree/store'
 import {
   type ActionItemSpec,
@@ -781,8 +778,7 @@ function useSessionActions({
                     // Persist-close session tiles before dismissing the
                     // remaining tree panes, or Bot Mode rehydrates them
                     // from the shared tile bucket (#94137).
-                    closeAllOpenSessionTiles(tabPaneId)
-                    closeAllTreeTabs(tabPaneId)
+                    closeAllTreeTabs(tabPaneId, closeAllOpenSessionTiles)
                   }
                 })
               ]

@@ -548,7 +548,7 @@ describe('PortalAgentProjects New chat (HADESK-437)', () => {
     })
   })
 
-  it('replaces the main chat in Simple mode even when it already holds a chat', () => {
+  it('stacks a tab in Simple mode too when main already holds a chat', () => {
     previewInterfaceMode('simple')
     projectWithPath()
     $selectedStoredSessionId.set('open-chat')
@@ -557,8 +557,8 @@ describe('PortalAgentProjects New chat (HADESK-437)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'New chat in Alpha' }))
 
-    expect(onNewSessionSplit).not.toHaveBeenCalled()
-    expect($startWorkSessionRequest.get()?.path).toBe('/srv/alpha')
+    expect(onNewSessionSplit).toHaveBeenCalledOnce()
+    expect($startWorkSessionRequest.get()).toBeNull()
   })
 
   it('always opens a new tab on a ⌘/⌃-click, even with an empty main', () => {

@@ -1,8 +1,9 @@
 import { useStore } from '@nanostores/react'
-import { memo, type ReactNode, useCallback } from 'react'
+import { memo, type ReactElement, type ReactNode, useCallback, useEffect, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 
 import { useAgentName } from '@/app/chat/composer/portal/portal-voice-strip'
+import { openSession } from '@/app/open-session'
 import {
   $workspaceIsPage,
   AGENTS_ROUTE,
@@ -10,10 +11,8 @@ import {
   CONNECTIONS_ROUTE,
   CRON_ROUTE,
   INBOX_ROUTE,
-  NEW_CHAT_ROUTE,
   PROFILES_ROUTE,
   routeSessionOwnerFromHash,
-  sessionRoute,
   SETTINGS_ROUTE
 } from '@/app/routes'
 import { findGroupOfPane } from '@/components/pane-shell/tree/model'
@@ -22,6 +21,7 @@ import {
   $newSessionTabAction,
   activateTreePane,
   closeTabPane,
+  noteActiveTreeGroup,
   shownPanesInGroup
 } from '@/components/pane-shell/tree/store'
 import { AgentOrb } from '@/components/ui/agent-orb'
@@ -32,24 +32,28 @@ import { useI18n } from '@/i18n'
 import { getRuntimeI18nLocale } from '@/i18n/runtime'
 import { NEW_SESSION_TITLE, sessionTitle as storedSessionTitle } from '@/lib/chat-runtime'
 import { triggerHaptic } from '@/lib/haptics'
+import { isMetaClose, middleClickHandlers } from '@/lib/middle-click'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { recordAction } from '@/store/desktop-metrics'
+import { mainChatIsBlank } from '@/store/main-chat-tab'
 import { $activeProfile } from '@/store/profile'
-import { $selectedStoredSessionId, $sessions, sessionMatchesStoredId } from '@/store/session'
-import { $focusedStoredSessionId } from '@/store/session-focus'
-import { $sessionTiles } from '@/store/session-states'
+import { $activeSessionId, $selectedStoredSessionId, $sessions, sessionMatchesStoredId } from '@/store/session'
+import { TILE_PANE_PREFIX } from '@/store/session-focus'
+import { $botChatScopes, $sessionTiles } from '@/store/session-states'
 
 import { connectionsCopy } from '../capabilities/connectors/redesign/connections-copy'
 
 import { $historyPosition, canGoBack, canGoForward, goBack, historyForward } from './history-position'
+import { leavePageForChat } from './session-history'
 import { useSidebarEdges } from './titlebar-controls'
 
 interface WorkspaceTabChrome {
   tabTitle?: () => ReactNode
+  /** Wraps the tab in its chat's right-click menu. */
+  tabWrap?: (tab: ReactElement) => ReactNode
 }
 
-const SESSION_TILE_PREFIX = 'session-tile:'
-const GENERIC_TAB_TITLES = new Set(['bot chat', 'chat', 'untitled chat', NEW_SESSION_TITLE.toLowerCase()])
+const GENERIC_TAB_TITLES = new Set(['bot chat', 'chat', 'untitled chat', 'untitled session', NEW_SESSION_TITLE.toLowerCase()])
 
 function isMeaningfulTitle(value: string | null | undefined): value is string {
   const trimmed = value?.trim() ?? ''
@@ -69,6 +73,7 @@ interface ResolvedTab {
   profile: null | string
   sessionId: null | string
   title: ReactNode
+  wrap?: WorkspaceTabChrome['tabWrap']
 }
 
 const TitlebarTabLabel = memo(function TitlebarTabLabel({
@@ -125,7 +130,8 @@ const PortalTitlebarTabItem = memo(function PortalTitlebarTabItem({
   onSelect,
   profile,
   sessionId,
-  title
+  title,
+  wrap
 }: {
   active: boolean
   closable: boolean
@@ -136,20 +142,53 @@ const PortalTitlebarTabItem = memo(function PortalTitlebarTabItem({
   profile: null | string
   sessionId: null | string
   title: ReactNode
+  wrap?: WorkspaceTabChrome['tabWrap']
 }) {
-  return (
+  const close = closable
+    ? () => {
+        triggerHaptic('tap')
+        closeTabPane(id)
+      }
+    : undefined
+  const middle = middleClickHandlers(close)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (active) {
+      ref.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [active])
+
+  const tab = (
     <div
       aria-selected={active}
       className="portal-titlebar-tab"
       data-active={active ? 'true' : undefined}
       data-pane-id={id}
-      onClick={() => onSelect(id)}
+      onClick={event => {
+        if (close && isMetaClose(event)) {
+          close()
+        } else {
+          onSelect(id)
+        }
+      }}
       onKeyDown={event => {
-        if (event.key === 'Enter' || event.key === ' ') {
+        if (event.target !== event.currentTarget) {
+          return
+        }
+
+        if (event.key === 'Delete' && close) {
+          event.preventDefault()
+          close()
+        } else if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault()
           onSelect(id)
         }
       }}
+      onMouseDown={middle.onMouseDown}
+      onPointerDown={middle.onPointerDown}
+      onPointerUp={middle.onPointerUp}
+      ref={ref}
       role="tab"
       tabIndex={0}
     >
@@ -163,14 +202,13 @@ const PortalTitlebarTabItem = memo(function PortalTitlebarTabItem({
       <span className="portal-titlebar-tab-title">
         <TitlebarTabLabel connectionId={connectionId} profile={profile} rawTitle={title} sessionId={sessionId} />
       </span>
-      {closable && (
+      {close && (
         <button
           aria-label={closeLabel}
           className="portal-titlebar-tab-close"
           onClick={event => {
             event.stopPropagation()
-            triggerHaptic('tap')
-            closeTabPane(id)
+            close()
           }}
           type="button"
         >
@@ -179,6 +217,8 @@ const PortalTitlebarTabItem = memo(function PortalTitlebarTabItem({
       )}
     </div>
   )
+
+  return wrap ? wrap(tab) : tab
 })
 
 function useTitlebarTabs(): ResolvedTab[] {
@@ -188,21 +228,24 @@ function useTitlebarTabs(): ResolvedTab[] {
   const tiles = useStore($sessionTiles)
   const activeProfile = useStore($activeProfile)
   const selectedStoredSessionId = useStore($selectedStoredSessionId)
-  const focusedStoredSessionId = useStore($focusedStoredSessionId)
+  // Read for their changes: whether the last tab has a chat to close (`mainChatIsBlank`).
+  useStore($activeSessionId)
   const routeOwner = routeSessionOwnerFromHash()
   const zone = tree ? findGroupOfPane(tree, 'workspace') : null
   const shown = zone ? shownPanesInGroup(zone) : ['workspace']
   const activePaneId = zone && shown.includes(zone.active) ? zone.active : (shown[0] ?? 'workspace')
-  const closable = shown.length > 1
+  // The last tab closes to a blank chat; a blank chat alone has nothing to close.
+  const closable = shown.length > 1 || !mainChatIsBlank()
 
   const tileBySessionId = new Map(tiles.map(tile => [tile.storedSessionId, tile]))
   const paneById = new Map(panes.map(pane => [pane.id, pane]))
 
   return shown.map(paneId => {
     const pane = paneById.get(paneId)
-    const rawTitle = (pane?.data as undefined | WorkspaceTabChrome)?.tabTitle?.() ?? pane?.title ?? t.sidebar.sessions
-    const storedId = paneId.startsWith(SESSION_TILE_PREFIX) ? paneId.slice(SESSION_TILE_PREFIX.length) : null
-    const sessionId = storedId ?? (paneId === 'workspace' ? (focusedStoredSessionId ?? selectedStoredSessionId) : null)
+    const chrome = pane?.data as undefined | WorkspaceTabChrome
+    const rawTitle = chrome?.tabTitle?.() ?? pane?.title ?? t.sidebar.sessions
+    const storedId = paneId.startsWith(TILE_PANE_PREFIX) ? paneId.slice(TILE_PANE_PREFIX.length) : null
+    const sessionId = storedId ?? (paneId === 'workspace' ? selectedStoredSessionId : null)
     const tile = storedId ? tileBySessionId.get(storedId) : undefined
     const profile =
       tile?.ownerRoute?.targetProfile ??
@@ -220,7 +263,8 @@ function useTitlebarTabs(): ResolvedTab[] {
       id: paneId,
       profile,
       sessionId,
-      title: rawTitle
+      title: rawTitle,
+      wrap: chrome?.tabWrap
     }
   })
 }
@@ -322,19 +366,34 @@ export function PortalTitlebar() {
   const handleTabSelect = useCallback(
     (paneId: string) => {
       triggerHaptic('tap')
+      const tile = $sessionTiles.get().find(item => `${TILE_PANE_PREFIX}${item.storedSessionId}` === paneId)
+      const storedId = tile?.storedSessionId ?? (paneId === 'workspace' ? $selectedStoredSessionId.get() : null)
+
+      // A chat's tab is picked like its sidebar row, so Back returns to the tab before it.
+      if (storedId) {
+        const scope = tile ?? $botChatScopes.get()[storedId]
+
+        openSession(storedId, navigate, 'in-place', {
+          ownerRoute: scope?.ownerRoute,
+          workspaceMode: scope?.workspaceMode ?? 'sessions',
+          workspaceOwnerKey: scope?.workspaceOwnerKey,
+          workspaceTabTitle: scope?.workspaceTabTitle
+        })
+
+        return
+      }
+
       const tree = $layoutTree.get()
       const group = tree ? findGroupOfPane(tree, paneId) : null
 
       if (group) {
+        noteActiveTreeGroup(group.id)
         activateTreePane(group.id, paneId)
       }
 
-      if (!onChatView) {
-        const storedId = $focusedStoredSessionId.get()
-        void navigate(storedId ? sessionRoute(storedId) : NEW_CHAT_ROUTE)
-      }
+      leavePageForChat(navigate, null, { workspaceMode: 'sessions' }, null)
     },
-    [navigate, onChatView]
+    [navigate]
   )
 
   return (
@@ -415,6 +474,7 @@ export function PortalTitlebar() {
             profile={tab.profile}
             sessionId={tab.sessionId}
             title={tab.title}
+            wrap={tab.wrap}
           />
         ))}
 

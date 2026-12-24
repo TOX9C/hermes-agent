@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { paneMirror } from '@/app/chat/pane-mirror'
 import { openSession } from '@/app/open-session'
 import { sessionRoute } from '@/app/routes'
+import { closeAllTreeTabs } from '@/components/pane-shell/tree/close-tabs'
 import * as model from '@/components/pane-shell/tree/model'
 import * as tree from '@/components/pane-shell/tree/store'
 import { registry } from '@/contrib/registry'
-import { createClientSessionState } from '@/lib/chat-runtime'
 import { applyDesktopOverlay } from '@/store/profile-share'
 import * as session from '@/store/session'
 import { $focusedStoredSessionId } from '@/store/session-focus'
@@ -74,52 +74,30 @@ describe('Portal sidebar session targeting', () => {
 
   afterEach(resetState)
 
-  it('replaces the targeted slot repeatedly, including a third pane, without rerouting main', () => {
+  it('opens each chat as a tab in the split last worked in, replacing nothing', () => {
     const middle = groupOf('middle').id
     const right = groupOf('right').id
     const ownerRoute = { connectionId: 'other-host', profile: 'writer' }
-    states.openSessionTile('sibling', 'center', pane('middle'))
     tree.noteActiveTreeGroup(middle)
     tree.noteActiveTreeGroup('sidebar')
     openSession('first', navigate, 'sidebar', { ownerRoute, workspaceMode: 'sessions' })
 
-    expect(groupOf('first')).toMatchObject({
-      active: pane('first'),
-      id: middle,
-      panes: [pane('first'), pane('sibling')]
-    })
+    expect(groupOf('first')).toMatchObject({ active: pane('first'), id: middle })
+    expect(groupOf('first').panes.toSorted()).toEqual([pane('first'), pane('middle')])
     expect(states.sessionTileOwnerRoute('first')).toEqual(ownerRoute)
     expect(groupOf('right').active).toBe(pane('right'))
     expect($focusedStoredSessionId.get()).toBe('first')
 
-    tree.noteActiveTreeGroup('sidebar')
-    openSession('second', navigate, 'sidebar')
-    expect(groupOf('second')).toMatchObject({ id: middle, panes: [pane('second'), pane('sibling')] })
-    expect(states.sessionTileOwnerRoute('second')).toBeUndefined()
-    expect(states.$sessionTiles.get().find(tile => tile.storedSessionId === 'right')?.anchor).toBe(pane('second'))
-
     tree.noteActiveTreeGroup(right)
     tree.noteActiveTreeGroup('sidebar')
-    openSession('third', navigate, 'sidebar')
-    expect(groupOf('third')).toMatchObject({ active: pane('third'), id: right, panes: [pane('third')] })
-    expect(groupOf('second').active).toBe(pane('second'))
+    openSession('second', navigate, 'in-place')
+    expect(groupOf('second')).toMatchObject({ active: pane('second'), id: right })
+    expect(groupOf('right').id).toBe(right)
     expect(session.$selectedStoredSessionId.get()).toBe('primary')
-    expect($focusedStoredSessionId.get()).toBe('third')
-    expect(navigate).not.toHaveBeenCalledWith(sessionRoute('third'))
+    expect(navigate).not.toHaveBeenCalledWith(sessionRoute('second'))
   })
 
-  it.each([true, false])('keeps a running chat or unsent draft alongside the new chat (busy=%s)', busy => {
-    states.patchSessionTile('right', { runtimeId: 'working' })
-    states.$sessionStates.set({ working: { ...createClientSessionState('right'), busy } })
-    tree.noteActiveTreeGroup(groupOf('right').id)
-    tree.noteActiveTreeGroup('sidebar')
-    openSession('other', navigate, 'sidebar')
-
-    expect(groupOf('right')).toMatchObject({ active: pane('other'), panes: [pane('other'), pane('right')] })
-    expect(states.$sessionStates.get().working?.storedSessionId).toBe('right')
-  })
-
-  it('jumps to an existing chat before choosing the next target, including main', () => {
+  it('jumps to an existing chat, main included, and opens the next one beside it', () => {
     tree.noteActiveTreeGroup(groupOf('right').id)
     tree.noteActiveTreeGroup('sidebar')
     openSession('middle', navigate, 'sidebar')
@@ -131,28 +109,41 @@ describe('Portal sidebar session targeting', () => {
     expect($focusedStoredSessionId.get()).toBe('primary')
     tree.noteActiveTreeGroup('sidebar')
     openSession('fresh', navigate, 'sidebar')
-    expect(navigate).toHaveBeenCalledWith(sessionRoute('fresh'))
+    expect(groupOf('fresh')).toMatchObject({ active: pane('fresh'), id: 'main' })
+    expect(session.$selectedStoredSessionId.get()).toBe('primary')
   })
 
-  it('keeps non-sidebar opens and classic on the main route', () => {
+  it('fills a blank main chat only for a pick made from its own split', () => {
+    session.$selectedStoredSessionId.set(null)
+    window.history.replaceState(null, '', '/#/')
     tree.noteActiveTreeGroup(groupOf('right').id)
-    openSession('other', navigate, 'in-place')
-    expect(navigate).toHaveBeenCalledWith(sessionRoute('other'))
+    tree.noteActiveTreeGroup('sidebar')
+    openSession('beside', navigate, 'sidebar')
+    expect(groupOf('beside').id).toBe(groupOf('right').id)
 
+    tree.noteActiveTreeGroup('main')
+    tree.noteActiveTreeGroup('sidebar')
+    openSession('fresh', navigate, 'sidebar')
+    expect(navigate).toHaveBeenLastCalledWith(sessionRoute('fresh'), { replace: true })
+  })
+
+  it.each(['workspace', pane('stacked')])('closes every tab from the menu of any of them, main last: %s', from => {
+    const closed: string[] = []
+    tree.registerPaneCloser('workspace', () => closed.push(String(states.$sessionTiles.get().length)))
+    onTestFinished(() => tree.registerPaneCloser('workspace'))
+    states.openSessionTile('stacked', 'center', 'workspace')
+
+    closeAllTreeTabs(from, states.closeAllOpenSessionTiles)
+    expect(states.$sessionTiles.get().map(tile => tile.storedSessionId)).toEqual(['middle', 'right'])
+    expect(closed).toEqual(['2'])
+  })
+
+  it('keeps classic on the main route', () => {
+    tree.noteActiveTreeGroup(groupOf('right').id)
     $shellChoice.set(false)
     openSession('classic', navigate, 'sidebar')
     expect(navigate).toHaveBeenCalledWith(sessionRoute('classic'))
     expect(groupOf('right').panes).toEqual([pane('right')])
-  })
-
-  it('does not replace a stacked tab in a single chat pane', () => {
-    states.closeSessionTile('right')
-    tree.moveTreePane(pane('middle'), { groupId: 'main', pos: 'center' })
-    tree.noteActiveTreeGroup('main')
-    tree.noteActiveTreeGroup('sidebar')
-    openSession('fresh', navigate, 'sidebar')
-    expect(navigate).toHaveBeenCalledWith(sessionRoute('fresh'))
-    expect(groupOf('middle').panes).toContain('workspace')
   })
 
   it('breaks dock-anchor cycles when closing a split into a non-workspace group', () => {

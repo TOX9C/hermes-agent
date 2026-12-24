@@ -6,6 +6,8 @@ const closeFocusedSessionTab = vi.fn(() => false)
 const closeFocusedToolTab = vi.fn(() => false)
 const nextSessionTileForWorkspace = vi.fn<() => null | string>(() => null)
 const closeSessionTile = vi.fn()
+const markSelectionRestore = vi.fn()
+const visiblePanes = new Set<string>()
 const requestFreshSession = vi.fn()
 const { runtimeSessionOwner, sessionTilesAtom } = await vi.hoisted(async () => {
   const { atom: createAtom } = await import('nanostores')
@@ -39,13 +41,14 @@ vi.mock('@/components/pane-shell/tree/store', () => ({
   closeFocusedSessionTab: () => closeFocusedSessionTab(),
   closeFocusedToolTab: () => closeFocusedToolTab(),
   dismissTreePane: () => {},
-  isPaneVisible: () => false,
+  isPaneVisible: (paneId: string) => visiblePanes.has(paneId),
   setTreeSideCollapsed: () => {}
 }))
 
 vi.mock('@/store/session-states', () => ({
   $sessionTiles: sessionTilesAtom,
   closeSessionTile: (...args: unknown[]) => closeSessionTile(...args),
+  markSelectionRestore: (id: string) => markSelectionRestore(id),
   nextSessionTileForWorkspace: () => nextSessionTileForWorkspace(),
   runtimeSessionOwner: (sessionId?: null | string) => runtimeSessionOwner(sessionId)
 }))
@@ -93,6 +96,7 @@ beforeEach(() => {
   closeFocusedSessionTab.mockReturnValue(false)
   closeFocusedToolTab.mockReturnValue(false)
   nextSessionTileForWorkspace.mockReturnValue(null)
+  visiblePanes.clear()
   sessionTilesAtom.set([])
   runtimeSessionOwner.mockReturnValue(undefined)
   vi.clearAllMocks()
@@ -136,6 +140,20 @@ describe('closeWorkspaceTab', () => {
     expect(load).toHaveBeenCalledWith('stored-b')
     // Promotion refills main — it must not ALSO blank it.
     expect(requestFreshSession).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['the main tab itself', ['workspace'], false],
+    ['the tab that moves into main', ['session-tile:stored-b'], false],
+    ['another tab', ['session-tile:stored-c'], true]
+  ])('closing main keeps the user where they are: %s in front', (_front, visible, keeps) => {
+    loadedMainOnly()
+    visible.forEach(pane => visiblePanes.add(pane))
+    nextSessionTileForWorkspace.mockReturnValue('stored-b')
+
+    closeWorkspaceTab(vi.fn())
+    // An armed restore is what stops the promotion from pulling focus to main.
+    expect(markSelectionRestore.mock.calls).toEqual(keeps ? [['stored-b']] : [])
   })
 
   it('captures and forwards a promoted remote tile owner before closing the tile', () => {

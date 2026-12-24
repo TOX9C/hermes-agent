@@ -3,17 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { registry } from '@/contrib/registry'
 
+import { closeAllTreeTabs, treeTabCloseTargets } from './close-tabs'
 import { allPaneIds, group, split } from './model'
 import {
   $hiddenStripTabs,
   $hiddenTreePanes,
   $layoutTree,
-  closeAllTreeTabs,
   hideOnlyZoneTabs,
   isHideOnlyPane,
   revealTreePane,
-  setStripTabHidden,
-  treeTabCloseTargets
+  setStripTabHidden
 } from './store'
 
 vi.mock('@/store/notifications', () => ({ notify: vi.fn() }))

@@ -1,11 +1,12 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { paneMirror } from '@/app/chat/pane-mirror'
 import { useSessionActions } from '@/app/session/hooks/use-session-actions'
 import type { ClientSessionState } from '@/app/types'
 import * as model from '@/components/pane-shell/tree/model'
 import * as tree from '@/components/pane-shell/tree/store'
+import { setWorkspaceScope } from '@/components/pane-shell/workspace-scope'
 import { registry } from '@/contrib/registry'
 import type { DesktopProfileRoute } from '@/global'
 import { createClientSessionState } from '@/lib/chat-runtime'
@@ -299,5 +300,44 @@ describe('an agent card "+" that stacks a tab', () => {
 
     expect(creates()).toHaveLength(2)
     expect($pendingNewSessionTabs.get().size).toBe(0)
+  })
+})
+
+describe('"+" beside an agent\'s chat', () => {
+  const agent = (name: string) => ({
+    ownerRoute: { connectionId: 'local', profile: name },
+    workspaceMode: 'bots' as const,
+    workspaceOwnerKey: `bot:${name}`
+  })
+
+  it('starts a chat with the agent in front, and only one blank tab per agent', async () => {
+    const releases = holdCreates()
+    const plus = mountPlus()
+    states.openSessionTile('hoot-chat', 'center', 'workspace', undefined, agent('hoot'))
+    states.openSessionTile('yolk-chat', 'center', 'workspace', undefined, agent('yolk'))
+    // Hoot is the agent last picked in the sidebar; Yolk's tab is the one on screen.
+    setWorkspaceScope('bots', 'bot:hoot', { kind: 'route', route: agent('hoot').ownerRoute })
+    onTestFinished(() => void setWorkspaceScope('sessions'))
+    states.focusOpenSession('yolk-chat', agent('yolk'))
+
+    plus()
+    plus()
+    await flush()
+    expect(creates()).toHaveLength(1)
+    releases.shift()?.()
+    await flush()
+    expect(states.$sessionTiles.get().at(-1)).toMatchObject(agent('yolk'))
+
+    states.focusOpenSession('yolk-chat', agent('yolk'))
+    plus()
+    await flush()
+    expect(creates()).toHaveLength(1)
+
+    states.focusOpenSession('hoot-chat', agent('hoot'))
+    plus()
+    await flush()
+    expect(creates()).toHaveLength(2)
+    releases.shift()?.()
+    await flush()
   })
 })

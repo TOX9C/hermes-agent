@@ -39,6 +39,7 @@ import {
   openSessionTile,
   reconcileBusyStatesOnReconnect,
   recordSessionEventScope,
+  saveTiles,
   type SessionTileDelegate,
   setSessionTileDelegate,
   setZoneParkedTiles
@@ -65,7 +66,7 @@ describe('useSessionStateCache — stored-id rotation provenance', () => {
     setActiveSessionStoredIdRotation(null)
     setSelectedStoredSessionId(null)
     setSessions([])
-    $sessionTiles.set([])
+    saveTiles([])
     $layoutTree.set(null)
     noteActiveTreeGroup(null)
     window.history.pushState({}, '', '/')

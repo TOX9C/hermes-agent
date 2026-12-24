@@ -3,9 +3,12 @@ import { atom } from 'nanostores'
 import type { useSessionActions } from '@/app/session/hooks/use-session-actions'
 import { $workspaceMode, $workspaceNewSessionTarget, $workspaceOwnerKey } from '@/components/pane-shell/workspace-scope'
 import { type AgentProfileRoute, normalizeProfileKey } from '@/store/profile'
+import { $focusedStoredSessionId } from '@/store/session-focus'
+import { $botChatScopes, $sessionTiles } from '@/store/session-states'
+import { $portalShell } from '@/store/shell-variant'
 
 import type { NewSessionSplitHandler } from './new-session-drag'
-import { frontUntouchedDraftTab } from './reuse-draft-tab'
+import { frontUntouchedDraftTab, frontUntouchedDraftTabOf } from './reuse-draft-tab'
 
 type OpenNewSessionTile = ReturnType<typeof useSessionActions>['openNewSessionTile']
 type TabTarget = Parameters<NewSessionSplitHandler>[1]
@@ -58,6 +61,38 @@ function singleFlight(key: string, create: () => Promise<void>): void {
   publish()
 }
 
+interface TabAgent {
+  route: AgentProfileRoute
+  workspaceOwnerKey: string
+}
+
+/** The agent whose chat is in front. The Portal title bar shows every agent's tabs side by side, so
+ *  "+" follows the tab on screen, not the agent last picked in the sidebar. */
+function tabInFrontAgent(): null | TabAgent {
+  const storedId = $portalShell.get() ? $focusedStoredSessionId.get() : null
+
+  if (!storedId) {
+    return null
+  }
+
+  const scope =
+    $sessionTiles.get().find(tile => tile.storedSessionId === storedId) ?? $botChatScopes.get()[storedId]
+
+  return scope?.workspaceMode === 'bots' && scope.ownerRoute && scope.workspaceOwnerKey
+    ? { route: scope.ownerRoute, workspaceOwnerKey: scope.workspaceOwnerKey }
+    : null
+}
+
+/** The agent Bot Mode has selected, when it names an exact route. */
+function workspaceAgent(): null | TabAgent {
+  const workspaceOwnerKey = $workspaceOwnerKey.get()
+  const target = $workspaceNewSessionTarget.get()
+
+  return $workspaceMode.get() === 'bots' && target?.kind === 'route' && workspaceOwnerKey
+    ? { route: target.route, workspaceOwnerKey }
+    : null
+}
+
 /**
  * The tab-strip "+" and ⌘T: open a new session as its own tab (stacked into
  * the workspace zone) WITHOUT polluting the session list. Created
@@ -67,26 +102,31 @@ function singleFlight(key: string, create: () => Promise<void>): void {
  * (main or a tab) of the default owner is fronted instead of minting a
  * twin, and so is a draft still being created (#145594).
  *
- * Bot Mode aims the "+" at the selected bot's own profile. Anything short of
+ * An agent's chat in front (Portal) or Bot Mode aims the "+" at that agent's own profile, and only
+ * one blank per agent is kept there too. Anything short of
  * an exact route — a group chat's `blocked` target, an orphaned roster row —
  * falls THROUGH to the ordinary session rather than refusing: the main strip
  * carries plain session tabs alongside bot chats, so a "+" there must never
  * be dead just because the sidebar's current selection has nowhere to route.
  */
 export function openNewSessionTab(openNewSessionTile: OpenNewSessionTile): void {
-  const workspaceOwnerKey = $workspaceOwnerKey.get()
-  const workspaceNewSessionTarget = $workspaceNewSessionTarget.get()
+  const agent = tabInFrontAgent() ?? workspaceAgent()
 
-  if ($workspaceMode.get() === 'bots' && workspaceNewSessionTarget?.kind === 'route' && workspaceOwnerKey) {
-    void openNewSessionTile('center', {
-      listed: false,
-      route: workspaceNewSessionTarget.route,
-      workspaceScope: {
-        ownerRoute: workspaceNewSessionTarget.route,
-        workspaceMode: 'bots',
-        workspaceOwnerKey
-      }
-    })
+  if (agent) {
+    const { route, workspaceOwnerKey } = agent
+    const key = `${workspaceOwnerKey} ${newSessionTabKey({ route })}`
+
+    if (pendingCreates.has(key) || frontUntouchedDraftTabOf({ profile: route.profile, route, workspaceOwnerKey })) {
+      return
+    }
+
+    singleFlight(key, () =>
+      openNewSessionTile('center', {
+        listed: false,
+        route,
+        workspaceScope: { ownerRoute: route, workspaceMode: 'bots', workspaceOwnerKey }
+      })
+    )
 
     return
   }
@@ -116,5 +156,18 @@ export function openNewSessionTabFor(openNewSessionTile: OpenNewSessionTile, tar
     return
   }
 
-  singleFlight(newSessionTabKey(target), create)
+  const key = newSessionTabKey(target)
+  // A drop names its place in the strip, so only a click may land on the agent's blank tab.
+  const clicked = !target?.anchor && !target?.before
+
+  if (
+    clicked &&
+    target?.profile &&
+    !pendingCreates.has(key) &&
+    frontUntouchedDraftTabOf({ profile: target.profile, route: target.route ?? null }, target.cwd)
+  ) {
+    return
+  }
+
+  singleFlight(key, create)
 }

@@ -598,18 +598,18 @@ it('stacks an agent + into a new tab once main already holds a chat', () => {
   expect(profile.newSessionInAgent).not.toHaveBeenCalled()
 })
 
-it('replaces the main chat in Simple mode even when it already holds a chat', () => {
+it('stacks a tab in Simple mode too when main already holds a chat', () => {
   previewInterfaceMode('simple')
   $selectedStoredSessionId.set('open-chat')
   mount([agent('alpha', 'research', 'Alpha')])
 
   fireEvent.click(screen.getByRole('button', { name: 'New chat with this agent: research' }))
 
-  expect(onNewSessionSplit).not.toHaveBeenCalled()
-  expect(profile.newSessionInAgent).toHaveBeenCalledWith({ connectionId: 'alpha', profile: 'research' })
+  expect(onNewSessionSplit).toHaveBeenCalledOnce()
+  expect(profile.newSessionInAgent).not.toHaveBeenCalled()
 })
 
-it('opens a new tab from touch menu "New chat" when main is occupied in Advanced mode and replaces main in Simple mode (#166495)', async () => {
+it('opens a new tab from touch menu "New chat" when main is occupied, in Advanced and Simple mode (#166495)', async () => {
   const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -646,8 +646,8 @@ it('opens a new tab from touch menu "New chat" when main is occupied in Advanced
     })
     fireEvent.click(await screen.findByRole('menuitem', { name: 'New chat with this agent' }))
 
-    expect(onNewSessionSplit).not.toHaveBeenCalled()
-    expect(profile.newSessionInAgent).toHaveBeenCalledWith({ connectionId: 'alpha', profile: 'research' })
+    expect(onNewSessionSplit).toHaveBeenCalledOnce()
+    expect(profile.newSessionInAgent).not.toHaveBeenCalled()
   } finally {
     if (originalMatchMedia) {
       Object.defineProperty(window, 'matchMedia', originalMatchMedia)

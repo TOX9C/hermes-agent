@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { ClientSessionState } from '@/app/types'
 import { findGroupOfPane, group, split } from '@/components/pane-shell/tree/model'
@@ -54,6 +54,7 @@ import {
   requestForOwnedSession,
   resetRouteOwnedTileRuntimeBindings,
   resetTileRuntimeBindings,
+  saveTiles,
   selectionHomesToWorkspace,
   type SessionTileDelegate,
   sessionTileOwnerRoute,
@@ -470,6 +471,11 @@ describe('SessionTile workspace scope', () => {
   })
 
   it('keeps Bot tabs while a profile publication swaps the Sessions bucket', () => {
+    $shellChoice.set(false)
+    onTestFinished(() => {
+      $shellChoice.set(null)
+      saveTiles([])
+    })
     const scope = { workspaceMode: 'bots' as const, workspaceOwnerKey: 'connection-a::writer' }
 
     openSessionTile('sessions-chat')
@@ -1958,7 +1964,7 @@ describe('Portal Bot Chat main + tile dedupe (HADESK-1017)', () => {
     $shellChoice.set(null)
     $selectedStoredSessionId.set(null)
     $layoutTree.set(null)
-    $sessionTiles.set([])
+    saveTiles([])
   })
 
   it('transfers the selected Portal Bot Chat on a workspace tab drop', () => {

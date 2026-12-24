@@ -10,7 +10,7 @@ import { $layoutTree, $narrowViewport } from '@/components/pane-shell/tree/store
 import { registry } from '@/contrib/registry'
 import { $confirmRequest } from '@/store/confirm'
 import { $selectedStoredSessionId, $sessions } from '@/store/session'
-import { $sessionTiles, type SessionTileDelegate, setSessionTileDelegate } from '@/store/session-states'
+import { saveTiles, type SessionTileDelegate, setSessionTileDelegate } from '@/store/session-states'
 import { $shellChoice } from '@/store/shell-variant'
 import { stubMenuDomApis, stubResizeObserver } from '@/test/jsdom'
 import type { SessionInfo } from '@/types/hermes'
@@ -64,7 +64,7 @@ function openTabMenu(title: string) {
 
 beforeAll(() => {
   // Real tile mirror: the tabs register with the same chrome a Webapp gets.
-  $sessionTiles.set([{ storedSessionId: 's2' }, { storedSessionId: 's3' }])
+  saveTiles([{ storedSessionId: 's2' }, { storedSessionId: 's3' }])
   watchSessionTiles()
 })
 

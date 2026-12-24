@@ -3,6 +3,7 @@ import { setWorkspaceScope } from '@/components/pane-shell/workspace-scope'
 import type { SessionInfo } from '@/hermes'
 import { supportsBrowserDraftUrl } from '@/lib/browser-session-url'
 import { $showsAdvancedChrome } from '@/store/interface-mode'
+import { mainChatIsBlank, opensChatsAsTabs } from '@/store/main-chat-tab'
 import { clearPendingPortalProjectNewChat } from '@/store/portal-projects'
 import { type AgentProfileRoute, newSessionInAgent, newSessionInProfile } from '@/store/profile'
 import { $activeSessionId, $selectedStoredSessionId } from '@/store/session'
@@ -12,13 +13,19 @@ import { agentKey, sessionAgentKey, type SimplifiedAgent } from './use-simplifie
 
 /** Whether a New-chat entry point stacks its fresh draft as a tab instead of taking the main
  *  chat: a ⌘/⌃-modified click always stacks, and a plain click stacks once main already holds a
- *  chat — classic's workspace "+" rule (HADESK-437). Simple mode keeps its single-chat promise on
- *  plain clicks (its tab strip is hidden), so only a modifier may stack there. */
+ *  chat — classic's workspace "+" rule (HADESK-437). The Portal title bar shows the open tabs in
+ *  every mode, so the rule holds there too; elsewhere Simple mode, which hides its tab strip, keeps
+ *  one chat on plain clicks. */
 export function newChatOpensNewTab(event?: null | { ctrlKey?: boolean; metaKey?: boolean }): boolean {
-  return (
-    Boolean(event?.metaKey || event?.ctrlKey) ||
-    ($showsAdvancedChrome.get() && mainChatOccupied($activeSessionId.get(), $selectedStoredSessionId.get()))
-  )
+  if (event?.metaKey || event?.ctrlKey) {
+    return true
+  }
+
+  if (opensChatsAsTabs()) {
+    return !mainChatIsBlank()
+  }
+
+  return $showsAdvancedChrome.get() && mainChatOccupied($activeSessionId.get(), $selectedStoredSessionId.get())
 }
 
 /** The sidebar New chat button and its agent picker (#166424): {@link newChatOpensNewTab}, except in a

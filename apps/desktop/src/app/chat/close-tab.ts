@@ -1,15 +1,17 @@
 import { mainChatOccupied } from '@/app/open-session'
 import { closeActiveTerminal } from '@/app/right-sidebar/terminal/terminals'
 import { $workspaceIsPage } from '@/app/routes'
-import { closeFocusedSessionTab, closeFocusedToolTab } from '@/components/pane-shell/tree/store'
+import { closeFocusedSessionTab, closeFocusedToolTab, isPaneVisible } from '@/components/pane-shell/tree/store'
 import { isFocusWithin } from '@/lib/keybinds/combo'
-import { forgetMessagedChat } from '@/store/messaged-chats'
+import { markMainChatClosing } from '@/store/main-chat-tab'
 import { requestFreshSession } from '@/store/profile'
 import { $activeSessionId, $selectedStoredSessionId } from '@/store/session'
+import { TILE_PANE_PREFIX } from '@/store/session-focus'
 import { type SessionOwnerRoute, sessionOwnerRouteFromScope } from '@/store/session-request-router'
 import {
   $sessionTiles,
   closeSessionTile,
+  markSelectionRestore,
   nextSessionTileForWorkspace,
   runtimeSessionOwner
 } from '@/store/session-states'
@@ -42,6 +44,8 @@ function promotedTileOwnerRoute(storedSessionId: string): SessionOwnerRoute | un
  * ⌘W / ⌘-click / middle-click used to be a dead key there, since the only
  * available answer was "remove the pane", which this app never does.
  *
+ * A main tab closed from the background keeps the tab in front where it is.
+ *
  * Returns false when there is nothing to close — a blank draft (already the
  * post-close state) or a full-page view (skills / artifacts, which isn't a
  * chat and owns no tab). ⌘W then stays a no-op; it never closes the window.
@@ -50,8 +54,6 @@ function promotedTileOwnerRoute(storedSessionId: string): SessionOwnerRoute | un
  * into main"; omitting it disables the promotion half.
  */
 export function closeWorkspaceTab(loadSessionIntoWorkspace?: LoadPromotedSession): boolean {
-  forgetMessagedChat($selectedStoredSessionId.get(), $activeSessionId.get())
-
   // Order matters — close the tile FIRST so the selection homes to the
   // workspace instead of re-fronting the tile.
   if (loadSessionIntoWorkspace) {
@@ -59,7 +61,14 @@ export function closeWorkspaceTab(loadSessionIntoWorkspace?: LoadPromotedSession
 
     if (next) {
       const ownerRoute = promotedTileOwnerRoute(next)
+      markMainChatClosing($selectedStoredSessionId.get())
+      // Closing a tab in the background must not move the user off the one they are reading.
+      const reading = !isPaneVisible('workspace') && !isPaneVisible(`${TILE_PANE_PREFIX}${next}`)
       closeSessionTile(next)
+
+      if (reading) {
+        markSelectionRestore(next)
+      }
 
       if (ownerRoute) {
         loadSessionIntoWorkspace(next, ownerRoute)
@@ -75,6 +84,7 @@ export function closeWorkspaceTab(loadSessionIntoWorkspace?: LoadPromotedSession
     return false
   }
 
+  markMainChatClosing($selectedStoredSessionId.get())
   requestFreshSession()
 
   return true

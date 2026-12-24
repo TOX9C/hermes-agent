@@ -4,6 +4,7 @@ import { type NavigateFunction, useLocation, useNavigationType } from 'react-rou
 import { noteActiveTreeGroup, revealTreePane } from '@/components/pane-shell/tree/store'
 import type { WorkspaceMode } from '@/contrib/types'
 import { clearStaleBrowserProfileSearch, sessionRouteOwnerForWindow } from '@/lib/browser-session-url'
+import { opensChatsAsTabs } from '@/store/main-chat-tab'
 import {
   $selectedStoredSessionId,
   $sessions,
@@ -12,16 +13,18 @@ import {
   sessionMatchesStoredId
 } from '@/store/session'
 import { $focusedSessionIsTile } from '@/store/session-focus'
-import type { SessionProfileRoute } from '@/store/session-request-router'
+import { isSessionOwnerRoute, type SessionProfileRoute } from '@/store/session-request-router'
 import {
   $sessionTiles,
   focusOpenSession,
+  knownOwnerForSession,
   markSelectionRestore,
+  openSessionTile,
   sessionOwnerOpenable,
   type SessionTileWorkspaceScope
 } from '@/store/session-states'
 
-import { isWorkspacePageRoute, NEW_CHAT_ROUTE, routeSessionId, sessionRoute } from '../routes'
+import { appViewForPath, isWorkspacePageRoute, NEW_CHAT_ROUTE, routePathname, routeSessionId, sessionRoute } from '../routes'
 
 /**
  * Session visits are history entries too.
@@ -175,11 +178,43 @@ export function noteSessionVisit(
   return true
 }
 
+/** The route of the chat MAIN holds, whatever page covers it now. */
+function mainChatRoute(): string {
+  const selected = $selectedStoredSessionId.get()
+  const owner = knownOwnerForSession(selected)
+
+  return selected
+    ? sessionRoute(selected, sessionRouteOwnerForWindow(isSessionOwnerRoute(owner) ? owner : undefined))
+    : NEW_CHAT_ROUTE
+}
+
+/**
+ * Close the page (Settings, Agents, …) covering the chats once a chat tab was picked. The route goes back
+ * to the chat MAIN holds, never to the picked tab's: routing to a tab's chat would load it into MAIN and
+ * push out the chat that is there. False when no page covers the chats.
+ */
+export function leavePageForChat(
+  navigate: SessionHistoryNavigate,
+  sessionId: null | string,
+  scope: SessionTileWorkspaceScope,
+  focused: 'main' | 'tile' | null
+): boolean {
+  if (appViewForPath(routePathname(liveRoute())) === 'chat') {
+    return false
+  }
+
+  const visit = focused === 'tile' && sessionId ? { [SESSION_VISIT_STATE_KEY]: { sessionId, scope: visitScope(scope) } } : {}
+  const target = liveNavigate ?? navigate
+  target(mainChatRoute(), { state: visit })
+
+  return true
+}
+
 /**
  * Show the chat a Back/Forward entry names, without adding another entry.
  *
  * A tab that is still open is fronted exactly like a sidebar click. One that was closed since is
- * reopened in main when the chat still exists and the current profile may open it; a chat that is
+ * reopened (as a tab in the Portal shell, else in main) when the chat still exists and the current profile may open it; a chat that is
  * gone (deleted, or an id this window cannot see) leaves the view alone instead of opening a dead
  * route.
  *
@@ -232,6 +267,13 @@ export function replaySessionVisit(
 
   if (!known || !sessionOwnerOpenable(visit.sessionId, visit.scope.ownerRoute)) {
     return false
+  }
+
+  if (opensChatsAsTabs()) {
+    openSessionTile(visit.sessionId, 'center', undefined, undefined, scope)
+    focusOpenSession(visit.sessionId, scope)
+
+    return true
   }
 
   navigate(sessionRoute(visit.sessionId, sessionRouteOwnerForWindow(visit.scope.ownerRoute)), { replace: true })

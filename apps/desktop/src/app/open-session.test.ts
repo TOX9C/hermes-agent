@@ -14,11 +14,24 @@ const openSessionInNewWindow = vi.fn()
 const canOpenSessionWindow = vi.fn(() => true)
 const workspaceIsPageGet = vi.fn(() => false)
 const noteSessionVisit = vi.fn()
-const focusedSession = { id: null as null | string }
+const mainIsBlank = { value: false }
+const focusedSession = { id: null as null | string, pane: 'workspace' }
 
+vi.mock('@/components/pane-shell/tree/store', () => ({ paneSharesGroup: (a: string, b: string) => a === b }))
+vi.mock('@/store/main-chat-tab', async () => {
+  const { $portalShell } = await import('@/store/shell-variant')
+
+  return { mainChatIsBlank: () => mainIsBlank.value, opensChatsAsTabs: () => $portalShell.get() }
+})
 vi.mock('@/store/session-owner-open', () => ({ canOpenSessionOwner: () => true }))
-vi.mock('@/store/session-focus', () => ({ $focusedStoredSessionId: { get: () => focusedSession.id } }))
-vi.mock('./shell/session-history', () => ({ noteSessionVisit: (...args: unknown[]) => noteSessionVisit(...args) }))
+vi.mock('@/store/session-focus', () => ({
+  $focusedStoredSessionId: { get: () => focusedSession.id },
+  $focusedTreePaneId: { get: () => focusedSession.pane }
+}))
+vi.mock('./shell/session-history', () => ({
+  leavePageForChat: () => false,
+  noteSessionVisit: (...args: unknown[]) => noteSessionVisit(...args)
+}))
 
 vi.mock('@/store/session-states/chat-splits', () => ({ focusSidebarSession: vi.fn() }))
 
@@ -35,11 +48,14 @@ vi.mock('@/store/session-states', () => ({
 
 vi.mock('@/store/windows', () => ({
   canOpenSessionWindow: () => canOpenSessionWindow(),
+  isBrowserWindow: () => false,
   openSessionInNewWindow: (...args: unknown[]) => openSessionInNewWindow(...args)
 }))
 
 vi.mock('./routes', () => ({
   $workspaceIsPage: { get: () => workspaceIsPageGet() },
+  NEW_CHAT_ROUTE: '/',
+  routePathname: () => '/',
   sessionRoute: (id: string) => `/c/${encodeURIComponent(id)}`
 }))
 
@@ -75,10 +91,11 @@ describe('openSessionIntentFromModifiers', () => {
   })
 })
 
-describe('openSession', () => {
+describe('openSession in classic', () => {
   const navigate = vi.fn()
 
   beforeEach(() => {
+    $shellChoice.set(false)
     navigate.mockClear()
     focusOpenSession.mockReset()
     frontMainIfSelected.mockClear()
@@ -351,7 +368,6 @@ describe('openSession', () => {
     openSession('s1', navigate, 'window')
     expect(openSessionInNewWindow).toHaveBeenCalledWith('s1', { ownerRoute: undefined })
     expect(setSessionTileWorkspaceScope).toHaveBeenCalledTimes(calls)
-    $shellChoice.set(null)
   })
 
   it('window falls back to a tab when pop-out is unavailable', () => {
@@ -369,12 +385,57 @@ describe('openSession', () => {
   })
 })
 
+describe('openSession in Portal', () => {
+  const navigate = vi.fn()
+  const scope = { workspaceMode: 'sessions' }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    $shellChoice.set(true)
+    focusOpenSession.mockReturnValue(null)
+    reuseBlankDraftTile.mockReturnValue(false)
+    workspaceIsPageGet.mockReturnValue(false)
+    mainIsBlank.value = false
+    vi.stubGlobal('window', { location: { hash: '#/' } })
+
+    return () => vi.unstubAllGlobals()
+  })
+
+  it.each(['in-place', 'main', 'sidebar', 'stack', 'tab'] as const)(
+    'never replaces the open chat: %s adds a tab',
+    intent => {
+      openSession('s1', navigate, intent)
+      expect(openSessionTile).toHaveBeenCalledWith('s1', 'center', 'workspace', undefined, scope)
+      expect(navigate).not.toHaveBeenCalled()
+    }
+  )
+
+  it('jumps to the tab a chat already has', () => {
+    focusOpenSession.mockReturnValue('tile')
+    openSession('s1', navigate)
+    expect(openSessionTile).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
+  it('fills a blank new chat, unless a new tab was asked for', () => {
+    mainIsBlank.value = true
+    openSession('s1', navigate, 'tab')
+    expect(navigate).not.toHaveBeenCalled()
+    expect(openSessionTile).toHaveBeenCalledOnce()
+
+    openSession('s2', navigate)
+    expect(navigate).toHaveBeenCalledWith('/c/s2', { replace: true })
+    expect(openSessionTile).toHaveBeenCalledOnce()
+  })
+})
+
 // The launch restore yields to this revision (store/connections.ts), so a real
 // open has to move it at once, and a pop-out (another window) must not.
 describe('openSession marks a chat the person opened', () => {
   const navigate = vi.fn()
 
   beforeEach(() => {
+    $shellChoice.set(false)
     _resetUserSessionOpenForTests()
     focusOpenSession.mockReturnValue(null)
     canOpenSessionWindow.mockReturnValue(true)

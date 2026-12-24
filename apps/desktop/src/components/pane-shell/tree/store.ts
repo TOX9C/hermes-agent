@@ -539,7 +539,7 @@ export function trackActiveTreeGroup(): () => void {
   }
 }
 
-const isUncloseablePane = (paneId: string): boolean =>
+export const isUncloseablePane = (paneId: string): boolean =>
   Boolean(
     (registry.getArea('panes').find(c => c.id === paneId)?.data as { uncloseable?: boolean } | undefined)?.uncloseable
   )
@@ -598,6 +598,13 @@ export function focusedSessionTabAnchor(): null | string {
   const active = group.active
 
   return active && isSessionStripPane(active) ? active : (group.panes.find(isSessionStripPane) ?? null)
+}
+
+/** Whether two panes are tabs of one strip. */
+export function paneSharesGroup(a: string, b: string): boolean {
+  const tree = $layoutTree.get()
+
+  return a === b || Boolean(tree && findGroupOfPane(tree, a)?.panes.includes(b))
 }
 
 /** ⌘W: close the FOCUSED tile zone's active tab, unless it's the uncloseable
@@ -659,30 +666,6 @@ export function closeFocusedToolTab(): boolean {
   return true
 }
 
-/** Closeable siblings of `paneId` among the tabs its strip PAINTS (a toggled-off tool tab stays in
- *  `group.panes`), split by position — the tab menu's Close-others / to-the-right verbs. */
-function closeableTreeSiblings(paneId: string): { others: string[]; right: string[] } {
-  const tree = $layoutTree.get()
-  const panes = shownPanesInGroup((tree ? findGroupOfPane(tree, paneId) : null) ?? { panes: [] })
-  const idx = panes.indexOf(paneId)
-
-  return {
-    others: panes.filter(id => id !== paneId && !isUncloseablePane(id) && !isHideOnlyPane(id)),
-    right: panes.filter((id, i) => i > idx && !isUncloseablePane(id) && !isHideOnlyPane(id))
-  }
-}
-
-/** Closeable-tab counts for a tab's menu enablement (`all` includes self). */
-export function treeTabCloseTargets(paneId: string): { all: number; others: number; right: number } {
-  const { others, right } = closeableTreeSiblings(paneId)
-
-  return {
-    all: others.length + (isUncloseablePane(paneId) || isHideOnlyPane(paneId) ? 0 : 1),
-    others: others.length,
-    right: right.length
-  }
-}
-
 /**
  * RELOAD — a pane's remount counter, the tab menu's Reload (browser parity:
  * right-click a tab, reload what's in it). The zone renderer keys a pane's
@@ -707,22 +690,6 @@ export function closeTabPane(paneId: string) {
   } else {
     closeTreePane(paneId)
   }
-}
-
-export function closeOtherTreeTabs(paneId: string): void {
-  closeableTreeSiblings(paneId).others.forEach(closeTabPane)
-}
-
-export function closeTreeTabsToRight(paneId: string): void {
-  closeableTreeSiblings(paneId).right.forEach(closeTabPane)
-}
-
-/** Close every closeable tab in `paneId`'s strip (the uncloseable workspace stays). */
-export function closeAllTreeTabs(paneId: string): void {
-  const tree = $layoutTree.get()
-  const panes = shownPanesInGroup((tree ? findGroupOfPane(tree, paneId) : null) ?? { panes: [] })
-
-  panes.filter(id => !isUncloseablePane(id) && !isHideOnlyPane(id)).forEach(closeTabPane)
 }
 
 /** Hide-only chrome tabs in `groupId` (sessions / Bots), with live hidden

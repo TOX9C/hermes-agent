@@ -38,7 +38,7 @@ import { $connectionRequests } from '@/store/connection-request'
 import { noteDraftTabFolder, resolveFreshDraftCwd } from '@/store/fresh-draft-cwd'
 import { pendingSessionReplay, requestGatewayForAgent, retainGatewayForAgent } from '@/store/gateway'
 import { $gatewaySwitching } from '@/store/gateway-switch'
-import { keepMessagedChatTab } from '@/store/messaged-chats'
+import { keepLeavingChatTab } from '@/store/main-chat-tab'
 import { noteDesktopChatSession } from '@/store/native-notifications'
 import { setNewSessionTitle } from '@/store/new-session-title'
 import { isNotificationFeed } from '@/store/notification-feed'
@@ -506,7 +506,7 @@ export function useSessionActions({
 
       // A draft that replaces its route stands in for a chat that is gone (deleted, archived, lost).
       if (!replaceRoute) {
-        keepMessagedChatTab(leavingStoredId, leavingRuntimeId, null)
+        keepLeavingChatTab(leavingStoredId, leavingRuntimeId, null)
       }
 
       setMessages([])
@@ -1142,7 +1142,7 @@ export function useSessionActions({
       const leavingStoredId = selectedStoredSessionIdRef.current
       setSelectedStoredSessionId(storedSessionId)
       selectedStoredSessionIdRef.current = storedSessionId
-      keepMessagedChatTab(leavingStoredId, activeSessionIdRef.current, storedSessionId)
+      keepLeavingChatTab(leavingStoredId, activeSessionIdRef.current, storedSessionId)
 
       // A session is EITHER the main thread OR a tile — never both. openSessionTile
       // enforces this from the tile side (it refuses to tile the selected session);

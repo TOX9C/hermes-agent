@@ -3,7 +3,9 @@
  * session switcher, refs, cron/artifacts) goes through here so a chat that's
  * already a tile (or the main tab) is JUMPED TO instead of yanked into main.
  *
- * Intents:
+ * In the Portal shell a chat always gets a tab of its own: every intent below but `window` jumps to
+ * the chat's tab when it has one, fills a blank new chat, or else opens a tab. None replaces an open
+ * chat (`opensChatsAsTabs`). Elsewhere the intents mean:
  *   - `in-place` — focus existing tile/main if on screen; else load into main.
  *   - `sidebar` — like `in-place`, but target the last focused Portal chat split.
  *   - `stack` (⌘K, notifications — anything that opens a chat from outside the
@@ -14,10 +16,12 @@
  *   - `window` (⇧⌘-click) — pop into its own window; falls back to `tab` when
  *     the bridge has no session-window support.
  */
+import { paneSharesGroup } from '@/components/pane-shell/tree/store'
 import type { WorkspaceMode } from '@/contrib/types'
 import { clearStaleBrowserProfileSearch, sessionRouteOwnerForWindow } from '@/lib/browser-session-url'
+import { mainChatIsBlank, opensChatsAsTabs } from '@/store/main-chat-tab'
 import { $activeSessionId, $selectedStoredSessionId, markSessionRead, requestSessionResume } from '@/store/session'
-import { $focusedStoredSessionId } from '@/store/session-focus'
+import { $focusedStoredSessionId, $focusedTreePaneId } from '@/store/session-focus'
 import { noteUserSessionOpen } from '@/store/session-open-intent'
 import { canOpenSessionOwner } from '@/store/session-owner-open'
 import type { SessionProfileRoute } from '@/store/session-request-router'
@@ -34,8 +38,8 @@ import { focusSidebarSession } from '@/store/session-states/chat-splits'
 import { $sessionListSpansProfiles } from '@/store/shell-policy'
 import { canOpenSessionWindow, openSessionInNewWindow } from '@/store/windows'
 
-import { $workspaceIsPage, sessionRoute } from './routes'
-import { noteSessionVisit } from './shell/session-history'
+import { $workspaceIsPage, NEW_CHAT_ROUTE, routePathname, sessionRoute } from './routes'
+import { leavePageForChat, noteSessionVisit } from './shell/session-history'
 
 export type OpenSessionIntent = 'in-place' | 'main' | 'stack' | 'tab' | 'window'
 
@@ -124,10 +128,17 @@ function navigateToMainSession(
   navigate: OpenSessionNavigate,
   ownerRoute: SessionProfileRoute | undefined,
   needsRoute: boolean,
-  syncUrl: boolean
+  syncUrl: boolean,
+  replace = false
 ): void {
   if (needsRoute) {
-    navigate(sessionRoute(storedSessionId, sessionRouteOwnerForWindow(ownerRoute)))
+    const route = sessionRoute(storedSessionId, sessionRouteOwnerForWindow(ownerRoute))
+
+    if (replace) {
+      navigate(route, { replace: true })
+    } else {
+      navigate(route)
+    }
   }
 
   if (syncUrl) {
@@ -143,6 +154,40 @@ export function promoteSessionToMain(
   ownerRoute?: SessionProfileRoute
 ): void {
   navigateToMainSession(storedSessionId, navigate, ownerRoute, true, true)
+}
+
+/** The Portal rule: jump to the chat's tab, else fill a blank new chat, else open a tab. `forceNew`
+ *  (⌘-click, "Open in new tab") skips the fill. Both happen in the split the user last worked in
+ *  (HADESK-1136), which a click in the sidebar must not change. */
+function openChatInTab(
+  storedSessionId: string,
+  navigate: OpenSessionNavigate,
+  workspaceScope: OpenSessionWorkspaceScope,
+  { before, forceNew }: { before: null | string; forceNew: boolean }
+): void {
+  let focused = focusOpenSession(storedSessionId, workspaceScope)
+  const beside = $focusedTreePaneId.get() ?? 'workspace'
+
+  if (!focused && !forceNew && mainChatIsBlank() && paneSharesGroup(beside, 'workspace')) {
+    // The blank chat becomes this one, so it leaves no entry of its own for Back to land on.
+    const onBlankChat = routePathname(window.location.hash.replace(/^#/, '')) === NEW_CHAT_ROUTE
+
+    navigateToMainSession(storedSessionId, navigate, workspaceScope.ownerRoute, true, true, onBlankChat)
+
+    return
+  }
+
+  if (!focused) {
+    if (forceNew || !reuseBlankDraftTile(storedSessionId, workspaceScope, beside)) {
+      openSessionTile(storedSessionId, 'center', beside, undefined, workspaceScope)
+    }
+
+    focused = focusOpenSession(storedSessionId, workspaceScope)
+  }
+
+  if (!leavePageForChat(navigate, storedSessionId, workspaceScope, focused)) {
+    noteSessionVisit(navigate, storedSessionId, workspaceScope, { before, focused })
+  }
 }
 
 export function openSession(
@@ -183,8 +228,6 @@ export function openSession(
     return
   }
 
-  const botWorkspaceScope = workspaceScope.workspaceMode === 'bots' ? workspaceScope : undefined
-
   // No pop-out support → treat like a new tab.
   let resolved = intent === 'window' ? 'tab' : intent
 
@@ -195,6 +238,12 @@ export function openSession(
   // Capture the chat the window was working in: only an open that moves that
   // focus is a visit worth recording (`noteSessionVisit` skips a re-select).
   const focusBefore = $focusedStoredSessionId.get()
+
+  if (opensChatsAsTabs()) {
+    openChatInTab(storedSessionId, navigate, workspaceScope, { before: focusBefore, forceNew: resolved === 'tab' })
+
+    return
+  }
 
   if (resolved === 'main') {
     // Canonical relationship chats explicitly own the main workspace. Route
@@ -219,7 +268,7 @@ export function openSession(
     // active. Force the tab path so it first focuses an existing target, then
     // spends the scoped blank draft before stacking a new tab.
     spendBlankDraft =
-      Boolean(botWorkspaceScope) || mainChatOccupied($activeSessionId.get(), $selectedStoredSessionId.get())
+      workspaceScope.workspaceMode === 'bots' || mainChatOccupied($activeSessionId.get(), $selectedStoredSessionId.get())
     resolved = spendBlankDraft ? 'tab' : 'in-place'
   }
 

@@ -22,7 +22,6 @@ import { takeFreshSubmissionId } from '@/store/fresh-submission-ids'
 import { retainGatewayForAgent } from '@/store/gateway'
 import { $hudMode } from '@/store/hud'
 import { noteSentMessage } from '@/store/ia-first-result'
-import { noteChatMessaged } from '@/store/messaged-chats'
 import { noteDesktopChatSession } from '@/store/native-notifications'
 import { clearNotifications, diskFullNotificationKey, isDiskFullError, notify, notifyError } from '@/store/notifications'
 import { consumePendingCredentialWarning, requestDesktopOnboarding } from '@/store/onboarding'
@@ -1415,10 +1414,6 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
           text,
           displayText: options?.displayText
         })
-
-        if (options?.displayKind !== 'hidden') {
-          noteChatMessaged(targetStoredSessionId, liveSessionId)
-        }
 
         const imageAttachments = syncedAttachments
           .filter(attachment => (attachment.kind === 'image' || isMediaAttachmentKind(attachment.kind)) && attachment.mime)

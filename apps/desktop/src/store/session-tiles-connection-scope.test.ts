@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import type { HermesConnection } from '@/global'
 
 import { $activeGatewayProfile } from './profile'
 import { $selectedStoredSessionId, setConnection } from './session'
-import { $sessionTiles, openSessionTile } from './session-states'
+import { $sessionTiles, closeSessionTile, dropTilesForProfile, openSessionTile, patchSessionTile, saveTiles } from './session-states'
+import { $shellChoice } from './shell-variant'
 
 const profile = 'connection-scope-regression'
 
@@ -124,5 +125,52 @@ describe('session tiles across registered backend switches (#120106)', () => {
       'legacy-local',
       'legacy-unknown-owner'
     ])
+  })
+})
+
+describe('session tiles across agents of one connection', () => {
+  const ids = () => $sessionTiles.get().map(tile => tile.storedSessionId)
+
+  beforeEach(() => {
+    // Earlier cases leave tabs stored for other profiles; Portal would show them.
+    $shellChoice.set(true)
+    saveTiles([])
+    $activeGatewayProfile.set('alpha')
+    onTestFinished(() => $shellChoice.set(null))
+  })
+
+  it('keeps every open tab in Portal when a chat with another agent moves the active profile', () => {
+    openSessionTile('named', 'center', 'workspace', undefined, {
+      ownerRoute: { connectionId: 'local', profile: 'alpha' },
+      workspaceMode: 'sessions'
+    })
+    openSessionTile('unnamed', 'center', 'workspace')
+    patchSessionTile('named', { runtimeId: 'live' })
+
+    $activeGatewayProfile.set('beta')
+    openSessionTile('other', 'center', 'workspace')
+    expect(ids()).toEqual(['named', 'unnamed', 'other'])
+    // The live chat stays bound, and a tab that relied on the active profile now names its owner.
+    expect($sessionTiles.get()[0].runtimeId).toBe('live')
+    expect($sessionTiles.get()[1].ownerProfile).toBe('alpha')
+
+    closeSessionTile('unnamed')
+    $activeGatewayProfile.set('alpha')
+    expect(ids()).toEqual(['named', 'other'])
+
+    // Still filed per agent: classic shows only the active one's.
+    $shellChoice.set(false)
+    expect(ids()).toEqual(['named'])
+    $activeGatewayProfile.set('beta')
+    expect(ids()).toEqual(['other'])
+  })
+
+  it('closes only the deleted agent’s tabs', () => {
+    openSessionTile('of-alpha', 'center', 'workspace')
+    $activeGatewayProfile.set('beta')
+    openSessionTile('of-beta', 'center', 'workspace')
+
+    dropTilesForProfile('alpha')
+    expect(ids()).toEqual(['of-beta'])
   })
 })

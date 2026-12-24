@@ -472,7 +472,9 @@ describe('New chat while main holds a chat (#166424)', () => {
     expect(profile.newSessionInAgent).toHaveBeenCalledWith({ connectionId: 'alpha', profile: 'research' })
   })
 
-  it('keeps replacing the main chat in Simple mode, where only a ⌘/⌃-click stacks', () => {
+  it('keeps replacing the main chat in classic Simple mode, where only a ⌘/⌃-click stacks', () => {
+    $shellChoice.set(false)
+    onTestFinished(() => $shellChoice.set(null))
     previewInterfaceMode('simple')
     $selectedStoredSessionId.set('open-chat')
     const onSplit = vi.fn()
@@ -484,6 +486,16 @@ describe('New chat while main holds a chat (#166424)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New session' }), { metaKey: true })
     expect(onSplit).toHaveBeenCalledExactlyOnceWith('center', research)
     expect(profile.newSessionInAgent).toHaveBeenCalledOnce()
+  })
+
+  it('stacks in Simple mode too, whose title bar shows every tab', () => {
+    previewInterfaceMode('simple')
+    $selectedStoredSessionId.set('open-chat')
+    const onSplit = vi.fn()
+    render(<SimplifiedNewSession onFallback={vi.fn()} onSplit={onSplit} sessions={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }))
+    expect(onSplit).toHaveBeenCalledExactlyOnceWith('center', research)
+    expect(profile.newSessionInAgent).not.toHaveBeenCalled()
   })
 
   it('takes the main chat on a plain click or pick in a Webapp tab, whose URL names main; ⌘-click still stacks', () => {

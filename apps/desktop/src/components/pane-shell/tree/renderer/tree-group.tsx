@@ -60,6 +60,7 @@ import {
   usePaneVisible
 } from '../../pane-visibility'
 import { $workspaceMode, $workspaceOwnerKey, rememberActivePane, workspaceScopeKey } from '../../workspace-scope'
+import { closeAllTreeTabs, closeOtherTreeTabs, closeTreeTabsToRight, treeTabCloseTargets } from '../close-tabs'
 import type { DropPosition, GroupNode } from '../model'
 import {
   $dropHint,
@@ -70,10 +71,7 @@ import {
   $treeDragging,
   $treePaneEpochs,
   activateTreePane,
-  closeAllTreeTabs,
-  closeOtherTreeTabs,
   closeTabPane,
-  closeTreeTabsToRight,
   collapseTreePane,
   hideOnlyZoneTabs,
   hostsSessionDropTarget,
@@ -87,8 +85,7 @@ import {
   SESSION_TILE_DRAG,
   setStripTabHidden,
   setTreeGroupMinimized,
-  setTreeGroupTabStrip,
-  treeTabCloseTargets
+  setTreeGroupTabStrip
 } from '../store'
 import { TabKeyHint } from '../tab-key-hints'
 import {
@@ -241,8 +238,7 @@ function ZoneMenu({
                 onCloseAll: () => {
                   // Persist-close session tiles first so Bot Mode cannot
                   // rehydrate them from the shared tile bucket (#94137).
-                  closeAllOpenSessionTiles(targetId)
-                  closeAllTreeTabs(targetId)
+                  closeAllTreeTabs(targetId, closeAllOpenSessionTiles)
                 },
                 onCloseOthers: () => closeOtherTreeTabs(targetId),
                 onCloseToRight: () => closeTreeTabsToRight(targetId)

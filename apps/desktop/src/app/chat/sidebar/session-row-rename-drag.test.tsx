@@ -45,17 +45,12 @@ vi.mock('@/app/chat/session-drag', async importOriginal => {
   // the row's lifted look) is exercised rather than assumed.
   return { ...actual, startSessionDrag: vi.fn(actual.startSessionDrag) }
 })
-vi.mock('@/components/pane-shell/tree/store', async importOriginal => {
-  const actual = await importOriginal<Record<string, unknown>>()
-
-  return {
-    ...actual,
-    closeAllTreeTabs: vi.fn(),
-    closeOtherTreeTabs: vi.fn(),
-    closeTreeTabsToRight: vi.fn(),
-    treeTabCloseTargets: vi.fn(() => null)
-  }
-})
+vi.mock('@/components/pane-shell/tree/close-tabs', () => ({
+  closeAllTreeTabs: vi.fn(),
+  closeOtherTreeTabs: vi.fn(),
+  closeTreeTabsToRight: vi.fn(),
+  treeTabCloseTargets: vi.fn(() => null)
+}))
 vi.mock('@/hermes', async importOriginal => {
   const actual = await importOriginal<Record<string, unknown>>()
 
