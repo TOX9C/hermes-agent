@@ -187,7 +187,8 @@ def _platform_enablement(
             enabled, home_channel = False, None
         return enabled, configured, home_channel
     try:
-        from gateway.config import Platform, load_gateway_config
+        from gateway.config import Platform, _discovered_registry_entry, load_gateway_config
+        from gateway.config_env import seeded_platform_config
 
         gw_cfg = gateway_config if gateway_config is not None else load_gateway_config()
         platform = Platform(platform_id)

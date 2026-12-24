@@ -5,6 +5,8 @@ import { browserUiScale } from '@/lib/browser-zoom'
 import { hasNativeIntersectionObserver } from '@/lib/native-observer'
 import { usePromptPinActive } from '@/store/prompt-pin'
 
+import { requestScrollFrame, subscribeScrollFrame } from './scroll-frame-scheduler'
+
 const GROUP = '[data-slot="aui_message-group"]'
 const PROMPT = '[data-slot="aui_user-message-root"]'
 // Registered as a non-inherited <number> (CSS px) in styles.css. That
@@ -213,6 +215,12 @@ export function useStickyPromptClip({ contentRef, edgeRef, scrollRef, paneVisibl
   )
 }
 
+interface ClipPlan {
+  clips: Map<HTMLElement, number>
+  edgeTop: number
+  showEdge: boolean
+}
+
 function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, edge: HTMLElement | null) {
   const observed = new Set<HTMLElement>()
   const visible = new Set<HTMLElement>()
@@ -253,10 +261,20 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
       atRest &&
       availableHeightBelowEdge(viewport, viewportRect, exclusionBottom, scale) >= MIN_EDGE_VISIBLE_PX
 
-    // All geometry reads precede writes. Clipping changes no layout, scroll
-    // position, or React state; only covered siblings get a style update.
+    const clips = new Map<HTMLElement, number>()
+
+    for (const [element, inset] of next) {
+      clips.set(element, inset / scale)
+    }
+
+    return { clips, edgeTop: Math.round((exclusionBottom - viewportTop) / scale), showEdge }
+  }
+
+  /** Apply a measured plan. Clipping changes no layout, scroll position, or React state; only
+   *  covered siblings get a style update. */
+  const writeClipPlan = ({ clips, edgeTop, showEdge }: ClipPlan) => {
     for (const element of clipped) {
-      if (!next.has(element)) {
+      if (!clips.has(element)) {
         element.style.removeProperty(CLIP)
         element.removeAttribute('data-sticky-prompt-clip')
       }
@@ -264,8 +282,8 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
 
     clipped.clear()
 
-    for (const [element, inset] of next) {
-      const value = String(inset / scale)
+    for (const [element, inset] of clips) {
+      const value = String(inset)
 
       if (element.style.getPropertyValue(CLIP) !== value) {
         element.style.setProperty(CLIP, value)
@@ -278,7 +296,7 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
     // Only a prompt at rest has an edge: one being pushed out by the next turn moves every frame.
     // The last position stays written when the edge goes, so the skin can fade it out in place.
     if (edge && showEdge) {
-      const value = String(Math.round((exclusionBottom - viewportTop) / scale))
+      const value = String(edgeTop)
 
       if (edge.style.getPropertyValue(EDGE) !== value) {
         edge.style.setProperty(EDGE, value)
@@ -294,6 +312,17 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
     if (!frame) {
       frame = requestAnimationFrame(() => measure())
     }
+  })
+
+  const measure = () => {
+    stale = false
+    pending = null
+    writeClipPlan(readClipPlan(viewport.getBoundingClientRect()))
+  }
+
+  const schedule = () => {
+    stale = true
+    requestScrollFrame(viewport)
   }
 
   const sizes = new ResizeObserver(
@@ -437,7 +466,7 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
     sizes.disconnect()
     viewport.removeEventListener('scroll', schedule)
     unsubscribeZoom?.()
-    cancelAnimationFrame(frame)
+    unsubscribeFrame()
 
     for (const element of clipped) {
       element.style.removeProperty(CLIP)

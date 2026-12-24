@@ -25,7 +25,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { DropdownMenu, DropdownMenuContent } from '@/components/ui/dropdown-menu'
 import { queryClient } from '@/lib/query-client'
-import { $favoriteModels, favoriteModelKey, toggleFavoriteModel } from '@/store/favorite-models'
+import { $favoriteModels, favoriteModelKey } from '@/store/favorite-models'
 import { $localModelsEnabled } from '@/store/local-models-flag'
 import { localModelsKey, localModelsOwner } from '@/store/local-runtime-jobs'
 import { $visibleModels } from '@/store/model-visibility'
@@ -106,12 +106,6 @@ function renderMenu() {
       </ModelMenuCloseContext.Provider>
     </QueryClientProvider>
   )
-}
-
-async function renderWithFavorite() {
-  toggleFavoriteModel('google', 'gemini-2.5-flash')
-  renderMenu()
-  await screen.findByText('Favorites')
 }
 
 describe('the portal favorite star', () => {

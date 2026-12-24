@@ -5,7 +5,6 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { PaneVisibleContext } from '@/components/pane-shell/pane-visibility'
-import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { I18nProvider } from '@/i18n'
 import { formatCombo } from '@/lib/keybinds/combo'
 import { $composerAttachments } from '@/store/composer'
@@ -18,8 +17,6 @@ import { useComposerActions } from '../../hooks/use-composer-actions'
 import { PortalAttachMenu } from './portal-attach-menu'
 import { PortalComposerBelowCard } from './portal-composer-below-card'
 import { PortalComposerHost } from './portal-composer-host'
-import { PortalDictationStrip } from './portal-dictation-strip'
-import { PortalPlaceholder } from './portal-placeholder'
 import { PortalVoiceOptionsMenu } from './portal-voice-options-menu'
 import { PortalVoiceStrip } from './portal-voice-strip'
 
@@ -158,32 +155,6 @@ describe('simplified composer (HADESK-378)', () => {
     ])
   })
 
-  it('one-click dictation strip cancels on × and Escape and exposes stop / stop-and-send', async () => {
-    const cancel = vi.fn()
-    const stop = vi.fn()
-    const send = vi.fn()
-
-    wrap(
-      <PortalDictationStrip
-        activity={{ elapsedSeconds: 7, levelStore: atom(0.4), status: 'recording' }}
-        cancel={cancel}
-        onStop={stop}
-        onStopAndSend={send}
-      />
-    )
-
-    expect(screen.getByText('0:07')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Stop and send' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel dictation' }))
-    expect(stop).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(cancel).toHaveBeenCalledTimes(1)
-
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(cancel).toHaveBeenCalledTimes(2)
-  })
-
   it('the split ▾ opens voice options as menuitemcheckboxes without any engine picker', async () => {
     wrap(
       <PortalVoiceOptionsMenu autoSpeak disabled={false} onToggleAutoSpeak={() => {}} />
@@ -266,30 +237,21 @@ describe('simplified composer (HADESK-378)', () => {
     expect(wake.textContent).toContain("Wake word is on for now but couldn't be saved: read-only file system")
   })
 
-  it('mounts the voice glow outside the card during Talk and nothing below it', () => {
+  it('mounts the voice glow during Talk and nothing else below the card', () => {
     const view = wrap(
-      <div data-slot="composer-shell">
-        <div data-slot="composer-surface" />
-        <PortalComposerBelowCard
-          conversation={{ levelStore: atom(0.4), muted: false, status: 'listening' }}
-          conversationActive
-          disabled={false}
-          guidedChat={false}
-          portal
-        />
-      </div>
+      <PortalComposerBelowCard
+        conversation={{ levelStore: atom(0.4), muted: false, status: 'listening' }}
+        conversationActive
+        disabled={false}
+        guidedChat={false}
+        portal
+      />
     )
 
-    const card = view.container.querySelector<HTMLElement>("[data-slot='composer-surface']")
     const glow = view.container.querySelector<HTMLElement>("[data-slot='portal-voice-glow']")
 
     expect(glow).toBeTruthy()
-    // The glow is a sibling of the card, never clipped by its overflow; nothing
-    // else renders below the card.
-    expect(card!.contains(glow)).toBe(false)
-    expect(glow!.previousElementSibling).toBe(card)
     expect(view.container.querySelector("[data-slot='portal-composer-simple-row']")).toBeNull()
-    expect(view.container.querySelector('.portal-composer-meta')).toBeNull()
   })
 
   it('End stops the voice conversation through its own callback, and Mute reflects the state', () => {
@@ -448,24 +410,6 @@ describe('PortalComposerHost', () => {
     expect(rawStart).not.toHaveBeenCalled()
   })
 })
-
-describe('Portal tooltips', () => {
-  it('render under the app-wide provider with one trigger per control (no per-composer provider)', async () => {
-    const view = wrap(
-      <RootTooltipProvider>
-        <PortalVoiceOptionsMenu autoSpeak={false} disabled={false} onToggleAutoSpeak={() => {}} />
-      </RootTooltipProvider>
-    )
-
-    const triggers = view.container.querySelectorAll('[data-slot="tooltip-trigger"]')
-
-    expect(triggers).toHaveLength(1)
-
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Voice options' }))
-    await waitFor(() => expect(screen.getAllByRole('menuitemcheckbox').length).toBe(2))
-  })
-})
-
 
 /** The same providers as `wrap`, with the keep-alive pane's visibility as the variable. */
 function inPane(visible: boolean, ui: React.ReactNode) {

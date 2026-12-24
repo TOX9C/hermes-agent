@@ -63,6 +63,8 @@ interface BaseCurveOptions extends Pick<
 }
 
 const TWO_PI = Math.PI * 2
+// Each frame rebuilds the whole curve and forces a layout, so do not follow a 120 Hz display.
+const LOADER_FPS = 30
 
 const LOADER_CURVES: Record<LoaderType, LoaderCurve> = {
   'original-thinking': thinkingCurve('Original Thinking', 7, {

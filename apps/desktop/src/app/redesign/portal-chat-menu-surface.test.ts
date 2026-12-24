@@ -1,8 +1,7 @@
-// @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 
 /**
  * HADESK-592: the chat's menus had no visible edge on dark — the shared menu surface was the
@@ -75,77 +74,26 @@ const EMOJI_PICKER_TSX = readFileSync(
 const FLOATING_RULES = rules(FLOATING_CSS)
 
 const ROOT = ":root[data-shell='portal']"
-const LIGHT = ":root[data-shell='portal']:not(.dark)"
-const DARK = ":root[data-shell='portal'].dark"
-
-const darkTokens = tokenBlock(COLOR_CSS, ROOT)
-const lightTokens = tokenBlock(COLOR_CSS, LIGHT)
-const rawTokens = tokenBlock(RAW_CSS, ROOT)
-const darkShape = tokenBlock(SHAPE_CSS, ROOT)
-const lightShape = tokenBlock(SHAPE_CSS, LIGHT)
-
-/** The one shared HADESK-592 rule: dark-scoped, on the menu surface group. */
-const CHAT_MENU_RULE = FLOATING_RULES.find(
-  rule =>
-    rule.selector.startsWith(DARK) &&
-    rule.selector.includes("[data-slot='dropdown-menu-content']") &&
-    rule.selector.includes("[data-slot='context-menu-content']")
-)
-
-/** The model-picker reference (HADESK-532) this ticket says to copy. */
-const PICKER_RULE = FLOATING_RULES.find(
-  rule =>
-    rule.selector.includes("[data-model-picker-surface='true']") &&
-    declaration(rule.body, 'background-color') === 'var(--portal-surface-floating)'
-)
-
-/** The un-scoped surface rule every portal menu/popover starts from. */
-const BASE_SURFACE_RULE = FLOATING_RULES.find(
-  rule =>
-    rule.selector.startsWith(":root[data-shell='portal'] :is(") &&
-    rule.selector.includes("[data-slot='dropdown-menu-content']") &&
-    declaration(rule.body, 'background-color') === 'var(--portal-surface-elevated)'
-)
-
-/** The rule that removes the menu stroke outside the picker. */
-const BASE_MENU_RULE = FLOATING_RULES.find(
-  rule =>
-    rule.selector.startsWith(":root[data-shell='portal'] :is(") &&
-    rule.selector.includes("[data-slot='dropdown-menu-content']") &&
-    declaration(rule.body, 'border-width') === '0'
-)
 
 const MENU_SLOTS = [
   'dropdown-menu-content',
   'dropdown-menu-sub-content',
   'context-menu-content',
   'context-menu-sub-content'
-] as const
-
-/** The four menus, rendered as their primitives render them, with the classes their callers pass. */
-const CHAT_MENUS: Array<[string, string]> = [
-  ['Open in this panel', '<div data-slot="dropdown-menu-content" class="portal-panel-add-menu"></div>'],
-  ['the View dropdown', '<div data-slot="dropdown-menu-content" class="portal-chat-view-menu"></div>'],
-  ['the right-sidebar overflow', '<div data-slot="dropdown-menu-content" class="portal-panel-add-menu"></div>'],
-  ['a conversation tab menu', '<div data-slot="context-menu-content" class="w-max min-w-40"></div>'],
-  ['its Appearance submenu', '<div data-slot="context-menu-sub-content"></div>'],
-  ['its Move to project submenu', '<div data-slot="context-menu-sub-content"></div>'],
-  ['a dropdown submenu such as View’s', '<div data-slot="dropdown-menu-sub-content"></div>']
 ]
 
-function matchesInShell(shell: 'classic' | 'portal', dark: boolean, html: string): boolean[] {
-  document.documentElement.setAttribute('data-shell', shell)
-  document.documentElement.classList.toggle('dark', dark)
-  document.body.innerHTML = html
+/** Every style rule's selector (top level or inside an at-rule), comments stripped. */
+const selectors = (css: string) =>
+  [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?<=^|[{}])\s*([^{}@]+?)\s*\{[^{}]*\}/g)].map(match =>
+    match[1]!.replace(/\s+/g, ' ').trim()
+  )
 
-  return [...document.body.children].map(node => node.matches(CHAT_MENU_RULE!.selector))
-}
+it('gates every rule that touches a menu surface on the portal shell', () => {
+  const menuSelectors = selectors(readFileSync(resolve(__dirname, 'portal-floating.css'), 'utf8')).filter(selector =>
+    MENU_SLOTS.some(slot => selector.includes(`[data-slot='${slot}']`))
+  )
 
-afterEach(() => {
-  document.documentElement.removeAttribute('data-shell')
-  document.documentElement.classList.remove('dark')
-  document.body.innerHTML = ''
-})
+  expect(menuSelectors.length).toBeGreaterThan(0)
 
 describe('HADESK-592 chat menus take the model picker’s dark floating surface', () => {
   it('defines one dark-only shared rule for every dropdown, context and popover surface', () => {

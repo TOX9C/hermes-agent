@@ -942,7 +942,7 @@ async def get_session_stats(profile: Optional[str] = None, request: Request = No
 
 
 @manage_router.get("/api/sessions/{session_id}")
-async def get_session_detail(session_id: str, profile: Optional[str] = None):
+async def get_session_detail(session_id: str, profile: Optional[str] = None, request: Request = None):  # type: ignore[assignment]  # None when awaited in-process
     def _detail(store):
         sid = _resolve_session_id(store, session_id)
         entry = store.sessions.summary(sid) if sid and hasattr(store.sessions, "summary") else None
@@ -972,6 +972,10 @@ async def get_session_detail(session_id: str, profile: Optional[str] = None):
 
     def _detail_with_repo_root():
         session = _with_db(profile, _detail, read_only=True)
+        if str(session.get("source") or "").strip().lower() == "subagent":
+            from hermes_cli.session_listing import show_subagent_sessions
+
+            session["show_subagents"] = bool(show_subagent_sessions(_history_profile_home(profile)))
         cwd = (session.get("cwd") or "").strip()
         if cwd and "\x00" not in cwd and os.path.isabs(cwd):
             # Mirror `tui_gateway/project_tree.py:_session_repo_root` outside the
@@ -982,7 +986,8 @@ async def get_session_detail(session_id: str, profile: Optional[str] = None):
                 session["git_repo_root"] = info["repo_root"]
         return session
 
-    return await asyncio.to_thread(_detail_with_repo_root)
+    detail = await asyncio.to_thread(_detail_with_repo_root)
+    return detail if request is None else _conditional_list_response(request, detail)
 
 
 @manage_router.get("/api/sessions/{session_id}/mutation-snapshot")

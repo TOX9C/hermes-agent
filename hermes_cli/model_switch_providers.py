@@ -272,7 +272,7 @@ def _credential_pool_is_usable(provider: str, *, raw_pool_present: bool = False,
             return cached
     result = raw_pool_present
     try:
-        from agent.credential_pool import load_pool
+        from agent.credential_pool import STATUS_DEAD, load_pool
         pool = load_pool(provider)
         if pool.has_credentials():
             result = not _oauth_expiry(pool.entries()) and (for_picker or pool.has_available())

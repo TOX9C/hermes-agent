@@ -11,6 +11,7 @@ import { useStoreSelector } from '@/lib/use-session-slice'
 import { $hideThreadTimeline } from '@/store/thread-timeline'
 
 import { messageContentText } from './content'
+import { requestScrollFrame, subscribeScrollFrame } from './scroll-frame-scheduler'
 import {
   deriveTimelineEntries,
   EARLIER_TIMELINE_ID,
@@ -76,12 +77,23 @@ const ActiveThreadTimeline: FC = () => {
     const rows: TimelineSourceMessage[] = all.length
       ? all
           .filter(m => m.role === 'user')
-          .map(m => ({ id: m.id, rowId: m.rowId, role: m.role, text: messageContentText(m.parts) }))
+          .map(m => ({
+            id: m.id,
+            rowId: m.rowId,
+            role: m.role,
+            text: messageContentText(m.parts),
+            legacyProcessNotice: m.legacyProcessNotice
+          }))
       : auiRef.current
           .thread()
           .getState()
           .messages.filter(m => m.role === 'user')
-          .map(m => ({ id: m.id, role: m.role, text: messageContentText(m.content) }))
+          .map(m => ({
+            id: m.id,
+            role: m.role,
+            text: messageContentText(m.content),
+            legacyProcessNotice: m.metadata?.custom?.legacyProcessNotice === true
+          }))
 
     const next = deriveTimelineEntries(rows)
 
@@ -105,7 +117,8 @@ const ActiveThreadTimeline: FC = () => {
             id: message.id,
             rowId: message.rowId,
             role: message.role,
-            text: messageContentText(message.parts)
+            text: messageContentText(message.parts),
+            legacyProcessNotice: message.legacyProcessNotice
           }))
         )
       : []
@@ -279,9 +292,11 @@ const ActiveThreadTimeline: FC = () => {
       return
     }
 
-    let frame = 0
     const indexes = new Map(railEntries.map((entry, index) => [entry.id, index]))
     const position = createTimelinePositionReader(viewport, indexes)
+    let nextIndex: number | null = null
+    // This rail's own trigger, so another subscriber's frame does not re-search.
+    let stale = true
 
     const compute = () => {
       if (frame) {
@@ -289,19 +304,25 @@ const ActiveThreadTimeline: FC = () => {
         frame = 0
       }
 
-      if (viewport.dataset.following === 'true' && !history.isHistorical) {
-        setActiveIndex(Math.max(0, railEntries.length - 1))
+        stale = false
+        nextIndex =
+          viewport.dataset.following === 'true' && !history.isHistorical
+            ? Math.max(0, railEntries.length - 1)
+            : position.read(geometry.rect.top)
+      },
+      write: () => {
+        const index = nextIndex
+        nextIndex = null
 
-        return
+        if (index !== null) {
+          setActiveIndex(index)
+        }
       }
-
-      setActiveIndex(position.read())
-    }
+    })
 
     const schedule = () => {
-      if (!frame) {
-        frame = requestAnimationFrame(compute)
-      }
+      stale = true
+      requestScrollFrame(viewport)
     }
 
     const observer = new MutationObserver(records => {
@@ -334,7 +355,7 @@ const ActiveThreadTimeline: FC = () => {
     }
 
     return () => {
-      cancelAnimationFrame(frame)
+      unsubscribeFrame()
       observer.disconnect()
       resize.disconnect()
       viewport.removeEventListener('scroll', schedule)

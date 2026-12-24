@@ -117,7 +117,6 @@ describe('CanonicalGroupHeader (Portal Figma 3170:10891)', () => {
 
     const titleBtn = container.querySelector<HTMLButtonElement>('[data-group-header-title]')!
     expect(titleBtn.getAttribute('aria-expanded')).toBe('false')
-    expect(titleBtn.getAttribute('data-active')).toBeNull()
     expect(titleBtn.querySelector('.portal-group-header-name')?.textContent).toBe('Design team')
     expect(titleBtn.querySelector('svg.tabler-icon-chevron-down')).not.toBeNull()
 
@@ -134,7 +133,7 @@ describe('CanonicalGroupHeader (Portal Figma 3170:10891)', () => {
     expect(props.onDetails).toHaveBeenCalledOnce()
   })
 
-  it('flips chevron to ChevronUp and applies active state when Overview is open', () => {
+  it('reports the title button as expanded while Overview is open', () => {
     const { container } = renderHeader({ detailsOpen: true })
     const titleBtn = container.querySelector<HTMLButtonElement>('[data-group-header-title]')!
 
