@@ -79,7 +79,6 @@ import {
   packagedReleaseChannel
 } from './app-version'
 import { installApplicationMenuAfterFirstWindow } from './application-menu-startup'
-import { registerArchiveUndoShortcut } from './archive-undo-shortcut'
 import { registerAutoUpdateIpc } from './auto-update-ipc'
 import { joinBackendApiUrl } from './backend-api-url'
 import { stopBackendChild as stopBackendChildImpl, waitForBackendExit } from './backend-child'
@@ -303,7 +302,7 @@ import {
 import { createFirstRunSetupGate, type LocalSetupKind, reachesEveryWindow } from './first-run-setup-gate'
 import { registerFsIpc } from './fs-ipc'
 import { directoryExists, fileExists, isGitCheckout } from './fs-probes'
-import { createDesktopGatewayConnectionsStore } from './gateway-connections-store'
+import { type ConnectionsChange, createDesktopGatewayConnectionsStore, type RegistrySnapshots } from './gateway-connections-store'
 import type {
   GatewayFileSaveContext,
   GatewayFileSaveDeps,

@@ -5,8 +5,6 @@ import { browserUiScale } from '@/lib/browser-zoom'
 import { hasNativeIntersectionObserver } from '@/lib/native-observer'
 import { usePromptPinActive } from '@/store/prompt-pin'
 
-import { requestScrollFrame, subscribeScrollFrame } from './scroll-frame-scheduler'
-
 const GROUP = '[data-slot="aui_message-group"]'
 const PROMPT = '[data-slot="aui_user-message-root"]'
 // Registered as a non-inherited <number> (CSS px) in styles.css. That
@@ -310,19 +308,14 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
 
   const schedule = () => {
     if (!frame) {
-      frame = requestAnimationFrame(() => measure())
+      frame = requestAnimationFrame(() => {
+        const plan = measure()
+
+        if (plan) {
+          writeClipPlan(plan)
+        }
+      })
     }
-  })
-
-  const measure = () => {
-    stale = false
-    pending = null
-    writeClipPlan(readClipPlan(viewport.getBoundingClientRect()))
-  }
-
-  const schedule = () => {
-    stale = true
-    requestScrollFrame(viewport)
   }
 
   const sizes = new ResizeObserver(
@@ -333,7 +326,11 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
             frame = 0
           }
 
-          measure()
+          const plan = measure()
+
+          if (plan) {
+            writeClipPlan(plan)
+          }
         }
       : schedule
   )
@@ -369,7 +366,11 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
           frame = 0
         }
 
-        measure(rootBounds, groupRects)
+        const plan = measure(rootBounds, groupRects)
+
+        if (plan) {
+          writeClipPlan(plan)
+        }
       } else {
         schedule()
       }
@@ -441,13 +442,21 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
 
     cancelAnimationFrame(frame)
     if (hasViewportBox) {
-      measure(viewportRect)
+      const plan = measure(viewportRect)
+
+      if (plan) {
+        writeClipPlan(plan)
+      }
     }
   }
 
   const measureNow = () => {
     cancelAnimationFrame(frame)
-    measure()
+    const plan = measure()
+
+    if (plan) {
+      writeClipPlan(plan)
+    }
 
     return visible.size > 0
   }
@@ -466,7 +475,7 @@ function observeStickyPromptClip(viewport: HTMLElement, content: HTMLElement, ed
     sizes.disconnect()
     viewport.removeEventListener('scroll', schedule)
     unsubscribeZoom?.()
-    unsubscribeFrame()
+    cancelAnimationFrame(frame)
 
     for (const element of clipped) {
       element.style.removeProperty(CLIP)

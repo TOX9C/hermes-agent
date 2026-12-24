@@ -6,7 +6,6 @@ import { useSessionView } from '@/app/chat/session-view'
 import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
-import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { useStoreSelector } from '@/lib/use-session-slice'
 import { $hideThreadTimeline } from '@/store/thread-timeline'
 
@@ -298,11 +297,13 @@ const ActiveThreadTimeline: FC = () => {
     // This rail's own trigger, so another subscriber's frame does not re-search.
     let stale = true
 
-    const compute = () => {
-      if (frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
+    // Search in the shared frame's read phase and select in its write phase: the
+    // re-render must not land between the transcript's geometry reads.
+    const unsubscribeFrame = subscribeScrollFrame(viewport, {
+      read: geometry => {
+        if (!stale) {
+          return
+        }
 
         stale = false
         nextIndex =
@@ -330,11 +331,8 @@ const ActiveThreadTimeline: FC = () => {
       schedule()
     })
 
-    const nativeRO = hasNativeResizeObserver()
     const content = viewport.querySelector('[data-slot="aui_thread-content"]')
-    // Inside native ResizeObserver, Blink has already finished layout for the
-    // frame; computing directly avoids forcing a dirty-DOM rAF reflow on reveal.
-    const resize = new ResizeObserver(nativeRO ? compute : schedule)
+    const resize = new ResizeObserver(schedule)
 
     if (content) {
       observer.observe(content, {
@@ -349,10 +347,7 @@ const ActiveThreadTimeline: FC = () => {
     resize.observe(viewport)
     viewport.addEventListener('scroll', schedule, { passive: true })
     viewport.addEventListener('wheel', cancelJump, { passive: true })
-
-    if (!nativeRO) {
-      schedule()
-    }
+    schedule()
 
     return () => {
       unsubscribeFrame()

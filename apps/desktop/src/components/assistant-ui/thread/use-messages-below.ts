@@ -1,6 +1,5 @@
 import { type ReactNode, type RefObject, useEffect } from 'react'
 
-import { hasNativeResizeObserver } from '@/lib/native-observer'
 import { publishThreadMessagesBelow } from '@/store/thread-scroll'
 
 import { requestScrollFrame, subscribeScrollFrame } from './scroll-frame-scheduler'
@@ -196,13 +195,14 @@ export function useMessagesBelow({
     let stale = true
     const reader = createMessagesBelowReader(viewport, content)
 
-    const measure = () => {
-      if (frame) {
-        cancelAnimationFrame(frame)
-        frame = 0
-      }
-
-      const { count, settled } = reader.read()
+    // Count in the shared frame's read phase, publish in its write phase: the
+    // store write re-renders the jump pill, which must not land between the
+    // transcript's geometry reads.
+    const unsubscribeFrame = subscribeScrollFrame(viewport, {
+      read: geometry => {
+        if (!stale) {
+          return
+        }
 
         stale = false
         const { count, settled } = reader.read(geometry.rect.bottom)
@@ -242,17 +242,9 @@ export function useMessagesBelow({
       requestScrollFrame(viewport)
     }
 
-    const nativeRO = hasNativeResizeObserver()
-
-    // In real browsers, ResizeObserver fires after layout is already clean on
-    // initial observe and on resizes; measuring directly avoids forcing a dirty
-    // rAF reflow on every tab switch.
-    if (!nativeRO) {
-      schedule()
-    }
-
+    schedule()
     viewport.addEventListener('scroll', schedule, { passive: true })
-    const resize = new ResizeObserver(nativeRO ? measure : schedule)
+    const resize = new ResizeObserver(schedule)
     resize.observe(viewport)
     resize.observe(content)
 

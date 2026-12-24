@@ -44,11 +44,12 @@ import { readJson, writeJson } from '@/lib/storage'
 import type { SessionInfo } from '@/types/hermes'
 
 import { dropAgentSidebarPreferences, migrateAgentSidebarPreferences } from './agent-sidebar-preferences'
+import { bindClosedTabScope, dropClosedTabs, pushClosedTab, reopenLastClosedTab } from './closed-tabs'
 import { sessionDraftIsEmpty } from './composer'
 import { dropQueuedLaunchPicksForProfile, migrateQueuedLaunchPicksForProfile } from './composer-queued-pick'
 import { dropStatusDrawersForProfile, migrateStatusDrawersForProfile } from './composer-status-drawer'
 import { registryConnectionKind } from './connection-registry-state'
-import { dropDesktopMetricsForProfile, migrateDesktopMetricsForProfile } from './desktop-metrics'
+import { dropDesktopMetricsForProfile, migrateDesktopMetricsForProfile, recordDislike } from './desktop-metrics'
 import { clearDurableStatusState } from './durable-status-holds'
 import { dialedGatewayModeFor } from './gateway'
 import { primaryConnectionForProfile } from './gateway-shared-route'
@@ -2346,12 +2347,13 @@ export function reuseBlankDraftTile(
   return true
 }
 
-// Closed-tab stack for ⌘⇧T reopen (in-memory) — keyed PER PROFILE like the
-// tiles themselves, so ⌘⇧T after a profile switch never resurrects the other
-// profile's session. The tile's placement is remembered so it returns in place.
-const closedTilesByProfile: Record<string, SessionTile[]> = {}
-const closedStack = (): SessionTile[] =>
-  (closedTilesByProfile[$portalShell.get() ? `portal:${tileConnectionId ?? ''}` : visibleTileScope] ??= [])
+// ⌘⇧T's closed-tab history (closed-tabs.ts) keys chats by the visible tile scope
+// and drops a chat opened again by hand. Portal keeps every agent's tabs in one
+// connection bucket, so ⌘⇧T after an agent switch still finds the closed chat.
+bindClosedTabScope(
+  () => ($portalShell.get() ? `portal:${tileConnectionId ?? ''}` : visibleTileScope),
+  $sessionTiles
+)
 
 export function closeSessionTile(storedSessionId: string) {
   const tile = $sessionTiles.get().find(t => t.storedSessionId === storedSessionId)
@@ -2361,15 +2363,18 @@ export function closeSessionTile(storedSessionId: string) {
     const paneId = `${TILE_PANE_PREFIX}${storedSessionId}`
     const group = tree ? findGroupOfPane(tree, paneId) : null
     const siblings = group?.panes.filter(id => id !== paneId) ?? []
-    closedStack().push({
-      ...($portalShell.get() ? withBucketOwner(toStoredTile(tile), visibleTileScope) : toStoredTile(tile)),
-      ...(group && siblings.length
-        ? {
-            anchor: siblings[0],
-            before: group.panes[group.panes.indexOf(paneId) + 1] ?? null,
-            dir: 'center'
-          }
-        : {})
+    pushClosedTab({
+      kind: 'tile',
+      tile: {
+        ...($portalShell.get() ? withBucketOwner(toStoredTile(tile), visibleTileScope) : toStoredTile(tile)),
+        ...(group && siblings.length
+          ? {
+              anchor: siblings[0],
+              before: group.panes[group.panes.indexOf(paneId) + 1] ?? null,
+              dir: 'center'
+            }
+          : {})
+      }
     })
   }
 
@@ -2646,16 +2651,15 @@ export function reopenLastClosedTile(): void {
       return false
     }
 
-    if (!$sessionTiles.get().some(t => t.storedSessionId === storedSessionId)) {
-      openSessionTile(storedSessionId, tile.dir, tile.anchor, tile.before, {
-        workspaceMode: tile.workspaceMode ?? 'sessions',
-        workspaceOwnerKey: tile.workspaceOwnerKey,
-        workspaceTabTitle: tile.workspaceTabTitle,
-        ownerProfile: tile.ownerProfile,
-        ownerRoute: tile.ownerRoute
-      })
-      focusOpenSession(storedSessionId)
-      recordDislike('undo', 'closed_tab')
+    openSessionTile(storedSessionId, tile.dir, tile.anchor, tile.before, {
+      workspaceMode: tile.workspaceMode ?? 'sessions',
+      workspaceOwnerKey: tile.workspaceOwnerKey,
+      workspaceTabTitle: tile.workspaceTabTitle,
+      ownerProfile: tile.ownerProfile,
+      ownerRoute: tile.ownerRoute
+    })
+    focusOpenSession(storedSessionId)
+    recordDislike('undo', 'closed_tab')
 
     return true
   })

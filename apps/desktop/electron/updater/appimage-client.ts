@@ -11,6 +11,17 @@ import { load } from 'js-yaml'
 import type { SemVer } from 'semver'
 
 import feedContract from '../../update-feed.cjs'
+import { INSTALL_STAMP } from '../install-stamp'
+import {
+  type RelaunchRollback,
+  removeAppImageRollbackMarker
+} from '../relaunch-target'
+import {
+  checkAppImageArchiveStateCompat,
+  resolveBundledPayloadSafely,
+  type StateCompatStamp,
+  unverifiedStateCompat
+} from '../state-compat-guard'
 
 import { AppImageStrategy, type AppImageStrategyDeps } from './appimage'
 import { type RelaunchHost, relaunchUpdatedAppImage } from './appimage-relaunch'

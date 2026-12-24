@@ -20,6 +20,7 @@ import {
   type LiveWorkFold,
   liveWorkFold,
   LiveWorkSummary,
+  type TurnWorkAction,
   type TurnWorkFold,
   turnWorkFold,
   TurnWorkFoldContext,
@@ -296,6 +297,8 @@ export interface StretchWorkFold extends TurnWorkFold {
   /** The turn's place in the section, counting every turn with rows: its open state's lasting identity. Live
    *  bubbles and the stored rows that replace them carry different ids, but the same turns in order. */
   ordinal: number
+  /** The row the turn's first work line sits above. */
+  startId: string
 }
 
 /** The "Worked for" line of one run that made calls. */
@@ -303,11 +306,16 @@ interface WorkLine {
   actions: readonly TurnWorkAction[]
   /** The reader's open state: the response, the turn in it, the line in that turn. Live and stored rows agree on all three. */
   disclosureId: string
+  notes?: Record<string, string[]>
   run: TurnWorkRun
 }
 
 function workLines(folds: readonly StretchWorkFold[], responseId: string): WorkLine[] {
   return folds.flatMap((fold, index) => {
+    if (fold.live) {
+      return []
+    }
+
     // The first line keeps the response's own id (an earlier open state still applies).
     const turnId = index ? `${responseId}:turn-${fold.ordinal}` : responseId
     let calls = 0
@@ -317,6 +325,7 @@ function workLines(folds: readonly StretchWorkFold[], responseId: string): WorkL
       .map((run, nth) => ({
         actions: fold.actions.slice(calls, (calls += run.calls)),
         disclosureId: nth ? `${turnId}:run-${nth}` : turnId,
+        notes: fold.notes,
         run
       }))
   })
@@ -353,8 +362,8 @@ const EMPTY_ROW: Omit<TurnWorkRow, 'id'> = {
   lastTextIndex: -1,
   lastWorkBeforeTextIndex: -1,
   lastWorkIndex: -1,
-  tools: 0,
-  userDevice: false
+  spans: [],
+  tools: 0
 }
 
 /**
@@ -441,8 +450,8 @@ export function responseTurnWorkFoldSignature(
             lateAfter,
             live: { hidden, stepIds },
             ordinal,
-            startId: rows[0]!.id,
-            userDevice: false
+            runs: [],
+            startId: rows[0]!.id
           })
         ]
       }
@@ -482,7 +491,7 @@ function useTurnWorkFolds(
 const NO_FOLDS: readonly StretchWorkFold[] = []
 
 const BoundTurnWorkSummary = memo(function BoundTurnWorkSummary({
-  line: { actions, disclosureId, run },
+  line: { actions, disclosureId, notes, run },
   open
 }: {
   line: WorkLine
@@ -490,21 +499,31 @@ const BoundTurnWorkSummary = memo(function BoundTurnWorkSummary({
 }) {
   const onToggle = useCallback(() => setToolDisclosureOpen(disclosureId, !open), [disclosureId, open])
 
-  if (fold.live) {
-    return <LiveWorkSummary hidden={fold.live.hidden} onToggle={onToggle} open={open} />
-  }
-
   return (
     <TurnWorkSummary
-      action={fold.actions.length === 1 ? fold.actions[0] : undefined}
-      actions={fold.actions}
-      durationS={fold.durationS}
-      hasNotes={Boolean(fold.notes)}
+      action={actions.length === 1 ? actions[0] : undefined}
+      actions={actions}
+      durationS={run.durationS}
+      hasNotes={Boolean(notes)}
       onToggle={onToggle}
       open={open}
       userDevice={run.userDevice}
     />
   )
+})
+
+const BoundLiveWorkSummary = memo(function BoundLiveWorkSummary({
+  disclosureId,
+  hidden,
+  open
+}: {
+  disclosureId: string
+  hidden: number
+  open: boolean
+}) {
+  const onToggle = useCallback(() => setToolDisclosureOpen(disclosureId, !open), [disclosureId, open])
+
+  return <LiveWorkSummary hidden={hidden} onToggle={onToggle} open={open} />
 })
 /** Which folds the reader opened, as one string that changes only when one of them does. A running
  *  turn's fold also opens for a step inside it the reader has open, until they close the fold itself. */
@@ -556,18 +575,20 @@ function TurnWorkSection({
     ids.map(id => rowKeys.keyFor(id)),
     rows
   )}`
-  // The first line keeps the response's own id (an earlier open state still applies).
+  const lines = useMemo(() => workLines(folds, responseId), [folds, responseId])
+  const liveFolds = useMemo(() => folds.filter(fold => fold.live), [folds])
   const disclosureIds = useMemo(
-    () =>
-      folds.map((fold, index) => {
-        const id = index ? `${responseId}:turn-${fold.ordinal}` : responseId
+    () => [
+      ...liveFolds.map(fold => {
+        const id = fold.ordinal ? `${responseId}:turn-${fold.ordinal}` : responseId
 
-        // Its own key: earlier steps opened mid-turn must not leave the finished turn unfolded.
-        return fold.live ? `${id}:live` : id
+        return `${id}:live`
       }),
-    [folds, responseId]
+      ...lines.map(line => line.disclosureId)
+    ],
+    [lines, liveFolds, responseId]
   )
-  const open = useOpenFolds(disclosureIds, folds)
+  const open = useOpenFolds(disclosureIds, [...liveFolds, ...folds.filter(fold => !fold.live)])
 
   const summaryOwned = useMemo(
     () =>
@@ -583,15 +604,27 @@ function TurnWorkSection({
     const above = new Map<string, ReactNode>()
     const inside: Record<string, Record<number, ReactNode>> = {}
     const shown: Record<string, TurnWorkSpan[]> = {}
-    const opened = new Set(lines.filter((_, index) => open[index] === '1').map(line => line.run))
+    const liveOpen = new Set(liveFolds.filter((_, index) => open[index] === '1').map(fold => fold.startId))
+    const opened = new Set(
+      lines.filter((_, index) => open[liveFolds.length + index] === '1').map(line => line.run)
+    )
 
-    return folds.length
-      ? {
-          cutoffs: Object.assign({}, ...closed.map(fold => fold.cutoffs)),
-          folded: closed.length > 0,
-          lateAfter: Object.assign({}, ...closed.map(fold => fold.lateAfter)),
-          notes: Object.assign({}, ...closed.map(fold => fold.notes)),
-          summaryOwned
+    for (const fold of liveFolds) {
+      above.set(
+        fold.startId,
+        <BoundLiveWorkSummary
+          disclosureId={`${fold.ordinal ? `${responseId}:turn-${fold.ordinal}` : responseId}:live`}
+          hidden={fold.live!.hidden}
+          key={`turn-work-live:${fold.startId}`}
+          open={liveOpen.has(fold.startId)}
+        />
+      )
+    }
+
+    for (const run of folds.flatMap(fold => fold.runs)) {
+      if (!run.calls || opened.has(run)) {
+        for (const [id, span] of Object.entries(run.spans)) {
+          ;(shown[id] ??= []).push(span)
         }
       }
     }
@@ -613,15 +646,16 @@ function TurnWorkSection({
       context: folds.length
         ? {
             cutoffs: Object.assign({}, ...folds.map(fold => fold.cutoffs)),
-            folded: opened.size < lines.length,
+            folded: liveFolds.length > 0 || opened.size < lines.length,
             lateAfter: Object.assign({}, ...folds.map(fold => fold.lateAfter)),
             lines: inside,
+            notes: Object.assign({}, ...folds.map(fold => fold.notes)),
             shown,
             summaryOwned
           }
         : null
     }
-  }, [folds, lines, open, summaryOwned])
+  }, [folds, lines, liveFolds, open, responseId, summaryOwned])
 
   return (
     <TurnWorkFoldContext.Provider value={context}>

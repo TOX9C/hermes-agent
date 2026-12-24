@@ -31,7 +31,7 @@ import { $freeTierRoute, $freeTierStatus, freeTierStripPending } from '@/store/f
 import { $interfaceMode, shownInMode, type Tiered } from '@/store/interface-mode'
 import { $previewStatusBySession, dismissPreviewArtifact } from '@/store/preview-status'
 import { sessionAwaitingInput } from '@/store/prompts'
-import { $sessionControlBySession, refreshSessionControl } from '@/store/session-control'
+import { $sessionControlBySession, refreshSessionControl, visibleControlError } from '@/store/session-control'
 import { $sessionSubagentSummaryById } from '@/store/session-subagent-summary'
 import { usePortalShell } from '@/store/shell-variant'
 import { openSessionInNewWindow } from '@/store/windows'

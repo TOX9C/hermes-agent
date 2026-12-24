@@ -308,14 +308,14 @@ function declaredPresentation(message: SessionMessage): 'notice' | 'user' | unde
 function isNoticeRow(message: SessionMessage | undefined): boolean {
   const declared = message && declaredPresentation(message)
 
-  return declared ? declared === 'notice' : isMachineNotice(message?.display_kind)
+  return declared ? declared === 'notice' : isMachineNotice(message?.display_kind, null)
 }
 
 /** An undeclared user row in main's process-notice shape: rendered as main rendered it. */
 function legacyNoticeField(message: SessionMessage, content: unknown): Pick<ChatMessage, 'legacyProcessNotice'> {
   return message.role === 'user' &&
     declaredPresentation(message) === undefined &&
-    !isMachineNotice(message.display_kind) &&
+    !isMachineNotice(message.display_kind, typeof content === 'string' ? content : null) &&
     LEGACY_PROCESS_NOTICE_RE.test(displayContentForMessage(message.role, content).trim())
     ? { legacyProcessNotice: true }
     : {}

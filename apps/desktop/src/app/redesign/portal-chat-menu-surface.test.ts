@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 
 /**
  * HADESK-592: the chat's menus had no visible edge on dark — the shared menu surface was the
@@ -94,6 +94,11 @@ it('gates every rule that touches a menu surface on the portal shell', () => {
   )
 
   expect(menuSelectors.length).toBeGreaterThan(0)
+
+  for (const selector of menuSelectors) {
+    expect(selector).toContain(ROOT)
+  }
+})
 
 describe('HADESK-592 chat menus take the model picker’s dark floating surface', () => {
   it('defines one dark-only shared rule for every dropdown, context and popover surface', () => {

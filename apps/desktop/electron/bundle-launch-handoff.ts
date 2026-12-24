@@ -70,6 +70,15 @@ import {
   type SourceMigrationGuardResult
 } from './source-migration-guard'
 import { bundleStampVersion, isStableBundledDesktop } from './stable-bundle-guard'
+import {
+  checkBundledPayloadStateCompat,
+  checkStateCompat,
+  formatStateCompatBlockDetail,
+  formatStateCompatBlockSummary,
+  STATE_COMPAT_BLOCKED_EXIT,
+  type StateCompatCheckResult,
+  unverifiedStateCompat
+} from './state-compat-guard'
 import { relaunchUpdatedAppImage } from './updater/appimage-relaunch'
 import {
   type PackageActivation,

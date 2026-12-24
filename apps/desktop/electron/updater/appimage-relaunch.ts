@@ -1,8 +1,15 @@
+import type { ChildProcess } from 'node:child_process'
 import path from 'node:path'
 
 import { LAUNCHER_READY_FD_ENV } from '../linux-launcher-ready'
 import { restoreLaunchTmpdir } from '../linux-sandbox-relaunch'
-import { canRelaunch, mountFreeEnv, spawnRelaunch } from '../relaunch-target'
+import {
+  APPIMAGE_ROLLBACK_BACKUP_ENV,
+  canRelaunch,
+  mountFreeEnv,
+  type RelaunchRollback,
+  spawnRelaunch
+} from '../relaunch-target'
 import { collectRelaunchArgs } from '../updater-process'
 
 export interface RelaunchHost {
@@ -19,10 +26,12 @@ export interface RelaunchHost {
 export function relaunchUpdatedAppImage(
   target: string,
   env: NodeJS.ProcessEnv,
-  host: RelaunchHost = { argv: process.argv, execPath: process.execPath, spawn: spawnRelaunch }
-): void {
+  host: RelaunchHost = { argv: process.argv, execPath: process.execPath, spawn: spawnRelaunch },
+  rollback?: RelaunchRollback
+): ChildProcess {
   const childEnv: NodeJS.ProcessEnv = mountFreeEnv({ ...env }, target, host.execPath)
   delete childEnv[LAUNCHER_READY_FD_ENV]
+  delete childEnv[APPIMAGE_ROLLBACK_BACKUP_ENV]
   restoreLaunchTmpdir(childEnv)
 
   // A launch without FUSE (--appimage-extract-and-run) must start the new image the same way.
@@ -34,5 +43,9 @@ export function relaunchUpdatedAppImage(
     throw new Error(`Hermes was updated, but ${target} cannot be started. Start it yourself.`)
   }
 
-  host.spawn(target, collectRelaunchArgs(host.argv.slice(1)), childEnv, host.execPath)
+  const args = collectRelaunchArgs(host.argv.slice(1))
+
+  return rollback
+    ? host.spawn(target, args, childEnv, host.execPath, { rollback })
+    : host.spawn(target, args, childEnv, host.execPath)
 }

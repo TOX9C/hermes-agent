@@ -3,7 +3,6 @@ import { useStore } from '@nanostores/react'
 import { createContext, memo, type ReactNode, use, useMemo } from 'react'
 
 import { useSessionView } from '@/app/chat/session-view'
-import { cronUndoJobs } from '@/components/assistant-ui/tool/cron-undo'
 import { delegateRowsFromCall } from '@/components/assistant-ui/tool/delegate-model'
 import { formatDurationSeconds, parseMaybeObject, toolCallFailed } from '@/components/assistant-ui/tool/fallback-model'
 import { toolEntryDisclosureId } from '@/components/assistant-ui/tool/fallback-model/targets'
@@ -656,6 +655,10 @@ type FoldParts = Pick<TurnWorkFold, 'cutoffs' | 'lateAfter'>
 
 interface FoldState extends FoldParts {
   folded: boolean
+  /** Per message id: parts in view although they are work, of a run the reader opened or one of thoughts alone. */
+  shown?: Readonly<Record<string, readonly TurnWorkSpan[]>>
+  /** Per message id and part index: the line of a run that begins between that message's parts. */
+  lines?: Readonly<Record<string, Readonly<Record<number, ReactNode>>>>
   /** Progress notes folded with the work, per message id. */
   notes: Readonly<Record<string, readonly string[]>>
   /** Tool-call ids whose rows a summary draws itself; their own cards stay hidden. */
