@@ -443,6 +443,7 @@ describe('transcript row identity', () => {
     await settle()
 
     // The answer the reader opened stays open; the steered answer stays as it was.
+    // A closed line holds its notes too, never the turn's final message.
     expect(foldsOpen(container)).toEqual(['true', 'false'])
     expect(container.textContent).toContain('Ran echo 1')
     expect(container.textContent).not.toContain('Ran echo 2')

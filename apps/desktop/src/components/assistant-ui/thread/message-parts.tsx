@@ -2,6 +2,7 @@ import {
   type ReasoningMessagePartComponent,
   type TextMessagePartProps,
   type ToolCallMessagePartProps,
+  useAui,
   useAuiState,
   useMessagePartReasoning,
   useMessagePartText
@@ -22,7 +23,7 @@ import { AgentDeliveryNotice, deliveryTargetFromCommand } from '@/components/ass
 import { rememberDisclosure, rememberedDisclosure } from '@/components/assistant-ui/thread/reasoning-disclosure-memory'
 import { TranscriptRowKeysContext } from '@/components/assistant-ui/thread/row-keys'
 import { TimelineTimestamp } from '@/components/assistant-ui/thread/timeline-timestamp'
-import { partFolded, TurnWorkFoldContext, useNoteFolded, workLineAt } from '@/components/assistant-ui/thread/turn-work-fold'
+import { noteFolded, partFolded, TurnWorkFoldContext, workLineAt } from '@/components/assistant-ui/thread/turn-work-fold'
 import { DelegateTool } from '@/components/assistant-ui/tool/delegate'
 import { ToolFallback, ToolGroupSlot } from '@/components/assistant-ui/tool/fallback'
 import { parseMaybeObject, toolCallFailed } from '@/components/assistant-ui/tool/fallback-model'
@@ -224,18 +225,24 @@ const REPLY_CONTENT_CONTAINER_PROPS = { 'data-reply-content': '' } as ComponentP
 
 const TimelineMarkdownText: FC<TimelineTextPartProps> = ({ completedAt, timestamp }) => {
   const { text } = useMessagePartText()
-  const folded = useNoteFolded(useAuiState(s => s.message.id), text)
+  const { query } = useAui().part
+  const index = query && 'index' in query ? Number(query.index) : -1
+  const messageId = useAuiState(s => s.message.id)
+  const fold = use(TurnWorkFoldContext)
+  // A run of work that opens with this note draws its "Worked for" line here.
+  const line = workLineAt(fold, messageId, index, index)
 
   // assistant-ui adds an empty continuation after a tool starts. It is not
   // prose yet and must not create paragraph spacing above pending approvals.
-  // A report stays where it was written, even when a later step closes the turn
-  // under "Worked for"; only short progress notes fold with the work (`foldedNotes`).
-  if (!text.trim() || folded) {
-    return null
+  // A note written between steps folds with them once the turn settles; the
+  // turn's final message never does (turn-work-fold.tsx).
+  if (!text.trim() || noteFolded(fold, messageId, index)) {
+    return line
   }
 
   return (
     <>
+      {line}
       <TimelineTimestamp className="mb-0.5 block" completedAt={completedAt} timestamp={timestamp} />
       <MarkdownText containerProps={REPLY_CONTENT_CONTAINER_PROPS} />
     </>
@@ -368,7 +375,6 @@ const ThinkingDisclosure: FC<{
       className="text-[length:var(--conversation-tool-font-size)] text-(--ui-text-tertiary)"
       data-conversation-scaffold=""
       data-slot="aui_thinking-disclosure"
-      data-state={pending ? 'live' : 'settled'}
       ref={enterRef}
     >
       <ScaffoldRow
@@ -548,94 +554,36 @@ function clipGraphemes(text: string, max: number, end: 'head' | 'tail'): string 
   return ''
 }
 
-const SETTLED_SNIPPET_CACHE_MAX = 256
-const settledSnippetCache = new Map<string, string>()
-
-function cleanReasoningLine(raw: string): string {
-  return raw
-    .replace(/^[\s#>*\-•]+/, '')
-    .replace(/[*_`]+/g, '')
-    .trim()
-}
-
-function findReadableReasoningLine(text: string, live: boolean): string {
-  if (!live) {
-    let start = 0
-
-    while (start <= text.length) {
-      const nl = text.indexOf('\n', start)
-      const end = nl === -1 ? text.length : nl
-      const cleaned = cleanReasoningLine(text.slice(start, end))
-
-      if (hasReadableReasoning(cleaned)) {
-        return cleaned
-      }
-
-      if (nl === -1) {
-        break
-      }
-
-      start = nl + 1
-    }
-
-    return ''
-  }
-
-  let end = text.length
-
-  while (end >= 0) {
-    const nl = end > 0 ? text.lastIndexOf('\n', end - 1) : -1
-    const cleaned = cleanReasoningLine(text.slice(nl + 1, end))
-
-    if (hasReadableReasoning(cleaned)) {
-      return cleaned
-    }
-
-    if (nl === -1) {
-      break
-    }
-
-    end = nl
-  }
-
-  return ''
-}
 
 /** One readable line of reasoning: markdown markers stripped. Settled, the opening of its first
  *  line; live, the TAIL of its newest line, so a model reasoning in one long paragraph visibly
  *  moves as tokens stream instead of freezing on that paragraph's first words. */
 export function reasoningSnippet(text: string, live: boolean): string {
-  if (!live) {
-    const cached = settledSnippetCache.get(text)
+  const lines = text
+    .split('\n')
+    .map(line =>
+      line
+        .replace(/^[\s#>*\-•]+/, '')
+        .replace(/[*_`]+/g, '')
+        .trim()
+    )
+    .filter(hasReadableReasoning)
 
-    if (cached !== undefined) {
-      return cached
-    }
-  }
-
-  const line = findReadableReasoningLine(text, live)
-  let result: string
+  const line = (live ? lines.at(-1) : lines[0]) ?? ''
 
   if (line.length <= SNIPPET_MAX_CHARS) {
-    result = line
-  } else if (!live) {
-    result = `${clipGraphemes(line, SNIPPET_MAX_CHARS, 'head')}…`
-  } else {
-    // Start the tail on a word boundary when one is near, never mid-word.
-    const tail = clipGraphemes(line, SNIPPET_MAX_CHARS, 'tail')
-    const boundary = tail.search(/\s\S/)
-    result = `…${boundary >= 0 && boundary < 24 ? tail.slice(boundary + 1) : tail}`
+    return line
   }
 
   if (!live) {
-    if (settledSnippetCache.size >= SETTLED_SNIPPET_CACHE_MAX) {
-      settledSnippetCache.clear()
-    }
-
-    settledSnippetCache.set(text, result)
+    return `${clipGraphemes(line, SNIPPET_MAX_CHARS, 'head')}…`
   }
 
-  return result
+  // Start the tail on a word boundary when one is near, never mid-word.
+  const tail = clipGraphemes(line, SNIPPET_MAX_CHARS, 'tail')
+  const boundary = tail.search(/\s\S/)
+
+  return `…${boundary >= 0 && boundary < 24 ? tail.slice(boundary + 1) : tail}`
 }
 
 // Read the part from context, same contract as MarkdownText's

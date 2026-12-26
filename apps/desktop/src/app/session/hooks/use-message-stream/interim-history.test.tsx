@@ -17,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('keeps an explanation before a sign-in call visible when work folds, live and on reload', async () => {
+it('folds the text before each call and keeps the final message, live and on reload', async () => {
   stubThreadEnvironment()
   stubThreadViewportSize()
   const stream = renderMessageStream(SID)
@@ -62,12 +62,12 @@ it('keeps an explanation before a sign-in call visible when work folds, live and
         <Thread />
       </ThreadRuntime>
     )
-    // One line per call, each after the text that came before it.
-    const toggles = await waitFor(() => {
-      const found = view.container.querySelectorAll<HTMLElement>('[data-slot="aui_turn-work-summary"] [aria-expanded="false"]')
-      expect(found).toHaveLength(3)
+    // One line holds every call and the text before it; the final message follows.
+    const toggle = await waitFor(() => {
+      const found = view.container.querySelectorAll<HTMLElement>('[data-slot="aui_turn-work-summary"] [aria-expanded]')
+      expect(found).toHaveLength(1)
 
-      return [...found]
+      return found[0]!
     })
 
     expect(view.container.textContent).toContain(notice)
@@ -80,10 +80,12 @@ it('keeps an explanation before a sign-in call visible when work folds, live and
         .closest('[data-slot="aui_assistant-message-root"]')
         ?.querySelector('[data-slot="aui_work-folded-message"]')
     ).toBeNull()
-    toggles.forEach(toggle => fireEvent.click(toggle))
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
     expect(view.container.textContent).toContain('Checking.')
     expect(view.getAllByText('Your queued message was saved.')).toHaveLength(1)
     fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
     expect(view.queryByText('Checking.')).toBeNull()
     expect(view.container.textContent).toContain('Your queued message was saved.')
     view.unmount()

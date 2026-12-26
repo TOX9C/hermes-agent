@@ -43,6 +43,14 @@ class _Yaml11Resolver(VersionedResolver):
         return _YAML11_IMPLICIT_RESOLVERS
 
 
+class _BuiltinYAML(YAML):
+    """Ruamel's ``YAML`` for the built-in types, the only ones used here. Stock ruamel globs its install directory
+    for add-on types (``jinja2``, ``string``) in every constructor: one directory scan per document read."""
+
+    def official_plug_ins(self) -> list[str]:
+        return []
+
+
 # Loader attributes that form the self-referencing graph ``YAML.load`` leaves behind (see
 # ``_release_loader``): the composer/parser/constructor/resolver aliases are the loader itself, the rest
 # are its per-document state. The attributes are deleted, not set to None, so the lazy properties that
@@ -236,7 +244,7 @@ def _move_comments_above_empty_values(node: Any) -> None:
             slots[2].value = own + "\n" + above + after
 
 
-class _RoundTripYAML(YAML):
+class _RoundTripYAML(_BuiltinYAML):
     def dump(self, data: Any, stream: Any = None, **kw: Any) -> Any:
         _move_comments_above_empty_values(data)
         return super().dump(data, stream, **kw)
