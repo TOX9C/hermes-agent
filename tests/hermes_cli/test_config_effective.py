@@ -12,7 +12,7 @@ import pytest
 import hermes_yaml as yaml
 from agent.runtime_scope import bind_profile_scope
 from hermes_cli.config import cfg_get
-from hermes_cli.config_effective import load_root_config, load_user_config_effective
+from hermes_cli.config_effective import load_root_config, load_user_config_effective, load_user_config_section
 
 
 @pytest.fixture
@@ -85,6 +85,27 @@ def test_effective_is_user_plus_managed_plus_env_with_no_defaults(homes):
         },
         "display": {"skin": "managed-skin"},
     }
+
+
+def test_a_section_read_answers_like_the_whole_effective_config(homes, monkeypatch):
+    """Cold and warm, after an edit, a managed override, an env change and a caller's own mutation."""
+    home, managed = homes
+    config = home / "config.yaml"
+
+    def same(section):
+        first, warm = (load_user_config_section(section, config) for _ in range(2))
+        assert first == warm == load_user_config_effective(config).get(section)
+        return warm
+
+    assert same("display") is None, "no file: every section is unset"
+    config.write_text(textwrap.dedent(USER_YAML), encoding="utf-8")
+    assert same("display")["skin"] == "user-skin"
+    same("display")["skin"] = "scribbled"
+    assert same("display")["skin"] == "user-skin"
+    monkeypatch.setenv("FIXTURE_USER_KEY", "rotated")
+    assert same("model")["api_key"] == "rotated"
+    (managed / "config.yaml").write_text(textwrap.dedent(MANAGED_YAML), encoding="utf-8")
+    assert same("display")["skin"] != "user-skin"
 
 
 def test_broken_yaml_serves_last_good_and_fail_closed_raises(homes):

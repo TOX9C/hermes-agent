@@ -26,7 +26,7 @@ import threading
 import time
 import zlib
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import cache
@@ -342,7 +342,6 @@ def _removed_from_list(raw_list: Any) -> list[RemovedEntry]:
 
 # ── In-tree catalog ──────────────────────────────────────────────────────────
 
-_IN_TREE_CATALOG_CACHE_LOCK = threading.Lock()
 _IN_TREE_CATALOG_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], tuple[PluginCatalogEntry, ...]]] = {}
 _LIVE_CATALOG_ENTRIES_LOCK = threading.Lock()
 # Keyed by the document's content, not its path: every profile keeps its own copy of the one published
@@ -368,42 +367,6 @@ def _catalog_dir_fingerprint(root: Path) -> Optional[tuple[tuple[str, int, int],
         return None
 
 
-_IN_TREE_SETTLED_NS = 2_000_000_000  # a file changed this recently may change again within one mtime tick
-
-
-def _in_tree_documents(root: Path, fingerprint: tuple[tuple[str, int, int], ...]) -> dict[str, Any]:
-    """The parsed documents of *root* (this checkout's catalog) by file name, kept under ``HERMES_HOME/cache``
-    so a process parses only the files changed since the last one: thousands of YAML files were most of the
-    time a gateway start spent before it answered. A file whose document JSON cannot hold (a date, a non-text
-    key) is left out, for the caller to read."""
-    from hermes_constants import get_hermes_home, mkdir_under_hermes_home
-    from utils import atomic_write_text
-    store = get_hermes_home() / "cache" / "plugin-catalog-tree.json"
-    known: dict[str, Any] = {}
-    try:
-        saved = json.loads(store.read_text(encoding="utf-8-sig"))
-        if isinstance(saved, dict) and saved.get("root") == str(root) and isinstance(saved.get("files"), dict):
-            known = saved["files"]
-    except (OSError, ValueError):
-        pass
-    files: dict[str, Any] = {}
-    settled_before = time.time_ns() - _IN_TREE_SETTLED_NS
-    for name, mtime_ns, size in fingerprint:
-        row = known.get(name)
-        if isinstance(row, list) and len(row) == 3 and row[:2] == [mtime_ns, size]:
-            files[name] = row
-            continue
-        data = _read_yaml(root / name)
-        with suppress(TypeError, ValueError):
-            if data is not None and mtime_ns < settled_before and json.loads(json.dumps(data)) == data:
-                files[name] = [mtime_ns, size, data]
-    if files.keys() != known.keys() or any(row is not known[name] for name, row in files.items()):
-        with suppress(OSError):
-            mkdir_under_hermes_home(store.parent)
-            atomic_write_text(store, json.dumps({"root": str(root), "files": files}), tmp_prefix=f"{store.name}.tmp-")
-    return {name: row[2] for name, row in files.items()}
-
-
 def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]:
     """Every valid ``*.yaml`` entry in the catalog dir (``removed.yaml`` excluded), sorted by file name.
     Malformed entries are skipped with a warning — never raises. The shipped catalog's parses are kept for
@@ -412,31 +375,17 @@ def load_catalog(catalog_dir: Optional[Path] = None) -> list[PluginCatalogEntry]
     root = catalog_dir or get_catalog_dir()
     if not root.is_dir():
         return []
-    use_cache = _read_yaml is _DEFAULT_READ_YAML and entry_from_mapping is _DEFAULT_ENTRY_FROM_MAPPING
-    cache_key: Optional[str] = None
-    fp: Optional[tuple[tuple[str, int, int], ...]] = None
-    if use_cache:
-        cache_key = str(root.resolve())
-        fp = _catalog_dir_fingerprint(root)
-        if fp is not None:
-            with _IN_TREE_CATALOG_CACHE_LOCK:
-                hit = _IN_TREE_CATALOG_CACHE.get(cache_key)
-                if hit is not None and hit[0] == fp:
-                    return list(hit[1])
-    entries = []
-    documents = _in_tree_documents(root, fp) if use_cache and catalog_dir is None and fp else {}
-    for path in sorted(root.glob("*.yaml")):
-        if path.name == "removed.yaml":
-            continue
-        data = documents[path.name] if path.name in documents else _read_yaml(path)
-        entry = entry_from_mapping(data, str(path)) if data is not None else None
-        if entry is not None:
-            entries.append(entry)
-    if use_cache and cache_key is not None and fp is not None:
-        with _IN_TREE_CATALOG_CACHE_LOCK:
-            if len(_IN_TREE_CATALOG_CACHE) >= 16:
-                _IN_TREE_CATALOG_CACHE.clear()
-            _IN_TREE_CATALOG_CACHE[cache_key] = (fp, tuple(entries))
+    paths = [path for path in sorted(root.glob("*.yaml")) if path.name != "removed.yaml"]
+    if catalog_dir is None:
+        with _YAML_CACHE_LOCK:
+            plugin_catalog_store.adopt(root, _YAML_CACHE)
+    parsed = [(path, _read_yaml(path)) for path in paths]
+    entries = [entry for path, data in parsed
+               if data is not None and (entry := entry_from_mapping(data, str(path))) is not None]
+    if catalog_dir is None:
+        with _YAML_CACHE_LOCK:
+            held = [(path, _YAML_CACHE[path]) for path in paths if path in _YAML_CACHE]
+        plugin_catalog_store.save(root, held)
     return entries
 
 

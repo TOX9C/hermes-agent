@@ -33,6 +33,7 @@
 
 - **Gateway start:** the plugin catalog and YAML files are parsed once and kept (`hermes_yaml.py`, `hermes_cli/plugin_catalog.py`). On a 12-profile home it was ready in about 5 s instead of 7.5 s.
 - **Working characters:** the shared frame loop in `patches/@bible-strong__avatar-react@1.3.0.patch` sleeps between frames while a face only shows "working". Keep continuous CSS animations out of the working row: each one redraws the whole window at display rate.
+- **Idle backend:** `tui_gateway/change_watcher.py` checks every agent for changes twice a second, so a small cost there runs all day. Poll one setting with `load_user_config_section`, which copies only that section; `_load_cfg` copies the agent's whole settings file.
 - **Updating:** `scripts/build-my-hermes-app.sh` builds and restarts the gateway while the old app is open, then swaps it. The app is away for about 7 s, and its first launch takes about 3 s instead of 33 s.
 - **Running the Python tests:** use a separate `git clone` outside `~/.hermes`. In this checkout, and in a linked worktree of it, the real-home guard fails many tests that are fine.
 - **Searches from the home folder:** `tools/builtin/files/search.py` skips network mounts (OrbStack container files, SMB shares) when an agent searches the home folder or above, and says so in the result; searching a mount by its own path still works. Zero-match hints share one 5 s allowance. A search with no match took 60-120 s and now takes about 6 s; one with matches takes about 0.3 s. The `@file` list (`tui_gateway/methods_complete_helpers.py`) skips the same mounts, which had filled 17,908 of its 20,000 entries.
@@ -71,7 +72,7 @@
 
 ### 4. Agent Characters & Avatar Studio
 - **Files (all in `apps/desktop/src/`):** `assets/bible-strong/*.avatar.json` (the ten characters), `components/ui/bible-strong-avatar.tsx` (renderer, on `@bible-strong/avatar-core`), `components/ui/grokbot-avatar-model.ts` (format and defaults), `components/ui/grokbot-avatar-studio.tsx` & `.css` (picker in **Agent Settings → Name & color** and **General → Avatar**), `components/ui/agent-orb.tsx`, `store/portal-agent-avatar*.ts`.
-- **Behavior:** each agent gets its own character and colour. A character moves only on hover, focus, selection or while its agent works, then turns to face front and rests. Reduced motion is respected.
+- **Behavior:** each agent gets its own character and colour. A character moves on hover, focus, selection or while its agent works, then turns to face front and rests. While the window is in front, resting characters also take turns moving for about two seconds, one at a time (`components/ui/avatar-idle-life.ts`). They move even when macOS Reduce Motion is on: that setting is on for this Mac, and obeying it had switched every character off.
 - **Two small package patches** live in `patches/@bible-strong__avatar-*.patch`.
 - **Storage:** saved per agent in localStorage and synced between machines through `BotMeta.shape`; older `grokbot:<shape>:…` values still load.
 

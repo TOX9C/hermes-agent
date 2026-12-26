@@ -4,6 +4,7 @@ import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { AgentOrb } from '@/components/ui/agent-orb'
+import { IDLE_TURN_MS } from '@/components/ui/avatar-idle-life'
 import {
   BIBLE_STRONG_CHARACTER_REGISTRY,
   BibleStrongAvatar,
@@ -21,7 +22,7 @@ const AGENTS = [
 /** Longer than the turn back to the front that ends every movement. */
 const REST_MS = 300
 
-/** Longer than the pause between two frames of a face that only shows "working". */
+/** Longer than the pause between two frames of a moving face. */
 const CALM_FRAME_MS = 30
 
 const rest = () => act(() => void vi.advanceTimersByTime(REST_MS))
@@ -208,18 +209,15 @@ describe('Bible Strong avatar bridge', () => {
     }
   })
 
-  it('moves under reduced motion only to say the agent is working', () => {
+  it('still plays when the system asks for reduced motion', () => {
     const raf = installFrameStub()
     const restore = reduceMotion()
 
     try {
-      const { rerender } = render(<BibleStrongAvatar profile="review" selected size={88} />)
+      const { rerender } = render(<BibleStrongAvatar profile="review" size={88} />)
       expect(raf.active.size).toBe(0)
 
       rerender(<BibleStrongAvatar hovered profile="review" size={88} />)
-      expect(raf.active.size).toBe(0)
-
-      rerender(<BibleStrongAvatar lifecycle="working" profile="review" size={88} />)
       expect(raf.active.size).toBe(1)
     } finally {
       restore()
@@ -227,18 +225,73 @@ describe('Bible Strong avatar bridge', () => {
     }
   })
 
-  it('leaves the page idle between the frames of a working face, but not of one being played with', () => {
+  describe('idle life', () => {
+    const moving = (container: HTMLElement) => container.querySelectorAll('[data-motion-active]').length
+    let focused = true
+
+    beforeEach(() => {
+      focused = true
+      vi.spyOn(window.document, 'hasFocus').mockImplementation(() => focused)
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 10, 34, 34))
+    })
+
+    afterEach(() => vi.restoreAllMocks())
+
+    const roster = (
+      <>
+        <BibleStrongAvatar profile="review" size={34} />
+        <BibleStrongAvatar profile="chief" size={34} />
+        <BibleStrongAvatar profile="dusty" size={34} />
+      </>
+    )
+
+    it('wakes resting faces one at a time, and different ones in turn', () => {
+      const { container } = render(roster)
+      const seen = new Set<number>()
+
+      for (let elapsed = 0; elapsed < 60_000; elapsed += 200) {
+        act(() => void vi.advanceTimersByTime(200))
+        expect(moving(container)).toBeLessThanOrEqual(1)
+        container
+          .querySelectorAll('[data-slot="bible-strong-avatar"]')
+          .forEach((face, index) => face.hasAttribute('data-motion-active') && seen.add(index))
+      }
+
+      expect(seen.size).toBe(3)
+    })
+
+    it('schedules nothing while the window is not in use, and picks up when it is again', () => {
+      const { container } = render(roster)
+      focused = false
+      act(() => void window.dispatchEvent(new Event('blur')))
+      act(() => void vi.advanceTimersByTime(IDLE_TURN_MS))
+      expect(vi.getTimerCount()).toBe(0)
+      expect(moving(container)).toBe(0)
+
+      focused = true
+      act(() => void window.dispatchEvent(new Event('focus')))
+
+      for (let waited = 0; waited < 10_000 && moving(container) === 0; waited += 200) {
+        act(() => void vi.advanceTimersByTime(200))
+      }
+
+      expect(moving(container)).toBe(1)
+    })
+
+    it('leaves still pictures alone', () => {
+      render(<BibleStrongAvatar characterId="nova" size={34} still />)
+      expect(vi.getTimerCount()).toBe(0)
+    })
+  })
+
+  it('leaves the page idle between the frames of a moving face', () => {
     const raf = installFrameStub()
 
     try {
-      const { rerender } = render(<BibleStrongAvatar lifecycle="working" profile="review" size={34} />)
+      render(<BibleStrongAvatar lifecycle="working" profile="review" size={34} />)
       act(() => void raf.flushNext(0))
       expect(raf.active.size).toBe(0)
       act(() => void vi.advanceTimersByTime(CALM_FRAME_MS))
-      expect(raf.active.size).toBe(1)
-
-      rerender(<BibleStrongAvatar hovered profile="review" size={34} />)
-      act(() => void raf.flushNext(100))
       expect(raf.active.size).toBe(1)
     } finally {
       raf.restore()

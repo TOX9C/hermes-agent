@@ -23,9 +23,9 @@ import oneeDefinition from '@/assets/bible-strong/onee.avatar.json'
 import strobiDefinition from '@/assets/bible-strong/Strobi.avatar.json'
 import suneeDefinition from '@/assets/bible-strong/sunee.avatar.json'
 import { usePaneVisible } from '@/components/pane-shell/pane-visibility'
-import { useMediaQuery } from '@/hooks/use-media-query'
 import { normalizeProfileKey } from '@/store/profile'
 
+import { IDLE_TURN_MS, joinIdleLife } from './avatar-idle-life'
 import {
   type BibleStrongCharacterId,
   type CharacterLook,
@@ -305,7 +305,8 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
   const [localFocused, setLocalFocused] = useState(false)
   const [seenGestureToken, setSeenGestureToken] = useState<number | undefined>(undefined)
   const [activeGesture, setActiveGesture] = useState<{ durationMs: number; name: GestureName } | null>(null)
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
+  const wrapperRef = useRef<HTMLSpanElement>(null)
+  const [awake, setAwake] = useState(false)
   const { character, id } = useMemo(() => {
     if (!characterId) {
       return bibleStrongCharacterFor(profile)
@@ -330,9 +331,13 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
   const isHovered = hovered || localHovered
   const isFocused = focused || localFocused
   const working = WORKING_STATES.has(mapped.state)
-  // A selected agent greets once and then rests: a face that never stops moving costs a frame loop
-  // for as long as the chat is open, and says nothing.
-  const motionEnabled = paneVisible && !still && (working || (!reducedMotion && (isHovered || isFocused || activeGesture !== null)))
+  // The characters are the agents' faces, so they move whatever the system's Reduce Motion setting says.
+  // A selected agent greets once and then takes idle turns like the rest: a face that never stops
+  // moving costs a frame loop for as long as the chat is open.
+  const canMove = paneVisible && !still
+  const played = working || isHovered || isFocused || activeGesture !== null
+  const motionEnabled = canMove && (played || awake)
+  const idles = canMove && !played
   const rest = useRestingFace(motionEnabled)
   const pointerFollowEnabled =
     motionEnabled && followPointer && (typeof size !== 'number' || size >= BIBLE_STRONG_POINTER_FOLLOW_MIN_SIZE)
@@ -381,6 +386,35 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
   }, [activeGesture])
 
   useEffect(() => {
+    if (!idles) {
+      return
+    }
+
+    let timer: number | undefined
+
+    const leave = joinIdleLife({
+      element: () => wrapperRef.current,
+      wake: () => {
+        setAwake(true)
+        window.clearTimeout(timer)
+        timer = window.setTimeout(() => setAwake(false), IDLE_TURN_MS)
+      }
+    })
+
+    return () => {
+      leave()
+      window.clearTimeout(timer)
+      setAwake(false)
+    }
+  }, [idles])
+
+  useEffect(() => {
+    if (awake) {
+      avatarRef.current?.poke('nod')
+    }
+  }, [awake])
+
+  useEffect(() => {
     if (selected) {
       setActiveGesture({ durationMs: GESTURE_ACTIVE_MS.bounce, name: 'bounce' })
     }
@@ -400,6 +434,7 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
       onPointerCancel={handlePointerCancel}
       onPointerEnter={handlePointerEnter}
       onPointerLeave={handlePointerLeave}
+      ref={wrapperRef}
       style={wrapperStyle}
     >
       <span
@@ -411,7 +446,7 @@ export const BibleStrongAvatar = memo(function BibleStrongAvatar({
           ariaLabel={ariaLabel}
           character={character}
           followPointer={pointerFollowEnabled}
-          forceMotion={working}
+          forceMotion={motionEnabled || rest.settling}
           key={rest.epoch}
           lookAt={rest.settling ? FACING_FRONT : null}
           paused={!motionEnabled && !rest.settling}

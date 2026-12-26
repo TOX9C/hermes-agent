@@ -145,8 +145,8 @@ def profile_scope(profile: Optional[str] = None, *, home: Optional[Path] = None)
     canonical = _canonical_dir(target)  # the scope's own memoised resolve: this runs per watcher tick
     name = profile_name_for_home(canonical)
     if name is not None and name != "default" and (named_profile_home(canonical) or canonical) == canonical:
-        return ProfileScope(profile_dir=canonical, name=name)
-    return ProfileScope(profile_dir=canonical, name="default")
+        return ProfileScope.at_canonical(canonical, name)
+    return ProfileScope.at_canonical(canonical, "default")
 
 
 def store_owner_name(profile_dir: Path) -> Optional[str]:

@@ -694,8 +694,14 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
             self._validate_plugin_config_schema(manifest)
             self._load_plugin(manifest)
 
-    def _discover_and_load_inner(self) -> None:
-        """The actual discovery sweep — see :meth:`discover_and_load`."""
+    def installed_manifests(self) -> dict[str, PluginManifest]:
+        """Every plugin discovery finds for this home by registry key, enabled, loaded or not. The same answer
+        before, during and after a sweep, so an ownership check does not depend on load order."""
+        found = self._installed_manifests
+        return self._winning_manifests() if found is None else found
+
+    def _winning_manifests(self) -> dict[str, PluginManifest]:
+        """Read every manifest, without loading any plugin, and settle key collisions."""
         manifests: list[PluginManifest] = self._collect_directory_manifests()
         # Entry points are separate from the directory scan: the startup MCP probe must not import
         # or register them.
@@ -721,15 +727,8 @@ class PluginManager(PluginLoaderMixin, PluginDispatchMixin, PluginLedgerMixin):
                            "remove it and configure a standard user or system Relay plugins.toml, or use %s "
                            "for an explicit user-file override",
                            ", ".join(stale_relay_keys), RELAY_PLUGINS_CONFIG_ENV)
-        # Later sources win on key collision (project > user > bundled) except a flat impostor claiming a
-        # bundled key from another directory (resolve_manifest_winners); gate the winners, then
-        # load survivors in requires_plugins order (see resolve_plugin_load_order).
-        winners = resolve_manifest_winners(manifests)
-        already_loaded = set(self._plugins)
-        to_load = {
-            k: m for k, m in winners.items()
-            if k not in already_loaded and self._gate_manifest(m, disabled, enabled, frozenset(winners))
-        }
+        # Gate the winners, then load survivors in requires_plugins order (see resolve_plugin_load_order).
+        to_load = {k: m for k, m in winners.items() if self._gate_manifest(m, disabled, enabled, frozenset(winners))}
         for lookup_key in resolve_plugin_load_order(to_load):
             manifest = to_load[lookup_key]
             self._warn_python_dependencies(manifest)

@@ -85,15 +85,20 @@ def _effective_cache_hit(
     return payload[0], payload[1], payload[2]
 
 
-def _unlocked_effective_hit(config_path: Path, path_key: str, fail_closed: bool) -> Optional[dict[str, Any]]:
-    """A copy of the cached effective config without taking ``_CONFIG_LOCK``, or ``None``.
+def _warm_effective(config_path: Path, path_key: str) -> Optional[tuple[dict[str, Any], dict[str, Any], Optional[bool]]]:
+    """The current :func:`_effective_cache_hit` of *config_path* without taking ``_CONFIG_LOCK``, or ``None``.
 
     Same publication contract as ``_load_config_impl``: entries are replaced as whole tuples, so a
-    warm read never waits behind another profile's rebuild or a save (#142145). A strict read of a
-    root not yet checked as a mapping returns ``None`` so the locked path re-checks it."""
+    warm read never waits behind another profile's rebuild or a save (#142145)."""
     if path_key not in _EFFECTIVE_CACHE or not (cache_sig := _config._load_config_cache_sig(config_path)[1]):
         return None
-    if (hit := _effective_cache_hit(path_key, cache_sig)) is None:
+    return _effective_cache_hit(path_key, cache_sig)
+
+
+def _unlocked_effective_hit(config_path: Path, path_key: str, fail_closed: bool) -> Optional[dict[str, Any]]:
+    """A copy of the warm effective config, or ``None``. A strict read of a root not yet checked as a
+    mapping returns ``None`` so the locked path re-checks it."""
+    if (hit := _warm_effective(config_path, path_key)) is None:
         return None
     effective, _, root_is_mapping = hit
     return None if fail_closed and root_is_mapping is not True else copy.deepcopy(effective)
@@ -130,6 +135,16 @@ def _recover_user_raw(
     if raw is None:
         return {}
     return copy.deepcopy(raw) if want_deepcopy else raw
+
+
+@one_override_scope_per_read
+def load_user_config_section(section: str, config_path: Path) -> Any:
+    """``load_user_config_effective(config_path).get(section)``, copying only that section while the file is
+    unchanged: a poll that reads one setting of every served profile must not copy every profile's config."""
+    if worker_config_snapshot() is None and not user_config_ignored():
+        if (hit := _warm_effective(config_path, str(config_path))) is not None:
+            return copy.deepcopy(hit[0].get(section))
+    return load_user_config_effective(config_path).get(section)
 
 
 @one_override_scope_per_read

@@ -1018,6 +1018,12 @@ def _discover_entry_point_providers() -> None:
         if refusal:
             logger.warning("%s", refusal)
             continue
+        if not _entry_point_attr_defined(ep):
+            logger.debug(
+                "entry-point provider %r skipped: target attribute is not defined",
+                ep.name,
+            )
+            continue
         try:
             loaded = ep.load()
         except Exception as exc:
@@ -1046,6 +1052,34 @@ def _discover_entry_point_providers() -> None:
                     ep.name,
                     exc,
                 )
+
+
+def _entry_point_attr_defined(ep) -> bool:
+    """False when ``module:attr`` names a ``.py`` file that never mentions *attr*.
+
+    ``EntryPoint.load()`` imports the module before looking up *attr*. A missing
+    attribute would still leave that module in ``sys.modules``. PluginManager
+    classifies those entry points without importing them; provider lookup must
+    not import them either. Fake entry points used in tests have no ``value``.
+    """
+    value = getattr(ep, "value", None)
+    if not isinstance(value, str) or ":" not in value:
+        return True
+    module_name, attr = (part.strip() for part in value.split(":", 1))
+    if not module_name or not attr or "." in attr:
+        return True
+    try:
+        spec = importlib.util.find_spec(module_name)
+    except Exception:
+        return True
+    origin = getattr(spec, "origin", None) if spec is not None else None
+    if not origin or not str(origin).endswith(".py"):
+        return True
+    try:
+        source = Path(origin).read_text(encoding="utf-8")
+    except OSError:
+        return True
+    return re.search(rf"\b{re.escape(attr)}\b", source) is not None
 
 
 def _requires_arguments(fn) -> bool:

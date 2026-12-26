@@ -12,7 +12,8 @@ from pathlib import Path
 
 __all__ = ["ProfileScope", "canonical_home_key"]
 
-#: ``abspath`` -> (``(st_dev, st_ino)`` the path led to, resolved). The change watcher builds scopes for
+#: ``abspath`` -> (``(st_dev, st_ino)`` the path led to, resolved, the resolved path and each parent as
+#: strings: building ``Path.parents`` cost more than the ``lstat``s). The change watcher builds scopes for
 #: the same homes every 0.5 s and ``resolve`` stats every component (11 % of an idle Windows gateway,
 #: #168783). A remembered answer is reused only while ``os.stat`` of the path (links followed, so a link
 #: anywhere along it, the path itself or a parent or a link inside its target, counts) still lands on that
@@ -20,15 +21,15 @@ __all__ = ["ProfileScope", "canonical_home_key"]
 #: component of it, the folder or any parent, is a link or junction now (a profile folder renamed with a
 #: compatibility link left at its old name keeps its identity but not its spelling). A missing path, or a
 #: filesystem reporting no file id (``st_ino == 0``), is never cached. (Shape from #164754 by @jackgraziano.)
-_resolve_cache: dict[str, tuple[tuple, Path]] = {}
+_resolve_cache: dict[str, tuple[tuple, Path, tuple[str, ...]]] = {}
 _REPARSE_POINT = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT: Windows symlinks, junctions and mount points
 
 
-def _still_canonical(spelled: Path, identity: tuple) -> bool:
-    """Whether the remembered *spelled* answer is still what ``resolve`` would give for a path landing on
-    *identity*: it is that directory, and no component of it is a link or junction now. One ``lstat`` per
+def _still_canonical(components: tuple[str, ...], identity: tuple) -> bool:
+    """Whether the remembered answer (*components*: it, then each parent) is still what ``resolve`` would
+    give for a path landing on *identity*: it is that directory, and no component of it is a link or junction now. One ``lstat`` per
     component, never a resolve."""
-    for depth, part in enumerate((spelled, *spelled.parents)):
+    for depth, part in enumerate(components):
         try:
             st = os.lstat(part)
         except (OSError, ValueError):
@@ -59,7 +60,7 @@ def _canonical_dir(path: Path) -> Path:
     identity = (st.st_dev, st.st_ino)
     hit = _resolve_cache.get(key)
     if hit is not None and hit[0] == identity:
-        if _still_canonical(hit[1], identity):
+        if _still_canonical(hit[2], identity):
             return hit[1]
     resolved = _resolve(expanded)
     try:
@@ -69,7 +70,7 @@ def _canonical_dir(path: Path) -> Path:
         return resolved
     if len(_resolve_cache) >= 1024:
         _resolve_cache.clear()
-    _resolve_cache[key] = (identity, resolved)
+    _resolve_cache[key] = (identity, resolved, tuple(map(str, (resolved, *resolved.parents))))
     return resolved
 
 
@@ -93,6 +94,16 @@ class ProfileScope:
             raise ValueError("ProfileScope.name must be non-empty")
         object.__setattr__(self, "profile_dir", _canonical_dir(self.profile_dir))
         object.__setattr__(self, "hermes_home_key", os.path.normcase(str(self.profile_dir)))
+
+    @classmethod
+    def at_canonical(cls, canonical: Path, name: str) -> ProfileScope:
+        """The scope of a folder :func:`_canonical_dir` just answered. The change watcher names every served
+        profile on each tick, and resolving the answer a second time was a tenth of an idle gateway's CPU."""
+        scope = object.__new__(cls)
+        object.__setattr__(scope, "profile_dir", canonical)
+        object.__setattr__(scope, "name", name)
+        object.__setattr__(scope, "hermes_home_key", os.path.normcase(str(canonical)))
+        return scope
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, ProfileScope):

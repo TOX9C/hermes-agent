@@ -683,6 +683,9 @@ def parse_manifest_file(
             version = raw_version.strip()
         else:
             version = declared_version(text)
+        legacy_key = data.get("legacy_config_key")
+        for own_name in (str(name), key):  # a category plugin's id comes from its folder, not its name
+            legacy_config_key(legacy_key, own_name)
         return PluginManifest(
             name=name, version=version,
             description=data.get("description", ""), author=_display_author(data.get("author", "")),

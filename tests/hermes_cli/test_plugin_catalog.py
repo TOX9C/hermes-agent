@@ -256,8 +256,13 @@ def test_a_new_process_parses_only_the_catalog_files_that_changed(tmp_path, monk
     monkeypatch.setattr(yaml, "safe_load", lambda text: reads.append(text) or safe_load(text))
 
     def new_process():
+        import sys
+
         pc._IN_TREE_CATALOG_CACHE.clear()
         pc._YAML_CACHE.clear()
+        store = sys.modules.get("hermes_cli.plugin_catalog_store")
+        if store is not None:
+            store._known.clear()
         reads.clear()
         return {entry.name: entry.description for entry in pc.load_catalog()}
 
