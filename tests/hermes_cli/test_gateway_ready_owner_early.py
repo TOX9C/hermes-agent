@@ -233,3 +233,19 @@ def test_the_real_cli_prints_what_the_full_command_prints_without_its_startup(ho
     assert owner.redeem(first.pop("ticket")) and owner.redeem(second.pop("ticket"))
     assert first.pop("protocols") and second.pop("protocols") and first == second
     assert "hermes_cli.config" in heavy and "hermes_cli.config" not in light
+
+
+def test_early_attach_passes_its_probe_budget_to_ticket_mint(owner, monkeypatch):
+    from hermes_cli import gateway_runtime_attach
+
+    seen = {}
+    monkeypatch.setattr(
+        gateway_runtime_attach,
+        "mint_ticket",
+        lambda home, endpoint, **kwargs: seen.setdefault("timeout", kwargs["timeout"]),
+    )
+
+    attached = gateway_runtime_attach.attach_gateway(owner.home, start=False, recover=False, timeout=0.25)
+
+    assert attached.ticket == 0.25
+    assert seen["timeout"] == 0.25
