@@ -168,7 +168,7 @@ class _Tree:
         if tracked is None:
             tracked = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", "*.py"], capture_output=True,
                                      encoding="utf-8", check=True, stdin=subprocess.DEVNULL, timeout=60).stdout.split("\0")
-        self.files = {rel for rel in tracked if in_scope(rel)}
+        self.files = {rel for rel in tracked if in_scope(rel) and (root / rel).is_file()}
         self.tops = {rel.split("/")[0].removesuffix(".py") for rel in self.files}
         self.asts: dict[str, ast.Module] = {}
         for rel in sorted(self.files):

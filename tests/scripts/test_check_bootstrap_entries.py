@@ -70,6 +70,13 @@ def test_a_from_import_of_the_bootstrap_is_checked_without_a_spawn_site(judge):
     assert judge({"agent/child.py": "from hermes_bootstrap import foo\nimport ruamel.yaml\n"}) == []
 
 
+def test_a_missing_tracked_production_file_is_ignored(tmp_path, monkeypatch):
+    for name in ("STDLIB_ONLY_ENTRIES", "CALLER_SUPPLIES_DEPS_ENTRIES", "BASELINE_DEFERRED_ENTRIES",
+                 "LATE_BOOTSTRAP_FILES"):
+        monkeypatch.setattr(guard, name, frozenset())
+    assert guard.problems(tmp_path, tracked=["hermes_cli/deleted.py"]) == []
+
+
 @pytest.mark.parametrize("spawn", [
     _SPAWN, 'MODULE = "agent.child"\ndef argv(py):\n    return (py, "-m", MODULE)\n', 'run("python", "-m", "agent.child")\n'])
 def test_an_unlisted_spawned_module_is_flagged(judge, spawn):
