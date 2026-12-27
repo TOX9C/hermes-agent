@@ -3,6 +3,8 @@
 > **For future agents and maintainers:** Read this file first before editing, building, or updating this repository.
 > This branch bundles personal **performance optimizations**, the **Portal / Grokball desktop redesign**, **animated agent characters + Avatar Studio**, and a **conflict-safe, automatic custom-branch updater** into a single self-owned macOS desktop app.
 
+For the day-to-day branch procedure, read [`CUSTOM_BRANCH_GUIDE.md`](CUSTOM_BRANCH_GUIDE.md). This file remains the feature inventory and conflict-risk map.
+
 ---
 
 ## Quick Facts

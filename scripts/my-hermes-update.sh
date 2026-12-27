@@ -40,7 +40,7 @@ if [[ "$CHECK_ONLY" -eq 1 ]]; then
   BEHIND="$(git -C "$REPO_ROOT" rev-list HEAD..origin/main --count)"
   AHEAD="$(git -C "$REPO_ROOT" rev-list origin/main..HEAD --count)"
   echo "  Custom commits ahead of origin/main: $AHEAD"
-  echo "  Upstream commits behind origin/main: $BEHIND"
+  echo "  Upstream commits ahead of this branch: $BEHIND"
 
   if [[ "$BEHIND" -eq 0 ]]; then
     echo "✓ Already up to date with origin/main!"
